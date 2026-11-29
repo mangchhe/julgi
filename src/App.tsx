@@ -1636,10 +1636,12 @@ export default function App() {
     }, () => {});
   const readUsage = () => {
     if (!config.usage) return setUsage(null);
-    void invoke<{ name: string; used: number; resets: number }[]>("claude_usage").then(
-      (list) => (setUsage(list), setUsageWhy("")),
-      (why) => setUsageWhy(String(why)),
-    );
+    type Limit = { name: string; used: number; resets: number };
+    // Claude는 Anthropic에 물어 오고, Codex는 Codex CLI가 기록에 적어 둔 마지막 값을 읽는다. 한쪽이 안 돼도 다른 쪽은 보인다
+    void Promise.all([
+      invoke<Limit[]>("claude_usage").then((list) => (setUsageWhy(""), list), (why) => (setUsageWhy(String(why)), [] as Limit[])),
+      invoke<Limit[]>("codex_usage").catch(() => [] as Limit[]),
+    ]).then(([claude, codex]) => setUsage(claude.length || codex.length ? [...claude, ...codex] : null));
   };
   useEffect(() => {
     readLoad();
@@ -3110,6 +3112,7 @@ export default function App() {
       // ⌥⌘L: 보내기 상자를 열고 macOS 받아쓰기를 시작한다. 말이 끝나면 Enter
       else if (e.metaKey && e.altKey && !e.ctrlKey && e.code === "KeyL") {
         if (overlay !== "send") (setMoving(""), setOverlay("send"));
+        void invoke("log_line", { line: "dictate key" });
         setTimeout(() => void invoke("dictate"), 300);
       } else if (cmd && e.shiftKey && e.code === "KeyL" && !overlay) void a.move();
       else if (cmd && e.code === "KeyL") {

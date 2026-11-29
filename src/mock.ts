@@ -54,6 +54,11 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
       return Object.fromEntries([1, 2, 3, 4, 5, 6].map((id) => [id, [260_000 + id * 61_000, id === 1 ? 14.2 : 0.1]]));
     case "claude_models":
       return [["claude-opus-5-5", "Claude Opus 5.5"], ["claude-sonnet-5-5", "Claude Sonnet 5.5"], ["claude-haiku-5-5", "Claude Haiku 5.5"]];
+    case "codex_usage":
+      return [
+        { name: "Codex 5h", used: 62, resets: Math.floor(Date.now() / 1000) + 15_000 },
+        { name: "Codex 주간", used: 43, resets: Math.floor(Date.now() / 1000) + 300_000 },
+      ];
     case "claude_usage":
       return [
         { name: "5시간", used: 24, resets: Math.floor(Date.now() / 1000) + 8820 },

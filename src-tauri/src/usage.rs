@@ -106,3 +106,49 @@ pub fn claude_usage() -> Result<Vec<Limit>, String> {
     }
     Ok(limits)
 }
+
+/// Codex 구독 사용량. Codex CLI가 대화 기록(~/.codex/sessions/연/월/일/*.jsonl)에 적어 두는 마지막 한도를 읽는다.
+/// 네트워크도 로그인도 안 쓴다. 대신 Codex를 마지막으로 쓴 때의 값이고, 다시 찰 때가 지났으면 0으로 본다
+#[tauri::command(async)]
+pub fn codex_usage() -> Vec<Limit> {
+    let root = PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".codex/sessions");
+    let sorted = |dir: &PathBuf| -> Vec<PathBuf> {
+        let mut list: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).collect();
+        list.sort();
+        list.reverse();
+        list
+    };
+    // 최근 날짜부터 파일 20개까지. 오늘 연 세션이 아직 한도를 안 적었을 수 있다
+    let mut files = Vec::new();
+    'all: for year in sorted(&root) {
+        for month in sorted(&year) {
+            for day in sorted(&month) {
+                files.extend(sorted(&day).into_iter().filter(|p| p.extension().is_some_and(|x| x == "jsonl")));
+                if files.len() >= 20 {
+                    break 'all;
+                }
+            }
+        }
+    }
+    files.sort_by_key(|p| std::cmp::Reverse(std::fs::metadata(p).and_then(|m| m.modified()).ok()));
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    for file in files {
+        let Ok(text) = std::fs::read_to_string(&file) else { continue };
+        let Some(limits) = text.lines().rev().filter(|l| l.contains("\"rate_limits\"")).find_map(|l| serde_json::from_str::<Value>(l).ok()?.get("payload")?.get("rate_limits").filter(|r| r.get("primary").is_some_and(|p| !p.is_null())).cloned()) else { continue };
+        return ["primary", "secondary"]
+            .iter()
+            .filter_map(|key| {
+                let window = limits.get(key)?;
+                let resets = window.get("resets_at").and_then(Value::as_u64).unwrap_or(0);
+                let used = if resets > 0 && resets <= now { 0.0 } else { window.get("used_percent")?.as_f64()? };
+                let name = match window.get("window_minutes").and_then(Value::as_u64) {
+                    Some(10080) => say("Codex 주간", "Codex weekly"),
+                    Some(m) if m % 60 == 0 => format!("Codex {}h", m / 60),
+                    _ => "Codex".to_owned(),
+                };
+                Some(Limit { name, used, resets })
+            })
+            .collect();
+    }
+    Vec::new()
+}

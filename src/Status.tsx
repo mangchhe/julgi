@@ -7,7 +7,7 @@ type Props = {
   rows: Row[];
   /** 메모리 한도(GB). 0이면 한도가 없다 */
   limit: number;
-  /** Claude 구독 사용량. null이면 꺼져 있거나 아직 못 받았다 */
+  /** Claude 구독 사용량(Codex를 쓰면 그 뒤에 Codex 한도도). null이면 꺼져 있거나 아직 못 받았다 */
   usage: Limit[] | null;
   usageWhy: string;
   open: boolean;
@@ -83,8 +83,8 @@ export default function Status({ rows, limit, usage, usageWhy, open, onToggle, o
       {/* 한도 막대들은 한 묶음이다. 어디를 눌러도 사용량 화면이 열린다 */}
       {usage && usage.length > 0 && (
       <span className="status-usegrp" title={tr("누르면 모델·프로젝트·세션별 사용량 (⌘⇧U)")} onClick={onUsage}>
-      {usage.map((l) => (
-        <span key={l.name} className={"status-use" + (l.used >= 90 ? " high" : l.used >= 70 ? " mid" : "")} title={left(l.resets) ? tr`${limitName(l.name)} 한도의 ${l.used.toFixed(0)}%를 썼다 · ${left(l.resets)} 뒤에 다시 찬다` : tr`${limitName(l.name)} 한도의 ${l.used.toFixed(0)}%를 썼다`}>
+      {usage.map((l, i) => (
+        <span key={l.name} className={"status-use" + (l.name.startsWith("Codex") && !usage[i - 1]?.name.startsWith("Codex") && i > 0 ? " next" : "") + (l.used >= 90 ? " high" : l.used >= 70 ? " mid" : "")} title={left(l.resets) ? tr`${limitName(l.name)} 한도의 ${l.used.toFixed(0)}%를 썼다 · ${left(l.resets)} 뒤에 다시 찬다` : tr`${limitName(l.name)} 한도의 ${l.used.toFixed(0)}%를 썼다`}>
           <small>{limitName(l.name)}</small>
           <i>
             <u style={{ width: `${Math.min(100, l.used)}%` }} />

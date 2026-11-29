@@ -756,6 +756,7 @@ body.dragging .pane-body { pointer-events: none; }
 .status-load b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .status-load.over b { color: var(--wait); }
 .status-use { display: inline-flex; align-items: center; gap: 6px; }
+.status-use.next { margin-left: 6px; padding-left: 12px; border-left: 1px solid var(--line); }
 .status-use i { display: block; width: 46px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .status-use u { display: block; height: 100%; background: var(--accent); text-decoration: none; }
 .status-use b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
