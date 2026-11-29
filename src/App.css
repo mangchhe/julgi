@@ -756,8 +756,10 @@ body.dragging .pane-body { pointer-events: none; }
 .status button:hover { background: var(--bg); color: var(--ink); }
 .status-load b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .status-load.over b { color: var(--wait); }
+.status-label { color: var(--muted); margin-right: -4px; }
 .status-use { display: inline-flex; align-items: center; gap: 7px; }
-.status-mark { font-size: 13px; line-height: 1; }
+.status-mark { display: inline-flex; }
+.status-mark svg { width: 14px; height: 14px; display: block; }
 .status-mark.claude { color: #d97757; }
 .status-mark.codex { color: var(--ink); }
 .status-lim { display: inline-flex; align-items: center; gap: 5px; }

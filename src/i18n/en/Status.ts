@@ -17,4 +17,5 @@ export default {
   "키": "keys",
   "5시간": "5h",
   "주간": "Weekly",
+  "사용": "Usage",
 } as Record<string, string>;
