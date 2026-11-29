@@ -93,10 +93,7 @@ const SECTIONS: { id: string; title: string; hint: string; needs?: "jira" | "arg
     { kind: "number", key: "recentDays", label: tr("목록에 보이는 기간"), note: tr("이보다 오래 안 쓴 잠든 세션은 목록에서 빼고 ⌘K로만 찾는다"), step: 1, min: 1, max: 90, show: (n) => tr`${n}일` },
     { kind: "pick", key: "scriptShow", label: tr("스크립트가 돌린 세션"), note: tr("사람이 연 것이 아니라 스크립트나 SDK가 돌린 세션(claude -p 같은 것)을 목록에 어떻게 둘지 정한다. \"묶어서\"는 맨 아래 한 줄로 접어 두고, \"숨기기\"는 빼고 ⌘K로만 찾는다. 섞지 않는 동안에는 요약과 줄기 묶기 같은 Julgi의 자동 작업도 이 세션들을 건너뛴다"), options: [["group", tr("묶어서")], ["hide", tr("숨기기")], ["mix", tr("섞어서")]] },
     { under: () => config.scriptShow !== "mix", kind: "text", key: "scriptEntry", label: tr("스크립트 세션을 가리는 값"), note: tr("Claude Code는 대화 기록에 세션을 연 길(entrypoint)을 적는다. 터미널에서 열면 cli, 스크립트나 SDK가 돌리면 sdk-cli다. 그 값이 여기 적은 글로 시작하면 스크립트가 돌린 세션으로 본다. 쉼표로 여럿 적는다"), hint: "sdk" },
-    { kind: "toggle", key: "usage", label: tr("Claude 사용량 보기"), note: tr("아래 상태 줄에 5시간 창과 주간 한도를 얼마나 썼는지 보여 준다. 켜면 Claude Code의 로그인 토큰을 키체인에서 읽어 Anthropic의 사용량 주소에만 보낸다(처음에 키체인이 허락을 묻는다). 문서에 없는 주소라 어느 날 안 나올 수 있다") },
       { kind: "toggle", key: "triage", label: tr("할 일이 있을 때만 부르기"), note: tr("세션이 답을 끝내면 작은 모델이 마지막 답을 읽는다. 내가 정하거나 답할 것이 있으면 내 차례로 올리고 알린다. 끝냈다고 보고만 한 것은 \"보고함\"으로 조용히 두고 브리핑(⌘⇧B)에서 모아 보여 준다. 판정하지 못하면 내 차례로 올린다") },
-      { kind: "toggle", key: "autoResume", label: tr("다시 띄울 때 \"이어서 할까\"에 대신 답하기"), note: tr("오래 쉰 큰 세션을 다시 띄우면 Claude Code가 이어서 할지 새로 시작할지 묻는다. 켜 두면 이어 간다고 대신 답한다. 큰 세션을 이어 가면 다음 말을 보낼 때 사용량이 그만큼 든다") },
-      { kind: "toggle", key: "claudeFullscreen", label: tr("Claude Code의 전체 화면 그리기"), note: tr("켜면 Claude Code가 화면을 직접 관리한다. 지난 대화가 터미널의 스크롤 기록에 남지 않아 ⌘F 찾기, 경로 ⌘클릭, ⌘↑↓로 내 말 건너뛰기가 지금 보이는 화면에서만 된다. 새로 여는 세션부터 적용된다") },
       { kind: "number", key: "longRunMin", label: tr("오래 도는 일 알리기"), note: tr("한 번 시킨 일이 이만큼 넘게 돌고 있으면 한 번 알린다. 0이면 알리지 않는다"), step: 10, min: 0, max: 240, show: (n) => (n ? tr`${n}분` : tr("끔")) },
       { kind: "toggle", key: "morning", label: tr("돌아오면 브리핑"), note: tr("한동안 Julgi를 안 보다가 돌아오면 나를 기다리는 것, PR과 티켓에 생긴 일, 하던 일이 어디까지 왔는지, 그동안 Julgi가 한 일을 한 화면으로 보여 준다. ⌘⇧B로 언제든 연다") },
       { under: () => config.morning, kind: "number", key: "morningHours", label: tr("브리핑을 띄우는 간격"), note: tr("이만큼 넘게 안 봤을 때만 띄운다"), step: 1, min: 1, max: 72, show: (n) => tr`${n}시간` },
@@ -138,6 +135,17 @@ const SECTIONS: { id: string; title: string; hint: string; needs?: "jira" | "arg
     { kind: "text", key: "defaultDir", label: tr("기본 폴더"), note: tr("레포가 드러나지 않는 일을 여는 폴더"), hint: tr("비우면 ~/julgi") },
     { kind: "text", key: "editor", label: tr("파일을 여는 앱"), note: tr("터미널에서 ⌘ 클릭한 파일은 Julgi 안에서 펴 본다. 거기서 \"밖에서 열기\"를 누르거나 글이 아닌 파일(그림 등)이면 이 앱으로 연다. 응용 프로그램 폴더에 보이는 이름 그대로 적는다. 그 앱이 없으면 macOS가 정한 앱으로 연다"), hint: tr("비우면 macOS가 정한 앱 · 예: Visual Studio Code") },
     { kind: "text", key: "saveCommand", label: tr("⌘S가 보내는 말"), note: tr("⌘S를 누르면 지금 세션에 이 말을 보낸다"), hint: tr("예: /commit") },
+    ],
+  },
+  {
+    id: "에이전트", // i18n-ok
+    title: tr("에이전트"),
+    hint: tr("Claude Code와 Codex"),
+    rows: [
+      { kind: "toggle", key: "usage", label: tr("Claude 사용량 보기"), note: tr("아래 상태 줄에 5시간 창과 주간 한도를 얼마나 썼는지 보여 준다. 켜면 Claude Code의 로그인 토큰을 키체인에서 읽어 Anthropic의 사용량 주소에만 보낸다(처음에 키체인이 허락을 묻는다). 문서에 없는 주소라 어느 날 안 나올 수 있다") },
+      { kind: "toggle", key: "autoResume", label: tr("다시 띄울 때 \"이어서 할까\"에 대신 답하기"), note: tr("오래 쉰 큰 세션을 다시 띄우면 Claude Code가 이어서 할지 새로 시작할지 묻는다. 켜 두면 이어 간다고 대신 답한다. 큰 세션을 이어 가면 다음 말을 보낼 때 사용량이 그만큼 든다") },
+      { kind: "toggle", key: "claudeFullscreen", label: tr("Claude Code의 전체 화면 그리기"), note: tr("켜면 Claude Code가 화면을 직접 관리한다. 지난 대화가 터미널의 스크롤 기록에 남지 않아 ⌘F 찾기, 경로 ⌘클릭, ⌘↑↓로 내 말 건너뛰기가 지금 보이는 화면에서만 된다. 새로 여는 세션부터 적용된다") },
+      { kind: "toggle", key: "codexUsage", label: tr("Codex 사용량 보기"), note: tr("아래 상태 줄의 Claude 사용량 옆에 Codex의 5시간 창과 주간 한도를 보여 준다. Codex CLI가 이 맥의 대화 기록(~/.codex/sessions)에 적어 둔 마지막 값을 읽을 뿐이라 네트워크도 로그인도 쓰지 않는다. Codex를 마지막으로 쓴 때의 값이고, Codex를 안 쓰면 아무것도 안 보인다") },
     ],
   },
   {
@@ -281,7 +289,7 @@ const FIRST_OF: number[] = SECTIONS.map((_, n) => SECTION_OF.indexOf(n));
 /** 왼쪽 목록의 큰 갈래. 묶음(SECTIONS)의 순서는 이 순서와 같아야 한다 */
 // 묶음의 이름표(id)는 저장되지 않는 안쪽 이름이다 i18n-off
 const NAV: { title: string; ids: string[] }[] = [
-  { title: tr("기본"), ids: ["화면", "꾸미기", "세션"] },
+  { title: tr("기본"), ids: ["화면", "꾸미기", "세션", "에이전트"] },
   { title: tr("Julgi가 하는 일"), ids: ["알아서 하는 일", "봇", "규칙", "코드 검토", "점검과 모델", "지도"] },
   { title: tr("밖의 서비스"), ids: ["연결", "PR", "티켓", "배포"] },
   { title: tr("그 밖"), ids: ["밖에서", "설정 파일", "keys"] },

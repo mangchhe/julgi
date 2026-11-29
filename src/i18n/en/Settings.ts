@@ -306,4 +306,8 @@ export default {
   "+ 봇 더하기": "+ Add a bot",
   "한도가 풀리면 이어 가기": "Continue when the limit resets",
   "세션이 사용 한도에 걸려 멈추면 답에 적힌 풀리는 시각을 기억해 두었다가, 그때까지 아무도 그 세션에 말하지 않았으면 \"멈춘 곳부터 이어서 해 줘\"를 보낸다. 풀린 지 하루가 지난 것은 이어 가지 않는다. 기억한 것과 이어 간 것은 ⌘Y에 남는다": "When a session stops on a usage limit, Julgi remembers the reset time written in the reply, and if nobody has said anything to that session by then, sends \"continue where you left off\". Limits that reset more than a day ago are not continued. What was remembered and continued is kept in ⌘Y",
+  "에이전트": "Agents",
+  "Claude Code와 Codex": "Claude Code and Codex",
+  "Codex 사용량 보기": "Show Codex usage",
+  "아래 상태 줄의 Claude 사용량 옆에 Codex의 5시간 창과 주간 한도를 보여 준다. Codex CLI가 이 맥의 대화 기록(~/.codex/sessions)에 적어 둔 마지막 값을 읽을 뿐이라 네트워크도 로그인도 쓰지 않는다. Codex를 마지막으로 쓴 때의 값이고, Codex를 안 쓰면 아무것도 안 보인다": "Shows Codex's 5-hour window and weekly limit next to Claude's in the status bar. It only reads the last values Codex CLI wrote to its transcripts on this Mac (~/.codex/sessions), with no network or login. The values are from your last Codex use; nothing shows if you don't use Codex.",
 } as Record<string, string>;

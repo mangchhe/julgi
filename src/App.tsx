@@ -1635,12 +1635,12 @@ export default function App() {
       setLoad(rows);
     }, () => {});
   const readUsage = () => {
-    if (!config.usage) return setUsage(null);
+    if (!config.usage && !config.codexUsage) return setUsage(null);
     type Limit = { name: string; used: number; resets: number };
     // Claude는 Anthropic에 물어 오고, Codex는 Codex CLI가 기록에 적어 둔 마지막 값을 읽는다. 한쪽이 안 돼도 다른 쪽은 보인다
     void Promise.all([
-      invoke<Limit[]>("claude_usage").then((list) => (setUsageWhy(""), list), (why) => (setUsageWhy(String(why)), [] as Limit[])),
-      invoke<Limit[]>("codex_usage").catch(() => [] as Limit[]),
+      config.usage ? invoke<Limit[]>("claude_usage").then((list) => (setUsageWhy(""), list), (why) => (setUsageWhy(String(why)), [] as Limit[])) : (setUsageWhy(""), [] as Limit[]),
+      config.codexUsage ? invoke<Limit[]>("codex_usage").catch(() => [] as Limit[]) : ([] as Limit[]),
     ]).then(([claude, codex]) => setUsage(claude.length || codex.length ? [...claude, ...codex] : null));
   };
   useEffect(() => {
@@ -1689,12 +1689,12 @@ export default function App() {
       .slice(0, 20)
       .map((s) => ({ id: s.id, name: s.title.slice(0, 60), repo: s.repo, at: s.mtime * 1000 }));
     const places = [...(base ? [{ repo: tr`기본 폴더 · ${repoOf(base)}`, cwd: base }] : []), ...folders.slice(0, 40).map((f) => ({ repo: f.repo, cwd: f.cwd }))];
-    void invoke("remote_publish", { state: JSON.stringify({ at: Date.now(), theme: terms.colors(), sessions, sleeping, folders: places, acts: acts.slice(-30).reverse().map((a) => ({ at: a.at, kind: tr(a.kind), text: a.text.slice(0, 160) })), usage: config.usage ? (usageRef.current ?? []).map((u) => ({ name: u.name, used: u.used })) : [], ruleRuns: acts.filter((a) => a.kind === "대신 답함" && new Date(a.at).toDateString() === new Date().toDateString()).length }) }); // i18n-ok
+    void invoke("remote_publish", { state: JSON.stringify({ at: Date.now(), theme: terms.colors(), sessions, sleeping, folders: places, acts: acts.slice(-30).reverse().map((a) => ({ at: a.at, kind: tr(a.kind), text: a.text.slice(0, 160) })), usage: config.usage || config.codexUsage ? (usageRef.current ?? []).map((u) => ({ name: u.name, used: u.used })) : [], ruleRuns: acts.filter((a) => a.kind === "대신 답함" && new Date(a.at).toDateString() === new Date().toDateString()).length }) }); // i18n-ok
   };
   const setConfig = (key: keyof typeof config, value: string | number | boolean) => {
     Object.assign(config, { [key]: value });
     if (key === "remote") applyRemote();
-    if (key === "usage") readUsage();
+    if (key === "usage" || key === "codexUsage") readUsage();
     if (key === "theme") applyTheme(String(value));
     // Jira를 연결하거나 끊으면 프로젝트 키와 내 티켓을 바로 다시 받는다
     if (key === "jiraSite") {
@@ -4143,7 +4143,7 @@ export default function App() {
       <Status
         rows={open.map((o) => ({ key: o.key, name: nameOf(o.key), repo: repoOf(o.cwd), rss: load[o.key]?.[0] ?? 0, cpu: load[o.key]?.[1] ?? 0, state: states[o.key]?.state ?? "" }))}
         limit={config.memoryLimitGb}
-        usage={config.usage ? usage : null}
+        usage={usage}
         usageWhy={config.usage ? usageWhy : ""}
         open={loadOpen}
         onToggle={() => setLoadOpen((v) => !v)}

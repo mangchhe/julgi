@@ -415,6 +415,8 @@ export const config = {
   jiraQuiet: "",
   /** 아래 상태 줄에 Claude 구독 사용량(5시간 창, 주간)을 보여 준다. Claude Code의 로그인 토큰을 읽어 Anthropic의 사용량 주소를 부른다 */
   usage: false,
+  /** 아래 상태 줄에 Codex 사용량을 보여 준다. Codex CLI가 대화 기록에 적어 둔 마지막 값을 읽는다 */
+  codexUsage: true,
   /** 세션들이 쓰는 메모리 합계가 이만큼(GB)을 넘으면, 답까지 보고 쉬는 세션을 오래 쉰 것부터 시간을 기다리지 않고 재운다. 0이면 안 한다 */
   memoryLimitGb: 8,
   /** 세션을 닫기 전에 한 번 묻는다 */

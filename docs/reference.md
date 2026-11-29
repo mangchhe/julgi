@@ -62,7 +62,8 @@ Change them in `⌘,`; they apply at once and are saved to `~/.julgi/config.json
 | `check` | on | A larger model rereads the change after the briefing |
 | `reviewHour`, `reviewDay` | 12, 1 | When the daily and weekly housekeeping runs (0 is Sunday) |
 | `remote`, `remotePort` | off, 4747 | Phone view |
-| `usage` | off | Show Claude subscription limits in the status bar, plus the last limits Codex CLI recorded if you use it |
+| `usage` | off | Show Claude subscription limits in the status bar |
+| `codexUsage` | on | Show Codex limits next to them, read from the last values Codex CLI wrote to its transcripts (no network) |
 | `memoryLimitGb` | 8 | Sleep idle sessions when total memory passes this. 0 disables |
 | `skipPermissions` | `off` | Launch without permission prompts. `mine` (sessions I opened), `all` |
 | `triage` | on | Read each finished reply and bring the session to My turn only when there is something to decide or answer |
