@@ -466,5 +466,8 @@ export const withPrompt = (command: string, path: string) => `${command} "$(cat 
 export const newCommand = (id: string) => launch(id, "--session-id");
 /** 인계 글 파일을 첫 입력으로 넣고 시작한다 */
 export const handoffCommand = (id: string, path: string) => withPrompt(newCommand(id), path);
+/** 연동된 계정. 뒷단 accounts가 (Claude, Codex) 순으로 준다 */
+export type Account = { email: string; plan: string; more: string };
+export const accountLine = (a?: Account | null) => (a ? [a.email, a.plan, a.more].filter(Boolean).join(" · ") : "");
 /** 대화를 그대로 복제한 새 세션(id)으로 띄운다. 원래 세션(from)은 그대로 남는다 */
 export const forkCommand = (from: string, id: string) => `${newCommand(id)} --resume ${from} --fork-session`;

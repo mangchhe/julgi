@@ -144,7 +144,8 @@ body.dragging .pane-body { pointer-events: none; }
 .set-label { font-weight: 600; min-width: 0; }
 .set-note { font-weight: 400; font-size: 12px; color: var(--muted); margin-top: 2px; }
 .set-value { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; max-width: 380px; }
-.set-value button, .set-value input { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; }
+.set-value button, .set-account { color: var(--muted); -webkit-user-select: text; user-select: text; }
+.set-value input { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; }
 .set-value input { width: 220px; padding: 4px 8px; -webkit-user-select: text; user-select: text; outline: none; }
 .set-value input:focus { border-color: var(--accent); }
 .set-step { width: 24px; height: 24px; padding: 0; cursor: pointer; }

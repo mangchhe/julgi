@@ -3,7 +3,7 @@ import qrcode from "qrcode-generator";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { config, kilo, DEFAULTS } from "./model";
+import { config, kilo, DEFAULTS, Account, accountLine } from "./model";
 import { THEMES } from "./themes";
 import { CORE, MORE } from "./Help";
 import { getLang, resolveLang, tr } from "./i18n";
@@ -56,6 +56,7 @@ type RowKind =
   | { kind: "pick"; key: Key; label: string; note: string; options: [string, string][] }
   | { kind: "key"; key: Key; label: string; note: string }
   | { kind: "text"; key: Key; label: string; note: string; hint: string; /** Jira에서 읽은 상태 이름에서 고르게 한다 */ statuses?: boolean; /** 이 범주의 상태를 후보로 낸다 */ category?: string }
+  | { kind: "account"; who: 0 | 1; label: string; note: string }
   | { kind: "github"; label: string; note: string }
   | { kind: "gitlab"; label: string; note: string }
   | { kind: "jira"; label: string; note: string }
@@ -142,6 +143,8 @@ const SECTIONS: { id: string; title: string; hint: string; needs?: "jira" | "arg
     title: tr("에이전트"),
     hint: tr("Claude Code와 Codex"),
     rows: [
+      { kind: "account", who: 0, label: tr("Claude 계정"), note: tr("Claude Code가 로그인한 계정. ~/.claude.json 에서 읽는다") },
+      { kind: "account", who: 1, label: tr("Codex 계정"), note: tr("Codex CLI가 로그인한 계정. ~/.codex/auth.json 의 신원 정보에서 이메일과 요금제만 읽고, 로그인 토큰은 건드리지 않는다") },
       { kind: "toggle", key: "usage", label: tr("Claude 사용량 보기"), note: tr("아래 상태 줄에 5시간 창과 주간 한도를 얼마나 썼는지 보여 준다. 켜면 Claude Code의 로그인 토큰을 키체인에서 읽어 Anthropic의 사용량 주소에만 보낸다(처음에 키체인이 허락을 묻는다). 문서에 없는 주소라 어느 날 안 나올 수 있다") },
       { kind: "toggle", key: "autoResume", label: tr("다시 띄울 때 \"이어서 할까\"에 대신 답하기"), note: tr("오래 쉰 큰 세션을 다시 띄우면 Claude Code가 이어서 할지 새로 시작할지 묻는다. 켜 두면 이어 간다고 대신 답한다. 큰 세션을 이어 가면 다음 말을 보낼 때 사용량이 그만큼 든다") },
       { kind: "toggle", key: "claudeFullscreen", label: tr("Claude Code의 전체 화면 그리기"), note: tr("켜면 Claude Code가 화면을 직접 관리한다. 지난 대화가 터미널의 스크롤 기록에 남지 않아 ⌘F 찾기, 경로 ⌘클릭, ⌘↑↓로 내 말 건너뛰기가 지금 보이는 화면에서만 된다. 새로 여는 세션부터 적용된다") },
@@ -401,6 +404,8 @@ export default function Settings({ onChange, onClose, remoteUrl, onConnect, onCo
   const shown = (i: number) => ROWS[i].under?.({ bg: !!bg }) ?? true;
   // 내보내기와 가져오기: 나눌 수 있는 값만 다룬다
   const [shareNote, setShareNote] = useState("");
+  const [accounts, setAccounts] = useState<[Account | null, Account | null]>([null, null]);
+  useEffect(() => void invoke<[Account | null, Account | null]>("accounts").then(setAccounts, () => {}), []);
   const [incoming, setIncoming] = useState<{ values: [Key, string | number | boolean][]; bots: Rule[] } | null>(null);
   const exportSetup = async () => {
     const text = JSON.stringify(setupOf(config, rules, DEFAULTS, DEFAULT_RULES), null, 1);
@@ -577,6 +582,7 @@ export default function Settings({ onChange, onClose, remoteUrl, onConnect, onCo
                         )}
                       </span>
                     )}
+                    {row.kind === "account" && <span className="set-account">{accountLine(accounts[row.who]) || tr("로그인 안 됨")}</span>}
                     {row.kind === "share" && (
                       <span className="set-share" onClick={(e) => e.stopPropagation()}>
                         <button type="button" tabIndex={-1} className="set-toggle" onClick={() => void exportSetup()}>

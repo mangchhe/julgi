@@ -310,4 +310,9 @@ export default {
   "Claude Code와 Codex": "Claude Code and Codex",
   "Codex 사용량 보기": "Show Codex usage",
   "아래 상태 줄의 Claude 사용량 옆에 Codex의 5시간 창과 주간 한도를 보여 준다. Codex CLI가 이 맥의 대화 기록(~/.codex/sessions)에 적어 둔 마지막 값을 읽을 뿐이라 네트워크도 로그인도 쓰지 않는다. Codex를 마지막으로 쓴 때의 값이고, Codex를 안 쓰면 아무것도 안 보인다": "Shows Codex's 5-hour window and weekly limit next to Claude's in the status bar. It only reads the last values Codex CLI wrote to its transcripts on this Mac (~/.codex/sessions), with no network or login. The values are from your last Codex use; nothing shows if you don't use Codex.",
+  "Claude 계정": "Claude account",
+  "Codex 계정": "Codex account",
+  "Claude Code가 로그인한 계정. ~/.claude.json 에서 읽는다": "The account Claude Code is signed in with, read from ~/.claude.json",
+  "Codex CLI가 로그인한 계정. ~/.codex/auth.json 의 신원 정보에서 이메일과 요금제만 읽고, 로그인 토큰은 건드리지 않는다": "The account Codex CLI is signed in with. Only the email and plan are read from the identity part of ~/.codex/auth.json; the sign-in tokens are left alone",
+  "로그인 안 됨": "Not signed in",
 } as Record<string, string>;

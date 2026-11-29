@@ -152,3 +152,45 @@ pub fn codex_usage() -> Vec<Limit> {
     }
     Vec::new()
 }
+
+/// 연동된 계정 하나: 이메일, 요금제, 조직(Claude, 개인 조직이면 비움). 모르면 빈 글
+#[derive(Serialize, Default)]
+pub struct Account {
+    email: String,
+    plan: String,
+    more: String,
+}
+
+fn title(word: &str) -> String {
+    let mut chars = word.chars();
+    chars.next().map_or(String::new(), |c| c.to_uppercase().collect::<String>() + chars.as_str())
+}
+
+/// 어느 계정으로 로그인했는지. 둘 다 이 맥의 파일만 읽는다.
+/// Claude는 ~/.claude.json 의 계정 정보, Codex는 ~/.codex/auth.json 의 신원 토큰(id_token) 안에 적힌 이메일과 요금제.
+/// 로그인 토큰 자체는 읽지도 내보내지도 않는다
+#[tauri::command(async)]
+pub fn accounts() -> (Option<Account>, Option<Account>) {
+    let home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
+    let read = |path: &str| std::fs::read_to_string(home.join(path)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
+    let text = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
+    let claude = read(".claude.json").and_then(|v| v.get("oauthAccount").cloned()).map(|a| {
+        // "claude_max" + "default_claude_max_5x" → "Max 5x"
+        let kind = text(&a, "organizationType");
+        let tier = text(&a, "organizationRateLimitTier");
+        let times = tier.rsplit('_').next().filter(|t| t.ends_with('x') && t[..t.len() - 1].parse::<u32>().is_ok()).unwrap_or("");
+        let plan = [title(kind.trim_start_matches("claude_")), times.to_owned()].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(" ");
+        Account { email: text(&a, "emailAddress"), plan, more: Some(text(&a, "organizationName")).filter(|o| !o.ends_with("'s Organization")).unwrap_or_default() }
+    });
+    let codex = read(".codex/auth.json").map(|a| {
+        let Some(token) = a.get("tokens").and_then(|t| t.get("id_token")).and_then(Value::as_str) else {
+            return Account { plan: say("API 키", "API key"), ..Default::default() };
+        };
+        use base64::Engine;
+        let claims = token.split('.').nth(1).and_then(|p| base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(p.trim_end_matches('=')).ok()).and_then(|b| serde_json::from_slice::<Value>(&b).ok()).unwrap_or_default();
+        let auth = claims.get("https://api.openai.com/auth").cloned().unwrap_or_default();
+        // 구독 끝나는 날도 적혀 있지만 토큰을 받은 때의 값이라 지난 날짜가 남아 있곤 해서 쓰지 않는다
+        Account { email: text(&claims, "email"), plan: title(&text(&auth, "chatgpt_plan_type")), more: String::new() }
+    });
+    (claude, codex)
+}

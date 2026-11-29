@@ -1,4 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { Account, accountLine } from "./model";
 import { tr } from "./i18n";
 
 type Row = { key: string; name: string; repo: string; rss: number; cpu: number; state: string };
@@ -37,6 +39,9 @@ const left = (at: number) => {
  */
 export default function Status({ rows, limit, usage, usageWhy, open, onToggle, onShow, onRefresh, onHelp, onUsage }: Props) {
   const box = useRef<HTMLDivElement>(null);
+  // 막대에 올리면 어느 계정의 한도인지 보인다. 이 맥의 파일만 읽으니 사용량을 받을 때마다 다시 읽어도 된다
+  const [accounts, setAccounts] = useState<[Account | null, Account | null]>([null, null]);
+  useEffect(() => void invoke<[Account | null, Account | null]>("accounts").then(setAccounts, () => {}), [usage]);
   // 펴 둔 동안: Esc나 바깥을 누르면 닫는다. Esc가 터미널로 넘어가 세션을 끊지 않게 여기서 먼저 잡는다
   useEffect(() => {
     if (!open) return;
@@ -84,7 +89,7 @@ export default function Status({ rows, limit, usage, usageWhy, open, onToggle, o
       {usage && usage.length > 0 && (
       <span className="status-usegrp" title={tr("누르면 모델·프로젝트·세션별 사용량 (⌘⇧U)")} onClick={onUsage}>
       {usage.map((l, i) => (
-        <span key={l.name} className={"status-use" + (l.name.startsWith("Codex") && !usage[i - 1]?.name.startsWith("Codex") && i > 0 ? " next" : "") + (l.used >= 90 ? " high" : l.used >= 70 ? " mid" : "")} title={left(l.resets) ? tr`${limitName(l.name)} 한도의 ${l.used.toFixed(0)}%를 썼다 · ${left(l.resets)} 뒤에 다시 찬다` : tr`${limitName(l.name)} 한도의 ${l.used.toFixed(0)}%를 썼다`}>
+        <span key={l.name} className={"status-use" + (l.name.startsWith("Codex") && !usage[i - 1]?.name.startsWith("Codex") && i > 0 ? " next" : "") + (l.used >= 90 ? " high" : l.used >= 70 ? " mid" : "")} title={[accountLine(accounts[l.name.startsWith("Codex") ? 1 : 0]), left(l.resets) ? tr`${limitName(l.name)} 한도의 ${l.used.toFixed(0)}%를 썼다 · ${left(l.resets)} 뒤에 다시 찬다` : tr`${limitName(l.name)} 한도의 ${l.used.toFixed(0)}%를 썼다`].filter(Boolean).join("\n")}>
           <small>{limitName(l.name)}</small>
           <i>
             <u style={{ width: `${Math.min(100, l.used)}%` }} />
