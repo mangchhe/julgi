@@ -88,16 +88,30 @@ export default function Status({ rows, limit, usage, usageWhy, open, onToggle, o
       {/* 한도 막대들은 한 묶음이다. 어디를 눌러도 사용량 화면이 열린다 */}
       {usage && usage.length > 0 && (
       <span className="status-usegrp" title={tr("누르면 모델·프로젝트·세션별 사용량 (⌘⇧U)")} onClick={onUsage}>
-      {usage.map((l, i) => (
-        <span key={l.name} className={"status-use" + (l.name.startsWith("Codex") && !usage[i - 1]?.name.startsWith("Codex") && i > 0 ? " next" : "") + (l.used >= 90 ? " high" : l.used >= 70 ? " mid" : "")} title={[accountLine(accounts[l.name.startsWith("Codex") ? 1 : 0]), left(l.resets) ? tr`${limitName(l.name)} 한도의 ${l.used.toFixed(0)}%를 썼다 · ${left(l.resets)} 뒤에 다시 찬다` : tr`${limitName(l.name)} 한도의 ${l.used.toFixed(0)}%를 썼다`].filter(Boolean).join("\n")}>
-          <small>{limitName(l.name)}</small>
-          <i>
-            <u style={{ width: `${Math.min(100, l.used)}%` }} />
-          </i>
-          <b>{l.used.toFixed(0)}%</b>
-          {left(l.resets) && <small>{left(l.resets)}</small>}
-        </span>
-      ))}
+      {(["Claude", "Codex"] as const).map((who) => {
+        // 쪽마다 아이콘 하나, 첫 한도(5시간)에만 막대, 나머지는 숫자만 "· 68% 9h 49m". 모델별 주간 한도는 모델 이름을 붙인다
+        const list = usage.filter((l) => l.name.startsWith("Codex") === (who === "Codex"));
+        if (!list.length) return null;
+        const account = accountLine(accounts[who === "Codex" ? 1 : 0]);
+        return (
+          <span key={who} className="status-use">
+            <span className={"status-mark " + who.toLowerCase()} title={[who, account].filter(Boolean).join(" · ")}>{who === "Claude" ? "✻" : "⬡"}</span>
+            {list.map((l, i) => (
+              <span key={l.name} className={"status-lim" + (l.used >= 90 ? " high" : l.used >= 70 ? " mid" : "")} title={[account, left(l.resets) ? tr`${limitName(l.name)} 한도의 ${l.used.toFixed(0)}%를 썼다 · ${left(l.resets)} 뒤에 다시 찬다` : tr`${limitName(l.name)} 한도의 ${l.used.toFixed(0)}%를 썼다`].filter(Boolean).join("\n")}>
+                {i > 0 && <small className="status-dot">·</small>}
+                {i === 0 && (
+                  <i>
+                    <u style={{ width: `${Math.min(100, l.used)}%` }} />
+                  </i>
+                )}
+                <b>{l.used.toFixed(0)}%</b>
+                {left(l.resets) && <small>{left(l.resets)}</small>}
+                {/^(주간|Weekly) ./.test(l.name) && <small>{l.name.replace(/^\S+ /, "")}</small>} {/* i18n-ok */}
+              </span>
+            ))}
+          </span>
+        );
+      })}
       </span>
       )}
       {usageWhy && !usage && <span className="status-why" title={usageWhy}>{tr("사용량을 못 받았다")}</span>}
