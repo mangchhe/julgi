@@ -26,6 +26,7 @@ English · [한국어](features.ko.md)
 - **Paste a picture.** An image pasted into the send box goes to the session with the message.
 - **The draft stays.** Close the box mid-sentence and the text is still there next time; it is cleared when you send.
 - **Hand-off without losing your place.** A session that has grown too large writes a brief and a fresh session takes over in the same pane, with the earlier screen still above it.
+- **A name that stays.** A session keeps the first name Julgi gave it. When its work moves to a new topic, the topic shows in `⌘I` (and on hover over the pane title), a line in `⌘Y` records it, and routing matches on it.
 - **Branch off.** `⌘⇧O` copies the whole conversation into a new session in the next pane, `⌥⌘⇧O` carries only a brief; the original keeps going.
 - **Sessions can pass work on.** A session can hand a message to another stem or start a new one through the `julgi` command.
 
@@ -122,6 +123,7 @@ A rule is this: **in this situation, send this message.** When a session finishe
 ## Numbers
 
 - **Token usage (`⌘⇧U`).** Tokens by day, model, project and session, counted from Claude Code's transcripts.
+- **Usage limits and accounts.** The status bar shows Claude's 5-hour and weekly limits and, if you use Codex CLI, Codex's, read from the last values it wrote to its transcripts. Hovering a bar names the account; `⌘,` → Agents lists the signed-in Claude and Codex accounts (email and plan, read from local files).
 - **Statistics (`⌘G`).** How often replies end in a question, how much of what you say is only approval, whether routing picked the right session, and what was done for you: questions rules answered and sessions run by scripts.
 
 ## The rest

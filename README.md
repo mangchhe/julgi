@@ -142,7 +142,8 @@ Rules never answer a question that asks you to choose, or one about something ha
 - **Hand-off in place** — a session that has grown too large is replaced by a fresh one in the same pane, with a written brief and the earlier screen still above it.
 - **Branch** — `⌘⇧O` keeps the current session and opens a copy of its whole conversation in the next pane; `⌥⌘⇧O` carries only a written brief. For similar but different work side by side.
 - **Sessions run by scripts are kept apart** — `claude -p` and SDK runs are folded into one group, so the list shows the sessions you opened.
-- **In the terminal** — `⌘`-click a path to open it, `⌘↑` / `⌘↓` to jump between your own messages, paste a picture into `⌘L`.
+- **In the terminal** — `⌘`-click a path to open it, `⌘↑` / `⌘↓` to jump between your own messages, `⌘⇧C` to copy a code block from the recent replies without broken lines, paste a picture into `⌘L`. The pane header shows the model in use, highlighted when it differs from the rest.
+- **A name that stays** — a session keeps the first name Julgi gave it; when its work moves on, the new topic shows in `⌘I` and is recorded in `⌘Y`, and routing matches on it.
 - **Fewer permission prompts** — optionally let read-only commands, or tests and builds too, through without asking.
 
 **Tickets**
@@ -156,8 +157,8 @@ Rules never answer a question that asks you to choose, or one about something ha
 
 **And**
 - **Repo map and coordinator** — a map of your repos, and a lead session that splits work spanning repos into tasks, each in its own worktree.
-- **Numbers** — tokens by day, model and project (`⌘⇧U`), and how much was done for you (`⌘G`).
-- **Themes, and a phone view** — eleven themes; a small web view inside your Tailscale network to answer and send work.
+- **Numbers** — tokens by day, model and project (`⌘⇧U`), and how much was done for you (`⌘G`). The status bar shows the Claude and Codex usage limits, and hovering names the account; `⌘,` → Agents shows which accounts are signed in.
+- **Themes, and a phone view** — eleven themes; a small web view inside your Tailscale network to answer and send work. It shows a working session's steps live, turns permission prompts and questions into buttons, and can stop a session, show its changes, wake a sleeping one, and attach a photo.
 
 The full tour, area by area, is in **[docs/features.md](docs/features.md)**.
 
@@ -212,6 +213,8 @@ Optional, for the integrations: [`gh`](https://cli.github.com) for GitHub, [`gla
 | `⌘Y` | What Julgi did on its own |
 | `⌘⇧B` | Briefing: what is waiting, news, where work stands |
 | `⌘`-click / `⌘↑` `⌘↓` | Open a path in the terminal / jump between your own messages |
+| `⌘⇧C` | Copy a code block from the recent replies |
+| `⌘⇧O` / `⌥⌘⇧O` | Branch: a new session beside this one, with the whole conversation / with only a brief |
 | `⌘T` / `⌘D` / `⌘W` | Shell in a new pane / add a pane / close |
 
 The rest are under `⌘/` in the app.
@@ -226,7 +229,7 @@ GitHub goes through `gh`, GitLab through `glab`, and Jira through its REST API w
 
 ## Only Claude Code, on purpose
 
-Julgi does not run other agents such as Codex CLI or Gemini CLI. What it does for you (knowing whose turn it is, summaries, handing off, carrying memory into a session) leans on Claude Code's hooks, transcripts and launch options. The other CLIs cover part of that today, not all of it, and a session that is only half looked after would put the bookkeeping back on you. This will be revisited as they catch up.
+Julgi does not run other agents such as Codex CLI or Gemini CLI. What it does for you (knowing whose turn it is, summaries, handing off, carrying memory into a session) leans on Claude Code's hooks, transcripts and launch options. The other CLIs cover part of that today, not all of it, and a session that is only half looked after would put the bookkeeping back on you. This will be revisited as they catch up. Codex usage limits already show in the status bar next to Claude's.
 
 ## Reference
 
