@@ -2061,7 +2061,8 @@ export default function App() {
     // 초점이 있는 칸의 답은 내가 눈앞에서 본 것이다. 다른 화면이 덮고 있거나 Julgi 창이 뒤에 있으면 본 것이 아니다
     const front = panes[live.current.focus];
     if (front && states[front]?.state === "wait" && !overlay && document.hasFocus() && !document.hidden) sawReply(front, states[front].since);
-    for (const key of panes) if (key) shownAt.current[key] = now;
+    // Julgi 창을 보고 있을 때만 칸의 세션을 본 것으로 친다. 칸에 띄워 둔 채 며칠 안 보면 재운다
+    if (document.hasFocus() && !document.hidden) for (const key of panes) if (key) shownAt.current[key] = now;
     for (const o of open) {
       const was = lastStates.current[o.key]?.state;
       const is = states[o.key]?.state;
@@ -2288,7 +2289,7 @@ export default function App() {
         // 보고만 한 세션은 내가 답을 봤는지와 상관없이 쉰 시간만 본다
         const rested = looked && (never || (st?.state === "told" && now - st.since > limit) || (st?.state === "wait" && seen.current[o.key] === st.since && now - st.since > limit));
         // 고정한 세션은 재우지 않는다. 며칠씩 이어 가는 주 세션을 그렇게 둔다
-        if (rested && o.key.startsWith("c:") && !panes.includes(o.key) && !handing.includes(o.key) && !pinned.includes(o.key)) {
+        if (rested && o.key.startsWith("c:") && !handing.includes(o.key) && !pinned.includes(o.key)) {
           record("재움", tr`"${nameOf(o.key)}" · 답을 본 뒤 ${config.sleepHours}시간 넘게 쉬어서`, o.sessionId); // i18n-ok
           close(o.key);
         }
