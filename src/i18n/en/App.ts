@@ -226,4 +226,7 @@ export default {
   "{0} · 인계 글만 들고 옆 칸에 갈라 나옴": "{0} · branched into the next pane with only the handoff note",
   "인계 글로 갈라 나왔다. 옆 칸에 다른 일을 시키면 된다.": "Branched with a handoff note. Give the next pane its own work.",
   "\"{0}\" 내 차례에서 열지 않고 읽음": "Marked \"{0}\" read from My turn without opening",
+  "{0} \"{1}\"이 끝났다 ({2}). 이어진 세션 \"{3}\"을 끝낼까?": "{0} \"{1}\" is done ({2}). Finish the linked session \"{3}\"?",
+  "티켓 보기": "View ticket",
+  "세션 보기": "View session",
 } as Record<string, string>;

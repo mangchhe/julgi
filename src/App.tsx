@@ -252,7 +252,7 @@ export default function App() {
   const keptOpen = useRef(new Set<string>()); // 끝낸 줄기인데 내가 일부러 연 칸. Julgi가 저절로 닫지 않는다
   const refreshTickets = useRef((_keys = false) => {});
   // 화면 아래에 뜨는 한 번 묻기 (예: PR이 올라왔으니 티켓을 In Review로 옮길까?)
-  const [offer, setOffer] = useState<{ text: string; yes: string; run: () => void } | null>(null);
+  const [offer, setOffer] = useState<{ text: string; yes: string; run: () => void; /** 무엇에 대한 것인지 눌러 볼 곳 */ links?: { label: string; go: () => void }[] } | null>(null);
   // 나한테 온 리뷰 요청. ⌘J 대기열의 아래 묶음이 된다
   const [asks, setAsks] = useState<ReviewAsk[]>([]);
   // 세션과 이어지지 않은 내 PR 가운데 봐야 할 일이 생긴 것: "소유자/레포#번호" → { PR, 까닭 }. ⌘J의 "내 PR"이 된다
@@ -2488,8 +2488,12 @@ export default function App() {
       record("티켓", tr`${t.key}이 끝났다 (${t.status}). 이어진 세션이 열려 있다`, sessionId); // i18n-ok
       if (config.notify && !document.hasFocus()) void invoke("notify", { title: tr`${t.key} · 티켓 끝남 · ${t.status}`, body: t.title.slice(0, 80) });
       setOffer({
-        text: tr`${t.key}이 끝났다 (${t.status}). 이어진 세션을 끝낼까?`,
+        text: tr`${t.key} "${t.title.slice(0, 50)}"이 끝났다 (${t.status}). 이어진 세션 "${nameOf("c:" + sessionId).slice(0, 30)}"을 끝낼까?`,
         yes: tr`세션 끝내기`,
+        links: [
+          { label: tr`티켓 보기`, go: () => setTicketShown(t.key) },
+          { label: tr`세션 보기`, go: () => show("c:" + sessionId) },
+        ],
         run: () => {
           if (!live.current.threads.find((x) => x.sessions.includes(sessionId))?.done) finishThread(sessionId);
         },
@@ -4057,6 +4061,11 @@ export default function App() {
       {offer && (
         <div className="offer">
           <span>{offer.text}</span>
+          {offer.links?.map((l) => (
+            <button key={l.label} type="button" className="link" onClick={l.go}>
+              {l.label}
+            </button>
+          ))}
           <button type="button" className="primary" onClick={() => (offer.run(), setOffer(null))}>
             {offer.yes}
           </button>
