@@ -147,7 +147,6 @@ const SECTIONS: { id: string; title: string; hint: string; needs?: "jira" | "arg
       { kind: "account", who: 1, label: tr("Codex 계정"), note: tr("Codex CLI가 로그인한 계정. ~/.codex/auth.json 의 신원 정보에서 이메일과 요금제만 읽고, 로그인 토큰은 건드리지 않는다") },
       { kind: "toggle", key: "usage", label: tr("Claude 사용량 보기"), note: tr("아래 상태 줄에 5시간 창과 주간 한도를 얼마나 썼는지 보여 준다. 켜면 Claude Code의 로그인 토큰을 키체인에서 읽어 Anthropic의 사용량 주소에만 보낸다(처음에 키체인이 허락을 묻는다). 문서에 없는 주소라 어느 날 안 나올 수 있다") },
       { kind: "toggle", key: "autoResume", label: tr("다시 띄울 때 \"이어서 할까\"에 대신 답하기"), note: tr("오래 쉰 큰 세션을 다시 띄우면 Claude Code가 이어서 할지 새로 시작할지 묻는다. 켜 두면 이어 간다고 대신 답한다. 큰 세션을 이어 가면 다음 말을 보낼 때 사용량이 그만큼 든다") },
-      { kind: "toggle", key: "claudeFullscreen", label: tr("Claude Code의 전체 화면 그리기"), note: tr("켜면 Claude Code가 화면을 직접 관리한다. 지난 대화가 터미널의 스크롤 기록에 남지 않아 ⌘F 찾기, 경로 ⌘클릭, ⌘↑↓로 내 말 건너뛰기가 지금 보이는 화면에서만 된다. 새로 여는 세션부터 적용된다") },
       { kind: "toggle", key: "codexUsage", label: tr("Codex 사용량 보기"), note: tr("아래 상태 줄의 Claude 사용량 옆에 Codex의 5시간 창과 주간 한도를 보여 준다. Codex CLI가 이 맥의 대화 기록(~/.codex/sessions)에 적어 둔 마지막 값을 읽을 뿐이라 네트워크도 로그인도 쓰지 않는다. Codex를 마지막으로 쓴 때의 값이고, Codex를 안 쓰면 아무것도 안 보인다") },
     ],
   },
