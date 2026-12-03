@@ -3,7 +3,8 @@
   "identifier": "default",
   "description": "Capability for the main window",
   "windows": [
-    "main"
+    "main",
+    "monitor"
   ],
   "permissions": [
     "core:default",
@@ -11,6 +12,9 @@
     "core:window:allow-set-badge-count",
     "core:window:allow-hide",
     "core:window:allow-show",
+    "core:window:allow-set-focus",
+    "core:window:allow-unminimize",
+    "core:webview:allow-create-webview-window",
     "core:window:allow-set-effects",
     "opener:default",
     {

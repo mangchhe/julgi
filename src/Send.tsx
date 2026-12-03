@@ -39,6 +39,8 @@ type Props = {
   onSend: (target: Target, message: string, note: RouteNote, handoff: boolean, late?: boolean) => void;
   /** 모델에게 묻는 동안 기다리지 않게, 상자를 닫으면서 알린다 */
   onLater: (message: string) => void;
+  /** 열리자마자 Enter를 누른 것처럼 알아서 보낸다(관제 창에서 던진 말) */
+  go?: boolean;
   onClose: () => void;
 };
 
@@ -54,7 +56,7 @@ const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9._-]+/g, "-")
 let draft = "";
 
 /** 보내기 상자. 할 말을 먼저 치면 어느 줄기 이야기인지 맞춰서 보여 주고, Enter로 거기에 보낸다. */
-export default function Send({ items, openIds, cwd, folders, base, notes, misses, stats, areas, initial, onSend, onLater, onClose }: Props) {
+export default function Send({ items, openIds, cwd, folders, base, notes, misses, stats, areas, initial, go, onSend, onLater, onClose }: Props) {
   const [message, setMessage] = useState(initial ?? draft);
   useEffect(() => void (draft = message), [message]);
   const [sel, setSel] = useState(0);
@@ -230,6 +232,7 @@ export default function Send({ items, openIds, cwd, folders, base, notes, misses
     onSend({ kind: "new", cwd: cwd ?? place.cwd }, text, note, false, late);
   };
 
+  useEffect(() => void (go && auto()), []); // eslint-disable-line react-hooks/exhaustive-deps
   const onKey = (e: React.KeyboardEvent) => {
     if (e.nativeEvent.isComposing) return;
     if (e.key === "Escape") onClose();

@@ -316,13 +316,22 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
     case "env_flag":
       return false;
     case "plugin:event|listen":
+      (listeners[args.event as string] ??= []).push(args.handler as number);
       return args.handler;
+    case "plugin:event|emit":
+    case "plugin:event|emit_to":
+      // 창이 하나뿐이라 같은 화면 안에서 돌려준다. 관제 창 확인용
+      for (const id of listeners[args.event as string] ?? []) callbacks.get(id)?.({ event: args.event, payload: args.payload, id });
+      (window as unknown as { __emitted: Record<string, unknown> }).__emitted = { ...(window as unknown as { __emitted?: Record<string, unknown> }).__emitted, [args.event as string]: args.payload };
+      return null;
     default:
       return null;
   }
 }
 
+const listeners: Record<string, number[]> = {};
 Object.assign(window, {
+  __mockEmit: (event: string, payload: unknown) => invoke("plugin:event|emit", { event, payload }),
   __TAURI_INTERNALS__: {
     metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } },
     transformCallback(callback: Callback) {

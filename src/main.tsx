@@ -20,6 +20,11 @@ async function start() {
   }
   setLang(resolveLang(want));
   void invoke("set_lang", { lang: resolveLang(want) }).catch(() => {});
+  // 두 번째 창(관제)은 같은 앱을 ?view=monitor로 연다. 상태는 메인 창이 보내 준다
+  if (new URLSearchParams(location.search).get("view") === "monitor") {
+    const { default: Monitor } = await import("./Monitor");
+    return void ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(<Monitor />);
+  }
   const { default: App } = await import("./App");
   // StrictMode는 쓰지 않는다. 개발 중 이중 마운트가 셸을 두 번 띄운다.
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(<App />);

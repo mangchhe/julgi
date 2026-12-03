@@ -4,7 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Effect, EffectState, getCurrentWindow } from "@tauri-apps/api/window";
-import { listen } from "@tauri-apps/api/event";
+import { emitTo, listen } from "@tauri-apps/api/event";
+import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
+import type { MonitorDo, MonitorState } from "./Monitor";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import Help from "./Help";
 import Board from "./Board";
@@ -511,6 +513,8 @@ export default function App() {
   const [exists, setExists] = useState<Record<string, boolean>>({});
   const [base, setBase] = useState(""); // 레포가 드러나지 않는 일을 여는 기본 폴더
   const [moving, setMoving] = useState(""); // 다른 줄기로 옮기려는 말
+  const [throwing, setThrowing] = useState(""); // 관제 창에서 던진 말. 보내기 상자가 열리자마자 알아서 보낸다
+  useEffect(() => void (overlay !== "send" && setThrowing("")), [overlay]);
   const saving = useRef<Promise<void>>(Promise.resolve()); // 설정 파일 쓰기를 한 줄로 세운다
   const learned = useRef<Record<string, number>>({}); // 줄기 id → 브레인에 담을 때 본 기억의 길이
   const learning = useRef(false);
@@ -1693,6 +1697,95 @@ export default function App() {
     const places = [...(base ? [{ repo: tr`기본 폴더 · ${repoOf(base)}`, cwd: base }] : []), ...folders.slice(0, 40).map((f) => ({ repo: f.repo, cwd: f.cwd }))];
     void invoke("remote_publish", { state: JSON.stringify({ at: Date.now(), theme: terms.colors(), sessions, sleeping, folders: places, acts: acts.slice(-30).reverse().map((a) => ({ at: a.at, kind: tr(a.kind), text: a.text.slice(0, 160) })), usage: config.usage || config.codexUsage ? (usageRef.current ?? []).map((u) => ({ name: u.name, used: u.used })) : [], ruleRuns: acts.filter((a) => a.kind === "대신 답함" && new Date(a.at).toDateString() === new Date().toDateString()).length }) }); // i18n-ok
   };
+  // 관제 창(⌘⇧M): 다른 모니터에 띄워 두는 두 번째 창. 열려 있는 동안 2초마다 지금 상태를 보내고, 거기서 시킨 일을 여기서 한다
+  const monitorOn = useRef(false);
+  const monitorSnap = useRef<() => MonitorState>(() => ({}) as MonitorState);
+  monitorSnap.current = () => {
+    const { open, states, acts, prNews, mineNews, asks, byId } = live.current;
+    const sessions = open
+      .filter((o) => o.sessionId)
+      .map((o) => {
+        const id = o.sessionId!;
+        const st = states[o.key];
+        const ch = changesRef.current[o.cwd];
+        const thread = threads.find((t) => t.sessions.includes(id));
+        return {
+          key: o.key,
+          id,
+          name: nameOf(o.key),
+          repo: repoOf(o.cwd),
+          state: st?.state ?? "",
+          label: STATE_LABEL[st?.state ?? ""] ?? tr("열려 있음"),
+          since: st?.since ?? 0,
+          now: st?.state === "run" || st?.state === "hold" ? terms.nowOf(o.key, 2) : "",
+          why: (limits.current[o.key] && tr`한도에 걸림 · ${clock(limits.current[o.key].at)}에 이어 감`) || (triaged.current[id]?.since === st?.since && triaged.current[id]?.why) || "",
+          changed: ch && ch.by === id && ch.files ? tr`파일 ${ch.files} +${ch.adds} −${ch.dels}` : "",
+          model: modelName(byId.get(id)?.model),
+          choices: st?.state === "ask" ? choicesOf(terms.text(o.key, 30)) : [],
+          calls: calls(o.key) || (!!prNews[o.key] && st?.state !== "run"),
+          progress: progress[thread?.id ?? id],
+          memory: memories[id]?.replace(/[#*`>|]/g, " ").replace(/\s+/g, " ").trim().slice(0, 300),
+        };
+      });
+    const news = [
+      ...Object.entries(prNews).map(([key, text]) => ({ key, kind: "PR", title: nameOf(key), text })),
+      ...Object.entries(ticketNewsRef.current).map(([key, text]) => ({ kind: tr("티켓"), title: key, text })),
+      ...Object.entries(runNews).map(([url, text]) => ({ kind: "CI", title: runs.find((r) => r.url === url)?.title || url, text })),
+      ...Object.values(mineNews).map((m) => ({ kind: tr("내 PR"), title: `${repoName(m.repository.nameWithOwner)} #${m.number}`, text: m.news })),
+      ...asks.map((a) => ({ kind: tr("리뷰 요청"), title: `${repoName(a.repository.nameWithOwner)} #${a.number}`, text: a.title })),
+    ].slice(0, 20);
+    const openKey = (id?: string) => (id && open.some((o) => o.sessionId === id) ? "c:" + id : undefined);
+    return {
+      at: Date.now(),
+      theme: config.theme,
+      sessions,
+      usage: config.usage || config.codexUsage ? (usageRef.current ?? []).map((u) => ({ name: u.name, used: u.used })) : [],
+      news,
+      acts: acts.slice(-40).reverse().map((a) => ({ at: a.at, kind: tr(a.kind), text: a.text.slice(0, 160), key: openKey(a.sessionId) })),
+      ruleRuns: acts.filter((a) => a.kind === "대신 답함" && new Date(a.at).toDateString() === new Date().toDateString()).length, // i18n-ok
+    };
+  };
+  const openMonitor = async () => {
+    const had = await WebviewWindow.getByLabel("monitor");
+    if (had) return void (await had.unminimize().catch(() => {}), await had.show().catch(() => {}), await had.setFocus().catch(() => {}));
+    new WebviewWindow("monitor", { url: "index.html?view=monitor", title: tr("Julgi 관제"), width: 1440, height: 900 });
+  };
+  /** 관제 창에서 시킨 것. 답하기·읽음·던지기 모두 이 창에서 늘 하던 길로 한다 */
+  const monitorDo = (d: MonitorDo) => {
+    const { open, states } = live.current;
+    const key = d.key ?? "";
+    const o = open.find((x) => x.key === key);
+    if (d.kind === "throw" && d.text) return setThrowing(d.text), setMoving(""), setOverlay("send");
+    if (!o) return;
+    if (d.kind === "show") {
+      show(key);
+      const win = getCurrentWindow();
+      return void win.unminimize().then(() => win.show()).then(() => win.setFocus()).catch(() => {});
+    }
+    if (d.kind === "answer" && d.text) {
+      deliver(key, d.text);
+      return record("답함", tr`관제 창에서 "${nameOf(key)}"에 답함: ${d.text.slice(0, 80)}`, o.sessionId); // i18n-ok
+    }
+    if (d.kind === "read") {
+      const st = states[key];
+      if (st?.state === "wait") sawReply(key, st.since);
+      setPrNews(({ [key]: _, ...rest }) => rest);
+      return record("읽음", tr`"${nameOf(key)}" 관제 창에서 읽음`, o.sessionId); // i18n-ok
+    }
+    // 고르기 번호는 지금 화면의 고르기에 그 번호가 있을 때만 넣는다. 그새 다른 물음으로 바뀌었으면 넣지 않는다
+    if (d.kind === "press" && d.text && choicesOf(terms.text(key, 30)).some((c) => String(c.n) === d.text)) terms.send(key, d.text);
+  };
+  useEffect(() => {
+    const push = () => void emitTo("monitor", "monitor-state", monitorSnap.current()).catch(() => {});
+    const offs = [
+      listen("monitor-hello", () => ((monitorOn.current = true), push())),
+      listen("monitor-bye", () => (monitorOn.current = false)),
+      listen<MonitorDo>("monitor-do", (e) => actions.current.monitorDo(e.payload)),
+    ];
+    const timer = setInterval(() => monitorOn.current && push(), 2000);
+    return () => (clearInterval(timer), offs.forEach((off) => void off.then((f) => f())));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const setConfig = (key: keyof typeof config, value: string | number | boolean) => {
     Object.assign(config, { [key]: value });
     if (key === "remote") applyRemote();
@@ -2770,8 +2863,8 @@ export default function App() {
     setCopies(blocks);
     setOverlay("copy");
   };
-  const actions = useRef({ copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded });
-  actions.current = { copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded };
+  const actions = useRef({ copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, monitorDo, openMonitor });
+  actions.current = { copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, monitorDo, openMonitor };
 
   /** 세션이 남긴 링크 가운데 마지막 PR */
   const prOfSession = (id?: string) => {
@@ -3118,6 +3211,7 @@ export default function App() {
       else if (cmd && e.code === "Comma") (setSettingsAt(undefined), setOverlay(overlay === "settings" ? null : "settings"));
       else if (cmd && e.code === "KeyG") setOverlay(overlay === "threads" ? null : "threads");
       else if (cmd && e.code === "KeyR") setOverlay(overlay === "board" ? null : "board");
+      else if (cmd && e.shiftKey && e.code === "KeyM") void a.openMonitor();
       else if (cmd && e.shiftKey && e.code === "KeyU") setOverlay(overlay === "usage" ? null : "usage");
       else if (cmd && e.shiftKey && e.code === "KeyC" && !overlay) void a.copyCode(key);
       else if (cmd && e.code === "KeyU") (setRunShown(""), setDeployShown(""), setOverlay(overlay === "work" ? null : "work"));
@@ -3727,7 +3821,8 @@ export default function App() {
           misses={misses.slice(-6).map((m) => `- "${m.said}" → "${m.wrong}"으로 보냈으나 "${m.right}"이 맞았다`).join("\n")} // i18n-ok
           stats={stats}
           areas={mapDomains(mapText).map((d) => `- ${d.name}: ${[...new Set(d.pieces.map((p) => (p.path ? `${p.repo}/${p.path}` : p.repo)))].slice(0, 6).join(", ")}`).join("\n").slice(0, 2200)}
-          initial={moving}
+          initial={throwing || moving}
+          go={!!throwing}
           // 상자가 닫힌 뒤에 불릴 수 있어서 그때의 dispatch를 쓴다
           onSend={(...args) => {
             // 엉뚱한 데 간 말을 옮긴 횟수는 보내기가 틀린 정도를 보여 준다

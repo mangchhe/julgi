@@ -50,7 +50,7 @@ type Props = {
 };
 
 /** 답의 끝에서 묻는 말을 꺼낸다: 물음표가 있는 마지막 문단. 없으면 빈 글자 */
-const question = (reply: string) => {
+export const question = (reply: string) => {
   const parts = reply.trim().split(/\n\s*\n/);
   for (let i = parts.length - 1; i >= Math.max(0, parts.length - 3); i--) if (/[?？]/.test(parts[i])) return parts[i].trim();
   return "";

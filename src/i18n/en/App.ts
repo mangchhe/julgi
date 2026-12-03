@@ -229,4 +229,7 @@ export default {
   "{0} \"{1}\"이 끝났다 ({2}). 이어진 세션 \"{3}\"을 끝낼까?": "{0} \"{1}\" is done ({2}). Finish the linked session \"{3}\"?",
   "티켓 보기": "View ticket",
   "세션 보기": "View session",
+  "관제 창에서 \"{0}\"에 답함: {1}": "Replied to \"{0}\" from the monitor: {1}",
+  "\"{0}\" 관제 창에서 읽음": "Marked \"{0}\" read from the monitor",
+  "Julgi 관제": "Julgi Monitor",
 } as Record<string, string>;
