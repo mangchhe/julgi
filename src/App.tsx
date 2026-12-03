@@ -48,6 +48,8 @@ import { choicesOf } from "./choices";
 import "./App.css";
 
 const MAX_PANES = 12;
+/** 세션을 띄울 때 새 칸을 내려면 칸 하나가 이만큼은 넓어야 한다. 모자라면 지금 칸에 띄운다 */
+const SPLIT_PX = 520;
 /** 작업 페이지의 티켓 묶음 (JQL) */
 const TICKET_GROUPS = [
   { id: "doing", title: tr("진행 중"), hint: tr("내게 배정된 진행 중 티켓"), jql: 'assignee = currentUser() AND statusCategory = "In Progress" ORDER BY updated DESC' },
@@ -633,17 +635,21 @@ export default function App() {
   };
   const idOfKey = (key: string) => (key.startsWith("c:") ? key.slice(2) : undefined);
 
-  const show = (key: string) => {
-    const { panes, focus } = live.current;
+  /** 세션을 화면에 띄운다. 보고 있는 세션을 덮지 않는다: 빈 칸 → 자리가 있으면 새 칸 → 그래도 없으면 지금 칸. here면 지금 칸에 */
+  const show = (key: string, here = false) => {
+    const { panes, focus, zoom } = live.current;
     const at = panes.indexOf(key);
     if (at >= 0) return setFocus(at);
+    const empty = panes[focus] ? panes.indexOf(null) : focus;
+    if (!here && empty >= 0) return setPanes(panes.map((k, i) => (i === empty ? key : k))), setFocus(empty);
+    if (!here && !zoom && panes.length < MAX_PANES && (panesEl.current?.clientWidth ?? 0) / (panes.length + 1) >= SPLIT_PX) return split(key);
     previous.current[focus] = panes[focus];
     setPanes(panes.map((k, i) => (i === focus ? key : k)));
   };
-  const openTerm = (o: Open, command?: string) => {
+  const openTerm = (o: Open, command?: string, here = false) => {
     terms.create({ key: o.key, cwd: o.cwd, command });
     setOpen((list) => (list.some((x) => x.key === o.key) ? list : [...list, o]));
-    show(o.key);
+    show(o.key, here);
   };
   const openSession = (s: Session) => {
     // 다른 터미널이나 앱에서 쓰고 있는 세션을 또 열면 같은 대화에 둘이 붙어 기록이 엉킨다. 한 번은 알린다
@@ -664,7 +670,7 @@ export default function App() {
   };
   const newSession = (cwd: string) => {
     const id = crypto.randomUUID();
-    openTerm({ key: "c:" + id, label: tr`새 세션 · ${repoOf(cwd)}`, cwd, sessionId: id }, newCommand(id));
+    openTerm({ key: "c:" + id, label: tr`새 세션 · ${repoOf(cwd)}`, cwd, sessionId: id }, newCommand(id), true);
   };
   /** ⌘T: 셸은 보던 것 옆에 칸을 하나 더 내서 연다. 지금 칸이 비었거나 칸이 꽉 찼으면 지금 칸에 연다 */
   const newShell = (cwd: string, command?: string, label?: string) => {
