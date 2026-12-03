@@ -44,6 +44,8 @@ type Props = {
   onOpen: (key: string) => void;
   /** 그 세션의 PR을 PR 화면으로 연다 */
   onPr: (pr: PrTarget) => void;
+  /** 열어 보지 않고 읽은 것으로 친다. kind: session(세션 키) · mine(레포#번호) · ticket(키) · run(주소) */
+  onDismiss?: (kind: "session" | "mine" | "ticket" | "run", id: string) => void;
   onClose: () => void;
 };
 
@@ -58,7 +60,7 @@ const question = (reply: string) => {
  * 내 차례 (⌘J). 답을 기다리는 세션을 오래 기다린 순으로 놓고, 마지막에 무엇을 물었는지 보여 준다.
  * 여기서 바로 답을 쳐서 보내면 세션을 열어 읽고 돌아오는 왕복이 없다. 더 읽어야 하면 빈 채로 Enter를 눌러 연다
  */
-export default function Queue({ rows, asks, mine, tickets, loadTicket, runs = [], onRun, onTicket, onStartTicket, onView, onHand, onAnswer, onFixBug, onHoldBug, onOpen, onPr, onClose, busy = 0 }: Props) {
+export default function Queue({ rows, asks, mine, tickets, loadTicket, runs = [], onRun, onTicket, onStartTicket, onView, onHand, onAnswer, onFixBug, onHoldBug, onOpen, onPr, onDismiss, onClose, busy = 0 }: Props) {
   // 답을 보낸 세션과 맡긴 리뷰는 상태가 바뀌기를 기다리지 않고 바로 뺀다
   const [gone, setGone] = useState<string[]>([]);
   const list = useMemo(() => rows.filter((r) => !gone.includes(r.key)), [rows, gone]);
@@ -128,9 +130,27 @@ export default function Queue({ rows, asks, mine, tickets, loadTicket, runs = []
     setGone((old) => [...old, row.key]);
     setText("");
   };
+  // 허락 물음·멈춘 세션은 봐도 풀리지 않고, 리뷰 요청은 GitHub에 남아 있으니 읽음으로 내리지 않는다
+  const canDismiss = (r?: Waiting, a?: (typeof askList)[number]) => (r ? r.state !== "ask" && r.state !== "stuck" : !!a && a.kind !== "review");
+  const dismiss = (r?: Waiting, a?: (typeof askList)[number]) => {
+    if (!onDismiss || !canDismiss(r, a)) return;
+    if (r) onDismiss("session", r.key), setGone((old) => [...old, r.key]);
+    else if (a) onDismiss(a.kind as "mine" | "ticket" | "run", a.kind === "mine" ? `${a.repository.nameWithOwner}#${a.number}` : a.kind === "ticket" ? a.repository.nameWithOwner : a.url), setGone((old) => [...old, a.url]);
+    setText("");
+  };
+  const dismissable = list.filter((r) => canDismiss(r)).length + askList.filter((a) => canDismiss(undefined, a)).length;
+  const dismissAll = () => {
+    list.forEach((r) => dismiss(r));
+    askList.forEach((a) => dismiss(undefined, a));
+  };
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") return onClose();
     if (!total) return;
+    // ⌘⌫ 이것만 읽음, ⌘⇧⌫ 모두 읽음. 글을 쓰는 중이면 ⌘⌫는 글 지우기로 둔다
+    if (e.key === "Backspace" && e.metaKey && (e.shiftKey || !text)) {
+      e.preventDefault();
+      return e.shiftKey ? dismissAll() : dismiss(row, ask);
+    }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       setAt((pos + (e.key === "ArrowDown" ? 1 : total - 1)) % total);
@@ -175,6 +195,11 @@ export default function Queue({ rows, asks, mine, tickets, loadTicket, runs = []
         )}
         <div className="qu-list">
           {list.length > 0 && <div className="qu-head">{tr`내 차례`} {list.length}</div>}
+          {dismissable > 1 && onDismiss && (
+            <button type="button" tabIndex={-1} className="qu-allread" onClick={dismissAll}>
+              {tr`모두 읽음`} <kbd>⌘⇧⌫</kbd>
+            </button>
+          )}
           {list.map((r, i) => (
             <button key={r.key} type="button" tabIndex={-1} className={"qu-row" + (r.key === row?.key ? " on" : "")} onClick={() => (setAt(i), setText(""))}>
               <b>
@@ -324,7 +349,7 @@ export default function Queue({ rows, asks, mine, tickets, loadTicket, runs = []
               />
             </>
           )}
-          <Hint text={ask?.kind === "ticket" ? [tr`↑↓ 고르기 · Enter 티켓 화면`, tk?.session ? tr`⌘Enter 세션 열기` : tr`⌘Enter 이 티켓으로 시작`, "Esc"].join(" · ") : ask?.kind === "run" ? tr`↑↓ 고르기 · Enter job과 로그 보기 · Esc` : ask?.kind === "mine" ? tr`↑↓ 고르기 · Enter PR 화면 · Esc` : ask ? tr`↑↓ 고르기 · Enter PR 화면 (글이 있으면 세션에 맡기기) · ⌘Enter 세션에 맡기기 · Esc` : tr`↑↓ 고르기 · Enter 답 보내기 (빈 채면 세션 열기) · ⌘Enter 세션 열기 · ⇧Enter 줄바꿈 · Esc`} />
+          <Hint text={(ask?.kind === "ticket" ? [tr`↑↓ 고르기 · Enter 티켓 화면`, tk?.session ? tr`⌘Enter 세션 열기` : tr`⌘Enter 이 티켓으로 시작`, "Esc"].join(" · ") : ask?.kind === "run" ? tr`↑↓ 고르기 · Enter job과 로그 보기 · Esc` : ask?.kind === "mine" ? tr`↑↓ 고르기 · Enter PR 화면 · Esc` : ask ? tr`↑↓ 고르기 · Enter PR 화면 (글이 있으면 세션에 맡기기) · ⌘Enter 세션에 맡기기 · Esc` : tr`↑↓ 고르기 · Enter 답 보내기 (빈 채면 세션 열기) · ⌘Enter 세션 열기 · ⇧Enter 줄바꿈 · Esc`) + (canDismiss(row, ask) && onDismiss ? " · " + tr`⌘⌫ 읽음` : "")} />
         </div>
       </div>
     </div>

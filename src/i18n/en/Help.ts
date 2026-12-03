@@ -1,7 +1,8 @@
 export default {
   "브리핑: 나를 기다리는 것, 새 소식, 하던 일이 어디까지 왔는지": "Briefing: what is waiting on you, news, and where your work stands",
   "할 말을 치고 Enter. 어느 세션으로 보낼지, 새로 열지, 갈아탈지는 Julgi가 정한다": "Type what you want and press Enter. Julgi decides which session to send it to, whether to open a new one, and whether to hand off",
-  "내 차례: 답을 기다리는 세션들과 마지막에 물은 말. 거기서 바로 답한다": "My turn: sessions waiting for your reply and the last thing they asked. Reply right there",
+  "내 차례: 답을 기다리는 세션들과 마지막에 물은 말. 거기서 바로 답한다. ⌘⌫ 열지 않고 읽음, ⌘⇧⌫ 모두 읽음": "My turn: sessions waiting for your reply and the last thing they asked. Reply right there. ⌘⌫ mark read without opening, ⌘⇧⌫ mark all read",
+  "한눈에 보기: 열린 세션마다 무엇을 하고 어디까지 왔는지 쉬운 말로": "At a glance: what each open session is doing and how far it got, in plain words",
   "Julgi가 알아서 한 일 보기. 뭔가 사라졌거나 이상하면 여기부터": "See what Julgi did on its own. Start here if something disappeared or looks odd",
   "코드 검토: 지금 칸을 코드로 바꾼다. 답마다 바뀐 것만 보고, 줄을 눌러 세션에게 말한다": "Code review: turns the current pane into code. See only what changed per reply, and click a line to tell the session",
   "줄기 보기: 일마다 어디까지 했는지 한 화면에": "Stems: how far each piece of work has come, on one screen",

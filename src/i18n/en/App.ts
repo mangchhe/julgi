@@ -225,4 +225,5 @@ export default {
   "갈라 나왔다. 옆 칸에 다른 일을 시키면 된다. 원래 세션은 그대로다.": "Branched. Give the next pane its own work. The original session is untouched.",
   "{0} · 인계 글만 들고 옆 칸에 갈라 나옴": "{0} · branched into the next pane with only the handoff note",
   "인계 글로 갈라 나왔다. 옆 칸에 다른 일을 시키면 된다.": "Branched with a handoff note. Give the next pane its own work.",
+  "\"{0}\" 내 차례에서 열지 않고 읽음": "Marked \"{0}\" read from My turn without opening",
 } as Record<string, string>;

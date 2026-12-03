@@ -210,6 +210,7 @@ Optional, for the integrations: [`gh`](https://cli.github.com) for GitHub, [`gla
 | `⌘E` | Code review of the current session |
 | `⌘U` / `⌘⇧U` | Work page / token usage |
 | `⌘G` | Stems, brain, skills, numbers, map, git |
+| `⌘R` | At a glance: one card per open session, what it does and how far it got |
 | `⌘Y` | What Julgi did on its own |
 | `⌘⇧B` | Briefing: what is waiting, news, where work stands |
 | `⌘`-click / `⌘↑` `⌘↓` | Open a path in the terminal / jump between your own messages |

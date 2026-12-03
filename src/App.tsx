@@ -7,6 +7,7 @@ import { Effect, EffectState, getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import Help from "./Help";
+import Board from "./Board";
 import Queue from "./Queue";
 import Status from "./Status";
 import History, { Act } from "./History";
@@ -109,7 +110,7 @@ export default function App() {
   fileRef.current = fileShown;
   const [states, setStates] = useState<Record<string, TermState>>({});
   const [dead, setDead] = useState<string[]>([]);
-  const [overlay, setOverlay] = useState<"palette" | "send" | "help" | "history" | "settings" | "threads" | "queue" | "quit" | "close" | "work" | "usage" | "morning" | "copy" | null>(null);
+  const [overlay, setOverlay] = useState<"palette" | "send" | "help" | "history" | "settings" | "threads" | "queue" | "quit" | "close" | "work" | "usage" | "morning" | "copy" | "board" | null>(null);
   const [awaySince, setAwaySince] = useState(0); // 브리핑이 "그동안"의 기준으로 삼는 때
   const [threads, setThreads] = useState<Thread[]>([]);
   const [tasks, setTasks] = useState<Job[]>([]); // 조율 세션이 맡긴 일감들
@@ -3125,6 +3126,7 @@ export default function App() {
       else if (cmd && e.shiftKey && e.code === "KeyB") setOverlay(overlay === "morning" ? null : "morning");
       else if (cmd && e.code === "Comma") (setSettingsAt(undefined), setOverlay(overlay === "settings" ? null : "settings"));
       else if (cmd && e.code === "KeyG") setOverlay(overlay === "threads" ? null : "threads");
+      else if (cmd && e.code === "KeyR") setOverlay(overlay === "board" ? null : "board");
       else if (cmd && e.shiftKey && e.code === "KeyU") setOverlay(overlay === "usage" ? null : "usage");
       else if (cmd && e.shiftKey && e.code === "KeyC" && !overlay) void a.copyCode(key);
       else if (cmd && e.code === "KeyU") (setRunShown(""), setDeployShown(""), setOverlay(overlay === "work" ? null : "work"));
@@ -3473,6 +3475,12 @@ export default function App() {
     );
   }, [sessions]);
 
+  // 한눈에 보기를 열면 열린 세션의 요약을 지금 것으로 고친다. 대화가 그대로인 세션은 summarize가 알아서 건너뛴다
+  useEffect(() => {
+    if (overlay !== "board") return;
+    for (const o of live.current.open.slice(0, 8)) if (o.sessionId) void summarize(o.sessionId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overlay]);
   // 지난번에 열어 둔 세션과 칸 배치를 되살린다. 터미널은 칸에 보일 때 비로소 뜬다.
   useEffect(() => {
     if (!ledger || restored) return;
@@ -3827,11 +3835,35 @@ export default function App() {
             return o ? show(key) : wake(key.slice(2));
           }}
           onPr={(pr) => openPr(pr)}
+          onDismiss={(kind, id) => {
+            // 열어 보지 않고 읽은 것으로 친다. 세션은 그 답을 본 것으로, 소식은 지운다
+            if (kind === "mine") return setMineNews(({ [id]: _, ...rest }) => rest);
+            if (kind === "ticket") return setTicketNews(({ [id]: _, ...rest }) => rest);
+            if (kind === "run") return id.startsWith("argo:") ? setArgoNews(({ [id.slice(5)]: _, ...rest }) => rest) : setRunNews(({ [id]: _, ...rest }) => rest);
+            const st = states[id];
+            if (st?.state === "wait") sawReply(id, st.since);
+            setPrNews(({ [id]: _, ...rest }) => rest);
+            setSleepNews(({ [id.slice(2)]: _, ...rest }) => rest);
+            record("읽음", tr`"${nameOf(id)}" 내 차례에서 열지 않고 읽음`, open.find((o) => o.key === id)?.sessionId); // i18n-ok
+          }}
           // 내 차례 창만 닫는다. 그사이 다른 화면(작업 페이지 등)으로 넘어갔으면 그 화면을 닫지 않는다
           onClose={() => setOverlay((o) => (o === "queue" ? null : o))}
         />
       )}
       {overlay === "help" && <Help onClose={() => setOverlay(null)} />}
+      {overlay === "board" && (
+        <Board
+          cards={open
+            .filter((o) => o.sessionId)
+            .map((o) => {
+              const id = o.sessionId!;
+              const thread = threads.find((t) => t.sessions.includes(id));
+              return { key: o.key, name: nameOf(o.key), repo: repoOf(o.cwd), state: states[o.key]?.state ?? "", since: states[o.key]?.since ?? 0, progress: progress[thread?.id ?? id], memory: memories[id]?.replace(/[#*`>|]/g, " ").replace(/\s+/g, " ").trim().slice(0, 300) };
+            })}
+          onPick={show}
+          onClose={() => setOverlay((o) => (o === "board" ? null : o))}
+        />
+      )}
       {overlay === "threads" && (
         <Threads
           repos={mapState.current.repos}
