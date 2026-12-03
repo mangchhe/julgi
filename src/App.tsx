@@ -1612,7 +1612,7 @@ export default function App() {
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
   };
-  /** ⌘W: 지금 세션을 재운다. 일하는 중이면 한 번 더 눌러야 한다 */
+  /** ⌘⇧W: 지금 세션을 재운다. 일하는 중이면 한 번 더 눌러야 한다 */
   /** 설정 하나를 바꾸고 파일에 남긴다 */
   // 아래 상태 줄: 세션마다 쓰는 메모리와 CPU, 그리고 Claude 구독 사용량
   const [load, setLoad] = useState<Record<string, [number, number]>>({});
@@ -3154,10 +3154,11 @@ export default function App() {
         // 기다리는 것이 없어도 연다. 빈 화면이 "없다"는 것과 지금 몇 개가 일하는지를 알려 준다
         else setOverlay("queue");
       }
-      // 창만 닫아 메뉴 막대로 보낸다. 세션은 계속 돈다
-      else if (cmd && e.shiftKey && e.code === "KeyW") void getCurrentWindow().hide();
-      else if (cmd && e.code === "KeyW") {
+      // ⌘⇧W: 세션을 재운다. ⌘W: 화면에서만 내린다(세션은 열린 채로 목록에 남는다). 셸과 끝난 터미널은 ⌘W로 바로 닫는다
+      else if (cmd && e.shiftKey && e.code === "KeyW") {
         if (key) a.sleep(key);
+      } else if (cmd && e.code === "KeyW") {
+        if (key && (key.startsWith("s:") || live.current.dead.includes(key))) a.sleep(key);
         else a.unsplit(focus);
       } else if (cmd && e.code === "KeyD") {
         if (e.shiftKey) a.unsplit(focus);

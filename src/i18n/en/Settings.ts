@@ -18,7 +18,7 @@ export default {
   "알림": "Notifications",
   "Julgi 창을 안 보고 있을 때 세션이 답을 끝내거나 확인을 물으면 macOS 알림을 띄운다": "Shows a macOS notification when a session finishes its reply or asks for confirmation while you are not looking at the Julgi window",
   "닫기 전에 묻기": "Ask before closing",
-  "⌘W나 ×로 세션을 닫을 때 한 번 묻는다": "Asks once when you close a session with ⌘W or ×",
+  "⌘⇧W나 ×로 세션을 재울 때 한 번 묻는다": "Ask once before ⌘⇧W or × puts a session to sleep",
   "창 꺼내기 키": "Show-window key",
   "어느 앱에서든 Julgi 창을 꺼내고 다시 넣는 키. Enter를 누른 뒤 쓸 키 조합을 누른다. Backspace면 쓰지 않는다": "The key that brings up and hides the Julgi window from any app. Press Enter, then the key combination to use. Backspace turns it off",
   "세션": "Sessions",

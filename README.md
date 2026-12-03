@@ -216,7 +216,7 @@ Optional, for the integrations: [`gh`](https://cli.github.com) for GitHub, [`gla
 | `⌘`-click / `⌘↑` `⌘↓` | Open a path in the terminal / jump between your own messages |
 | `⌘⇧C` | Copy a code block from the recent replies |
 | `⌘⇧O` / `⌥⌘⇧O` | Branch: a new session beside this one, with the whole conversation / with only a brief |
-| `⌘T` / `⌘D` / `⌘W` | Shell in a new pane / add a pane / close |
+| `⌘T` / `⌘D` / `⌘W` / `⌘⇧W` | Shell in a new pane / add a pane / take off screen (stays open) / put to sleep |
 
 The rest are under `⌘/` in the app.
 
