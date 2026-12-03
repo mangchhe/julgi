@@ -21,6 +21,8 @@ export type TermSpec = { key: string; cwd?: string; command?: string };
 
 type Entry = {
   spec: TermSpec;
+  /** 다른 곳에서 이 세션을 쓰고 있어 아직 띄우지 못했다. 저쪽이 닫힐 때까지 몇 초마다 다시 열어 본다 */
+  blocked?: boolean;
   /** 그래픽 가속. 자리를 잃으면 비워 두었다가 다시 칸에 올릴 때 얻는다 */
   gl?: WebglAddon;
   id: number;
@@ -66,6 +68,9 @@ export const handlers = {
   onExit: (_key: string) => {},
   /** ⌘ 클릭한 경로를 찾지 못했거나 열지 못했다 */
   onMiss: (_path: string) => {},
+  /** 다른 곳(app: 그 앱 이름, 모르면 빈 글자)에서 쓰고 있어 띄우지 못했다 / 저쪽이 닫혀 이제 띄웠다 */
+  onBlocked: (_key: string, _app: string) => {},
+  onFreed: (_key: string) => {},
 };
 
 void listen<number>("pty-exit", (e) => {
@@ -668,9 +673,23 @@ function open(entry: Entry) {
     entry.outAt = Date.now();
     t.write(data instanceof ArrayBuffer ? new Uint8Array(data) : Uint8Array.from(data));
   };
-  void invoke("pty_spawn", { id, cols: t.cols, rows: t.rows, cwd: spec.cwd, command: spec.command, stripEnv: config.stripEnv, fallbackDir: config.defaultDir || null, onData: channel }).catch(
-    (e) => t.write(`\r\n${tr`터미널을 띄우지 못했다: ${e}`}\r\n`),
-  );
+  const spawn = () =>
+    void invoke("pty_spawn", { id, cols: t.cols, rows: t.rows, cwd: spec.cwd, command: spec.command, stripEnv: config.stripEnv, fallbackDir: config.defaultDir || null, onData: channel }).then(
+      () => void (entry.blocked && ((entry.blocked = false), handlers.onFreed(spec.key))),
+      (e) => {
+        const why = String(e);
+        if (!why.startsWith("BUSY:")) return t.write(`\r\n${tr`터미널을 띄우지 못했다: ${e}`}\r\n`);
+        const app = why.slice(5);
+        if (!entry.blocked) {
+          t.write(`\r\n\x1b[2m${app ? tr`이 대화는 ${app}에서 열려 있다.` : tr`이 대화는 다른 곳에서 열려 있다.`} ${tr`둘이 함께 쓰면 대화가 두 갈래로 갈라져서 여기서는 열지 않았다. 저쪽을 닫으면 여기서 알아서 연다.`}\x1b[0m\r\n`);
+          handlers.onBlocked(spec.key, app);
+        }
+        entry.blocked = true;
+        // 닫히거나 치운 터미널이면 그만 본다
+        if (pool.get(spec.key) === entry) setTimeout(spawn, 3000);
+      },
+    );
+  spawn();
   t.onData((data) => {
     // 창 포커스가 오갈 때 터미널이 알아서 보내는 것은 내가 친 게 아니다
     // 내가 친 것만 센다. 터미널이 프로그램의 물음에 알아서 답하는 것(커서 위치, 장치 정보)과 방향키는 \x1b로 시작한다

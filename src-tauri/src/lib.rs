@@ -73,12 +73,17 @@ fn pty_spawn(
         // 언제 어느 세션을 이어 열었는지 남긴다. 대화가 갈라졌을 때 누가 열었는지 기록으로 맞춰 본다
         let busy = sessions_elsewhere().iter().any(|s| s == id);
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        log_line(format!("resume {id} at={now} {}", if busy { "blocked: open elsewhere" } else { "ok" }));
+        // 막힌 동안은 화면이 몇 초마다 다시 열어 보니, 같은 세션이 연달아 막힌 것은 한 번만 적는다
+        static LAST_BLOCKED: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+        let mut last = LAST_BLOCKED.lock().unwrap_or_else(|e| e.into_inner());
+        if !busy || *last != id {
+            log_line(format!("resume {id} at={now} {}", if busy { "blocked: open elsewhere" } else { "ok" }));
+        }
+        *last = if busy { id.to_owned() } else { String::new() };
+        drop(last);
         if busy {
-            return Err(say(
-                "이 대화는 다른 곳(다른 앱이나 창)의 Claude Code가 이미 열어 쓰고 있다. 둘이 함께 쓰면 대화가 두 갈래로 갈라진다. 거기서 닫은 뒤 다시 연다",
-                "Another Claude Code (another app or window) already has this conversation open. Writing from both splits it in two. Close it there, then open it again",
-            ));
+            // 화면은 "BUSY:<앱 이름>"을 보고 안내를 띄우고, 저쪽이 닫힐 때까지 몇 초마다 다시 열어 본다
+            return Err(format!("BUSY:{}", owners_elsewhere(id).1));
         }
     }
     let pair = native_pty_system()
@@ -692,6 +697,53 @@ fn resumed_id(command: &str) -> Option<&str> {
     None
 }
 
+/// Julgi 밖에서 그 세션을 이어 쓰는 Claude Code 프로세스들과, 그걸 띄운 앱 이름(Orca, Terminal 같은). 모르면 빈 이름
+fn owners_elsewhere(id: &str) -> (Vec<u32>, String) {
+    let Ok(out) = std::process::Command::new("/bin/ps").args(["-axo", "pid=,ppid=,command="]).output() else { return (Vec::new(), String::new()) };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let rows: Vec<(u32, u32, &str)> = text
+        .lines()
+        .filter_map(|l| {
+            let (pid, rest) = l.trim().split_once(char::is_whitespace)?;
+            let (ppid, cmd) = rest.trim_start().split_once(char::is_whitespace)?;
+            Some((pid.parse().ok()?, ppid.parse().ok()?, cmd.trim()))
+        })
+        .collect();
+    let pids: Vec<u32> = rows
+        .iter()
+        .filter(|(_, _, c)| c.starts_with("claude ") && !c.contains(".julgi/state") && c.split_whitespace().collect::<Vec<_>>().windows(2).any(|w| matches!(w[0], "--resume" | "-r" | "--session-id") && w[1] == id))
+        .map(|r| r.0)
+        .collect();
+    // 부모를 따라 올라가며 처음 만나는 .app 이름
+    let mut app = String::new();
+    if let Some(&pid) = pids.first() {
+        let mut at = pid;
+        for _ in 0..12 {
+            let Some(&(_, ppid, cmd)) = rows.iter().find(|r| r.0 == at) else { break };
+            if let Some(end) = cmd.find(".app/") {
+                app = cmd[..end].rsplit('/').next().unwrap_or("").to_owned();
+                break;
+            }
+            if ppid <= 1 {
+                break;
+            }
+            at = ppid;
+        }
+    }
+    (pids, app)
+}
+
+/// 다른 곳(다른 앱이나 창)에서 그 세션을 이어 쓰는 Claude Code를 끈다. 사람이 "끄고 여기서 열기"를 눌렀을 때만 부른다.
+/// 끄는 것은 그 프로세스뿐이고 대화 기록은 그대로 남는다. 끈 개수를 돌려준다
+#[tauri::command]
+fn session_kill_elsewhere(id: String) -> usize {
+    let (pids, _) = owners_elsewhere(&id);
+    for pid in &pids {
+        let _ = std::process::Command::new("/bin/kill").args(["-TERM", &pid.to_string()]).status();
+    }
+    pids.len()
+}
+
 #[tauri::command]
 fn sessions_elsewhere() -> Vec<String> {
     let Ok(out) = std::process::Command::new("/bin/ps").args(["-axo", "command"]).output() else { return Vec::new() };
@@ -921,7 +973,8 @@ pub fn run() {
             Ok(())
         })
         .manage(Ptys::default())
-        .invoke_handler(tauri::generate_handler![lang::set_lang, pty_spawn, pty_write, pty_resize, pty_kill, clipboard_paste, dictate, term_states, log_line, env_flag, home_dir, layout_load, layout_save, handoff_write, config_load, sessions_elsewhere, app_exit, app_restart, data_read, data_write, data_append, data_remove, brain_load, notify, set_hotkey, repo_peek, repo_refs, repo_sync, git_siblings, route_ask, memory_load, inbox_take, default_dir, dirs_exist, path_find, path_open_with, file_read, project_make, ledger::last_reply, ledger::recent_replies, ledger::last_exchange, ledger::session_workdir, ledger::ledger_scan, remote::remote_start, remote::remote_stop, remote::remote_publish, remote::remote_reclaim, usage::claude_usage, usage::codex_usage, usage::accounts, usage::claude_models, jira::jira_connect, jira::jira_disconnect, jira::jira_me, jira::jira_search, jira::jira_mine, jira::jira_projects, jira::jira_statuses, jira::jira_view, jira::jira_image, ci::ci_runs, ci::ci_jobs, ci::ci_log, argo::argo_status, argo::argo_logout, argo::argo_apps, argo::argo_app, argo::argo_reach, argo::argo_trail, jira::jira_transitions, jira::jira_transition, jira::jira_comment, tokens::token_usage, github::gh_status, github::glab_status, github::pr_view, github::pr_diff, github::pr_comments, github::repo_slug, github::pr_status, github::pr_review_requests, github::pr_mine, github::pr_list, github::pr_comment, github::pr_line_comment, github::pr_reply, github::pr_review, github::pr_merge, github::pr_close, github::pr_reopen, term_load, habits::habits, habits::corrections, skills::skill_usage, skills::skills_list, skills::skill_apply, skills::skill_retire, work::worktree_add, work::worktree_drop, work::repo_changes, work::repo_stat, work::repo_has, work::repo_snapshot, work::repo_diff, work::repo_moved, work::repo_state, work::repo_mrs, work::repo_commits, work::commit_message])
+        .invoke_handler(tauri::generate_handler![lang::set_lang, pty_spawn, pty_write, pty_resize, pty_kill, clipboard_paste, dictate, term_states, log_line, env_flag, home_dir, layout_load, layout_save, handoff_write, config_load, sessions_elsewhere,
+            session_kill_elsewhere, app_exit, app_restart, data_read, data_write, data_append, data_remove, brain_load, notify, set_hotkey, repo_peek, repo_refs, repo_sync, git_siblings, route_ask, memory_load, inbox_take, default_dir, dirs_exist, path_find, path_open_with, file_read, project_make, ledger::last_reply, ledger::recent_replies, ledger::last_exchange, ledger::session_workdir, ledger::ledger_scan, remote::remote_start, remote::remote_stop, remote::remote_publish, remote::remote_reclaim, usage::claude_usage, usage::codex_usage, usage::accounts, usage::claude_models, jira::jira_connect, jira::jira_disconnect, jira::jira_me, jira::jira_search, jira::jira_mine, jira::jira_projects, jira::jira_statuses, jira::jira_view, jira::jira_image, ci::ci_runs, ci::ci_jobs, ci::ci_log, argo::argo_status, argo::argo_logout, argo::argo_apps, argo::argo_app, argo::argo_reach, argo::argo_trail, jira::jira_transitions, jira::jira_transition, jira::jira_comment, tokens::token_usage, github::gh_status, github::glab_status, github::pr_view, github::pr_diff, github::pr_comments, github::repo_slug, github::pr_status, github::pr_review_requests, github::pr_mine, github::pr_list, github::pr_comment, github::pr_line_comment, github::pr_reply, github::pr_review, github::pr_merge, github::pr_close, github::pr_reopen, term_load, habits::habits, habits::corrections, skills::skill_usage, skills::skills_list, skills::skill_apply, skills::skill_retire, work::worktree_add, work::worktree_drop, work::repo_changes, work::repo_stat, work::repo_has, work::repo_snapshot, work::repo_diff, work::repo_moved, work::repo_state, work::repo_mrs, work::repo_commits, work::commit_message])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|app, event| {

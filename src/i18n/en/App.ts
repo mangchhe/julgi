@@ -232,4 +232,10 @@ export default {
   "관제 창에서 \"{0}\"에 답함: {1}": "Replied to \"{0}\" from the monitor: {1}",
   "\"{0}\" 관제 창에서 읽음": "Marked \"{0}\" read from the monitor",
   "Julgi 관제": "Julgi Monitor",
+  "\"{0}\"은 {1}에서 열려 있어 여기서 열지 않았다": "\"{0}\" is open in {1}, so it was not opened here",
+  "\"{0}\"은 {1}에서 열려 있다. 둘이 함께 쓰면 대화가 갈라진다. 저쪽 것을 끄고 여기서 열까? (대화 기록은 그대로 남는다)": "\"{0}\" is open in {1}. Writing from both splits the conversation. Stop it there and open it here? (The conversation is kept)",
+  "끄고 여기서 열기": "Stop there, open here",
+  "{0}의 것을 껐다. 곧 여기서 연다": "Stopped the one in {0}. Opening it here shortly",
+  "끌 것을 찾지 못했다. 이미 닫혔으면 곧 여기서 연다": "Nothing to stop. If it already closed, it opens here shortly",
+  "\"{0}\"을 이제 여기서 열었다": "\"{0}\" is now open here",
 } as Record<string, string>;

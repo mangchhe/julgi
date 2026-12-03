@@ -3164,6 +3164,21 @@ export default function App() {
     };
     terms.handlers.onExit = (key) => actions.current.exited(key);
     terms.handlers.onMiss = (path) => say(tr`파일을 찾지 못했다: ${path}`);
+    // 다른 앱에서 쓰고 있는 세션이라 띄우지 못했다. 어디서 열려 있는지 알리고, 누르면 저쪽 것을 끄고 여기서 연다
+    terms.handlers.onBlocked = (key, app) => {
+      const id = key.slice(2);
+      const where = app || tr("다른 곳");
+      record("확인 필요", tr`"${nameOf(key)}"은 ${where}에서 열려 있어 여기서 열지 않았다`, id); // i18n-ok
+      setOffer({
+        text: tr`"${nameOf(key).slice(0, 40)}"은 ${where}에서 열려 있다. 둘이 함께 쓰면 대화가 갈라진다. 저쪽 것을 끄고 여기서 열까? (대화 기록은 그대로 남는다)`,
+        yes: tr`끄고 여기서 열기`,
+        run: () => void invoke<number>("session_kill_elsewhere", { id }).then((n) => say(n ? tr`${where}의 것을 껐다. 곧 여기서 연다` : tr`끌 것을 찾지 못했다. 이미 닫혔으면 곧 여기서 연다`)),
+      });
+    };
+    terms.handlers.onFreed = (key) => {
+      say(tr`"${nameOf(key).slice(0, 40)}"을 이제 여기서 열었다`);
+      setOffer((o) => (o?.yes === tr`끄고 여기서 열기` ? null : o));
+    };
 
     const onKey = (e: KeyboardEvent) => {
       const { open, panes, focus, home, overlay, fontSize } = live.current;
