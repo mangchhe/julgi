@@ -1584,7 +1584,8 @@ export default function App() {
   /** 칸을 없앤다. 그 칸에 있던 세션은 열린 채로 목록에 남는다 */
   const unsplit = (at: number) => {
     const { panes, widths } = live.current;
-    if (panes.length < 2) return;
+    // 칸이 하나뿐이면 칸은 두고 비우기만 한다. 세션은 열린 채로 목록에 남는다
+    if (panes.length < 2) return setPanes([null]);
     setPanes(panes.filter((_, i) => i !== at));
     setWidths(widths.filter((_, i) => i !== at));
     previous.current.splice(at, 1);
