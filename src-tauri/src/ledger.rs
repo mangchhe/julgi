@@ -45,6 +45,10 @@ pub struct SessionInfo {
     #[serde(default)]
     pub named_whole: bool,
     pub mtime: u64,
+    /// 사람이 마지막으로 말한 때(유닉스 초). 목록은 이 순서다. Claude Code가 덧붙이는 요약 같은 쓰기로는 줄이 옮겨 다니지 않게.
+    /// 파일 끝에 사람 말이 없으면 전에 찾은 값을 넘겨받고, 그것도 없으면 0(그때는 mtime으로 센다)
+    #[serde(default)]
+    pub said_at: u64,
     pub size: u64,
     /// 폴더가 속한 git 레포 이름. 훑을 때마다 다시 채운다
     #[serde(default)]
@@ -228,6 +232,20 @@ fn first_text(message: &Value) -> Option<String> {
     Some(line.chars().take(60).collect())
 }
 
+/// "2026-12-03T04:43:26.123Z" → 유닉스 초. UTC만 온다
+fn iso_secs(s: &str) -> Option<u64> {
+    let n = |r: std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
+    let (y, m, d) = (n(0..4)?, n(5..7)?, n(8..10)?);
+    let (y, m) = if m <= 2 { (y - 1, m + 9) } else { (y, m - 3) };
+    let days = 365 * y + y / 4 - y / 100 + y / 400 + (153 * m + 2) / 5 + d - 719_469;
+    u64::try_from(days * 86_400 + n(11..13)? * 3600 + n(14..16)? * 60 + n(17..19)?).ok()
+}
+
+/// 목록의 순서: 사람이 마지막으로 말한 때, 모르면 파일이 바뀐 때
+pub fn order_key(s: &SessionInfo) -> u64 {
+    if s.said_at > 0 { s.said_at } else { s.mtime }
+}
+
 fn scan_file(path: &Path, mtime: u64, size: u64) -> Option<SessionInfo> {
     let mut info = SessionInfo {
         id: path.file_stem()?.to_string_lossy().into_owned(),
@@ -275,6 +293,11 @@ fn scan_file(path: &Path, mtime: u64, size: u64) -> Option<SessionInfo> {
             Some("system") if v["subtype"] == "away_summary" => {
                 if let Some(t) = v["content"].as_str() {
                     info.recap = t.to_owned();
+                }
+            }
+            Some("user") if v["isSidechain"] != true && v["isMeta"] != true && first_text(&v["message"]).is_some() => {
+                if let Some(at) = v["timestamp"].as_str().and_then(iso_secs) {
+                    info.said_at = at;
                 }
             }
             Some("assistant") if v["isSidechain"] != true => {
@@ -365,6 +388,9 @@ fn scan_sessions() -> Vec<SessionInfo> {
                             now.link_names.entry(url.clone()).or_insert_with(|| name.clone());
                         }
                         now.named_whole = old.named_whole;
+                        if now.said_at == 0 {
+                            now.said_at = old.said_at;
+                        }
                     }
                     fresh
                 }
@@ -383,7 +409,7 @@ fn scan_sessions() -> Vec<SessionInfo> {
         }
     }
     let mut sessions: Vec<SessionInfo> = next.into_values().flatten().collect();
-    sessions.sort_by(|a, b| b.mtime.cmp(&a.mtime));
+    sessions.sort_by(|a, b| order_key(b).cmp(&order_key(a)));
     sessions
 }
 
@@ -716,5 +742,18 @@ mod name_tests {
         collect_names(&call, &mut pending, &mut names);
         collect_names(&result, &mut pending, &mut names);
         assert_eq!(names.get("https://claude.ai/artifact/AbCdEf123").map(String::as_str), Some("환불 계산 흐름 한 장"));
+    }
+}
+
+#[cfg(test)]
+mod order_tests {
+    use super::*;
+
+    #[test]
+    fn iso_to_unix_seconds() {
+        assert_eq!(iso_secs("1970-01-01T00:00:00Z"), Some(0));
+        assert_eq!(iso_secs("2026-12-03T04:43:26.512Z"), Some(1_796_273_006));
+        assert_eq!(iso_secs("2024-02-29T12:00:00Z"), Some(1_709_208_000));
+        assert_eq!(iso_secs("nope"), None);
     }
 }
