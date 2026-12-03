@@ -273,6 +273,27 @@ export default function App() {
   const [argoApps, setArgoAppsState] = useState<ArgoApp[]>([]);
   const [argoLogin, setArgoLogin] = useState<string[]>([]);
   const [argoNewsMap, setArgoNews] = useState<Record<string, string>>({});
+  // Datadog에서 지금 울리는 모니터. 2분마다 본다. 새로 울린 것은 알리고 이력에 남긴다
+  type DdAlert = { id: number; name: string; status: string; tags: string[]; since: number; url: string };
+  const [ddAlerts, setDdAlerts] = useState<DdAlert[]>([]);
+  const ddSeen = useRef<Set<number> | null>(null);
+  useEffect(() => {
+    if (!config.datadogSite) return setDdAlerts([]);
+    const look = () =>
+      void invoke<DdAlert[]>("dd_alerts", { site: config.datadogSite }).then((list) => {
+        // 처음 읽은 것은 이미 울리던 것이라 알리지 않는다
+        const seen = ddSeen.current;
+        for (const a of list.filter((a) => seen && !seen.has(a.id))) {
+          actions.current.record("알람", `Datadog · ${a.status} · ${a.name.slice(0, 120)}`); // i18n-ok
+          if (config.notify) void invoke("notify", { title: `Datadog · ${a.status}`, body: a.name.slice(0, 100) });
+        }
+        ddSeen.current = new Set(list.map((a) => a.id));
+        setDdAlerts(list);
+      }, () => {});
+    look();
+    const t = setInterval(look, 120_000);
+    return () => clearInterval(t);
+  }, [config.datadogSite]);
   const [argoReady, setArgoReady] = useState<{ installed: boolean; contexts: number } | null>(null);
   const [deployShown, setDeployShown] = useState(""); // ⌘J나 칸 머리에서 고른 앱. 작업 페이지를 그 앱으로 연다
   const argoSeen = useRef<Record<string, ArgoSeen> | null>(null);
@@ -1737,6 +1758,15 @@ export default function App() {
       ...Object.values(mineNews).map((m) => ({ kind: tr("내 PR"), title: `${repoName(m.repository.nameWithOwner)} #${m.number}`, text: m.news })),
       ...asks.map((a) => ({ kind: tr("리뷰 요청"), title: `${repoName(a.repository.nameWithOwner)} #${a.number}`, text: a.title })),
     ].slice(0, 20);
+    // 울리는 Datadog 모니터는 맨 위에. 누르면 세션에 조사를 맡긴다
+    news.unshift(
+      ...ddAlerts.map((a) => ({
+        kind: "DD",
+        title: a.name,
+        text: [a.status, a.tags.slice(0, 3).join(" ")].filter(Boolean).join(" · "),
+        ask: tr`Datadog 모니터가 울린다: "${a.name}" (${a.status}${a.tags.length ? `, ${a.tags.slice(0, 6).join(" ")}` : ""}). ${a.url}\n원인을 조사한다. 로그와 최근 배포·변경을 보고, 고칠 곳이 있으면 수정안을 정리한다. 운영 데이터는 읽기만 한다.`,
+      })),
+    );
     const openKey = (id?: string) => (id && open.some((o) => o.sessionId === id) ? "c:" + id : undefined);
     return {
       at: Date.now(),

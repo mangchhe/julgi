@@ -115,6 +115,8 @@ The CI runs you started, including a deploy after a merge, are listed in `⌘U` 
 
 If you use Argo CD, the apps that belong to your repos show sync and health, whether your commit is deployed, and the deploy history. Read-only.
 
+If you use Datadog, firing monitors show up as notifications and in the monitor window (`⌘⇧M`); click one and a session investigates it. Read-only, keys in the keychain.
+
 </td>
 <td><img src="docs/images/run.png" alt="The Work page with my CI runs on the left and the selected pipeline drawn as stages with each job's state and time" /></td>
 </tr>

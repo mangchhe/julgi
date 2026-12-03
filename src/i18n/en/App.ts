@@ -238,4 +238,5 @@ export default {
   "{0}의 것을 껐다. 곧 여기서 연다": "Stopped the one in {0}. Opening it here shortly",
   "끌 것을 찾지 못했다. 이미 닫혔으면 곧 여기서 연다": "Nothing to stop. If it already closed, it opens here shortly",
   "\"{0}\"을 이제 여기서 열었다": "\"{0}\" is now open here",
+  "Datadog 모니터가 울린다: \"{0}\" ({1}{2}). {3}\n원인을 조사한다. 로그와 최근 배포·변경을 보고, 고칠 곳이 있으면 수정안을 정리한다. 운영 데이터는 읽기만 한다.": "A Datadog monitor is firing: \"{0}\" ({1}{2}). {3}\nInvestigate the cause. Check the logs and recent deploys and changes, and write up a fix if something needs fixing. Only read production data.",
 } as Record<string, string>;

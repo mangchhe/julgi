@@ -60,6 +60,7 @@ type RowKind =
   | { kind: "github"; label: string; note: string }
   | { kind: "gitlab"; label: string; note: string }
   | { kind: "jira"; label: string; note: string }
+  | { kind: "datadog"; label: string; note: string }
   | { kind: "argo"; label: string; note: string }
   | { kind: "bots"; label: string; note: string }
   | { kind: "bg"; label: string; note: string }
@@ -211,12 +212,13 @@ const SECTIONS: { id: string; title: string; hint: string; needs?: "jira" | "arg
   {
     id: "연결", // i18n-ok
     title: tr("연결"),
-    hint: "GitHub · GitLab · Jira · Argo CD",
+    hint: "GitHub · GitLab · Jira · Datadog · Argo CD",
     // 여기는 계정만 둔다. 연결한 뒤의 동작은 아래 묶음들(PR·CI, 티켓, 배포)에 있다
     rows: [
       { kind: "github", label: "GitHub", note: tr("연결하면 PR을 Julgi 안에서 본다. 터미널의 PR 링크를 ⌘ 클릭하거나 ⌘K에서 #번호를 친다. 로그인은 gh(GitHub CLI)가 하고 토큰도 gh가 키체인에 둔다. Julgi는 토큰을 보지 않는다") },
       { kind: "gitlab", label: "GitLab", note: tr("연결하면 MR도 PR과 똑같이 본다(PR 화면, 작업 페이지, 알림). 로그인은 glab(GitLab CLI)이 하고 토큰도 glab이 둔다. 회사 GitLab이면 glab auth login에서 그 호스트를 고른다") },
       { kind: "jira", label: "Jira", note: tr("연결하면 티켓을 Julgi 안에서 보고, 티켓으로 일을 시작하고, 상태를 옮긴다. 토큰은 macOS 키체인에만 둔다(Cloud는 id.atlassian.com에서 만든 API 토큰, Server/DC는 개인 액세스 토큰)") },
+      { kind: "datadog", label: "Datadog", note: tr("울리는 모니터(Alert, Warn)를 알림과 관제 창 소식에 올리고, 누르면 세션에 조사를 맡긴다. 읽기만 한다. API 키와 Application 키(monitors_read 권한)는 macOS 키체인에만 둔다") },
       { kind: "argo", label: "Argo CD", note: tr("레포에 이어진 앱의 sync와 health를 본다. 읽기만 한다. 로그인은 argocd CLI가 하고(argocd login <서버>) 토큰도 argocd가 갖는다. Julgi는 토큰을 보지 않는다") },
     ],
   },
@@ -370,6 +372,20 @@ export default function Settings({ onChange, onClose, remoteUrl, onConnect, onCo
       },
       (e) => setJira({ error: String(e) }),
     );
+  };
+  // Datadog: 연결돼 있으면 사이트, 아니면 입력 칸
+  const [dd, setDd] = useState<{ error?: string; busy?: boolean }>({});
+  const [ddForm, setDdForm] = useState({ site: config.datadogSite || "datadoghq.com", api: "", app: "" });
+  const connectDd = () => {
+    setDd({ busy: true });
+    void invoke("dd_connect", { site: ddForm.site, apiKey: ddForm.api, appKey: ddForm.app }).then(
+      () => (set("datadogSite", ddForm.site), setDdForm((f) => ({ ...f, api: "", app: "" })), setDd({})),
+      (e) => setDd({ error: String(e) }),
+    );
+  };
+  const disconnectDd = () => {
+    void invoke("dd_disconnect", { site: config.datadogSite });
+    set("datadogSite", "");
   };
   const disconnectJira = () => {
     void invoke("jira_disconnect", { site: config.jiraSite });
@@ -855,6 +871,34 @@ export default function Settings({ onChange, onClose, remoteUrl, onConnect, onCo
                               {tr("토큰 만들기 ↗")}
                             </button>
                           )}
+                        </span>
+                      ))}
+                    {row.kind === "datadog" &&
+                      (config.datadogSite ? (
+                        <span className="set-gh">
+                          <span className="set-on">● {config.datadogSite}</span>
+                          <button type="button" tabIndex={-1} className="set-toggle" onClick={disconnectDd}>
+                            {tr("끊기")}
+                          </button>
+                        </span>
+                      ) : (
+                        <span className="set-jira form" onClick={(e) => e.stopPropagation()}>
+                          <span className="set-seg">
+                            {[["datadoghq.com", "US1"], ["us3.datadoghq.com", "US3"], ["us5.datadoghq.com", "US5"], ["datadoghq.eu", "EU"], ["ap1.datadoghq.com", "AP1"]].map(([v, l]) => (
+                              <button key={v} type="button" tabIndex={-1} className={ddForm.site === v ? "yes" : ""} onClick={() => setDdForm({ ...ddForm, site: v })}>
+                                {l}
+                              </button>
+                            ))}
+                          </span>
+                          <input tabIndex={-1} type="password" value={ddForm.api} placeholder={tr("API 키")} onChange={(e) => setDdForm({ ...ddForm, api: e.target.value })} />
+                          <input tabIndex={-1} type="password" value={ddForm.app} placeholder={tr("Application 키")} onChange={(e) => setDdForm({ ...ddForm, app: e.target.value })} />
+                          <button type="button" tabIndex={-1} className="set-toggle" disabled={dd.busy || !ddForm.api || !ddForm.app} onClick={connectDd}>
+                            {dd.busy ? tr("확인 중") : tr("연결하기")}
+                          </button>
+                          {dd.error && <span className="set-err">{dd.error}</span>}
+                          <button type="button" tabIndex={-1} className="set-link" onClick={() => void openUrl(`${ddForm.site === "datadoghq.com" || ddForm.site === "datadoghq.eu" ? "https://app." : "https://"}${ddForm.site}/organization-settings/application-keys`)}>
+                            {tr("키 만들기 ↗")}
+                          </button>
                         </span>
                       ))}
                     {row.kind === "gitlab" && (

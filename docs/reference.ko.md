@@ -97,6 +97,7 @@
 | `prViewRefreshSec` | 30 | PR 화면을 열어 둔 동안 새로 읽는 주기(초). 0이면 끈다 |
 | `wakeOnPr` | 꺼짐 | 잠든 세션의 PR에 일이 생기면 그 세션을 바로 깨운다 |
 | `reviewAsks` | 켜짐 | 나한테 온 리뷰 요청을 `⌘J`에 넣고 알린다 |
+| `datadogSite` | 없음 | Datadog 사이트(`datadoghq.com`, `us5.datadoghq.com`, `datadoghq.eu` …). API 키와 Application 키는 macOS 키체인에만 있다 |
 | `jiraSite`, `jiraEmail`, `jiraKind` | 없음 | Jira 사이트 주소, 이메일, `cloud`/`server`. 토큰은 여기 없고 macOS 키체인에만 있다 |
 | `jiraWatch`, `jiraEveryMin` | `mine`, 5 | 내게 배정된 티켓을 보는지와 주기(분) |
 | `jiraStartTransition`, `jiraPrTransition`, `jiraMergeTransition` | `In Progress`, `In Review`, `Done` | 시작할 때, PR을 올리면, 머지되면 제안할 상태. 비우면 묻지 않는다 |

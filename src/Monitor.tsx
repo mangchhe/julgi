@@ -34,7 +34,8 @@ export type MonitorState = {
   theme: string;
   sessions: MonitorCard[];
   usage: { name: string; used: number }[];
-  news: { key?: string; kind: string; title: string; text: string }[];
+  /** ask: 누르면 이 말로 일을 던진다(울리는 Datadog 모니터 조사 같은) */
+  news: { key?: string; kind: string; title: string; text: string; ask?: string }[];
   acts: { at: number; kind: string; text: string; key?: string }[];
   ruleRuns: number;
   today: Record<string, number>;
@@ -243,7 +244,13 @@ export default function Monitor() {
             </div>
             {st.news.length > 0 && <h3>{tr`소식`}</h3>}
             {st.news.map((n, i) => (
-              <button key={i} type="button" className={"mon-news k-" + n.kind.toLowerCase()} onClick={() => n.key && go({ kind: "show", key: n.key })}>
+              <button
+                key={i}
+                type="button"
+                className={"mon-news k-" + n.kind.toLowerCase()}
+                title={n.ask ? tr`누르면 세션에 조사를 맡긴다` : undefined}
+                onClick={() => (n.ask ? (go({ kind: "throw", text: n.ask }), setSent({ text: n.title.slice(0, 80), at: Date.now() })) : n.key && go({ kind: "show", key: n.key }))}
+              >
                 <em>{n.kind}</em>
                 <b>{n.title}</b>
                 <small>{n.text}</small>

@@ -96,6 +96,7 @@ Change them in `⌘,`; they apply at once and are saved to `~/.julgi/config.json
 | `prViewRefreshSec` | 30 | Seconds between reloads of an open PR view. 0 disables |
 | `wakeOnPr` | off | Wake a sleeping session right away when its PR has news |
 | `reviewAsks` | on | Put review requests in `⌘J` and notify |
+| `datadogSite` | none | Datadog site (`datadoghq.com`, `us5.datadoghq.com`, `datadoghq.eu` …). The API and Application keys live only in the macOS keychain |
 | `jiraSite`, `jiraEmail`, `jiraKind` | none | Jira site URL, email, `cloud` or `server`. The token is not here; it lives only in the macOS keychain |
 | `jiraWatch`, `jiraEveryMin` | `mine`, 5 | Whether to watch tickets assigned to me, and how often |
 | `jiraStartTransition`, `jiraPrTransition`, `jiraMergeTransition` | `In Progress`, `In Review`, `Done` | Status to offer on start, on PR, on merge. Empty means do not ask |

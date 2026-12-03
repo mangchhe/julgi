@@ -8,6 +8,7 @@ export default {
   "갈래": "Branch",
   "재움": "Put to sleep",
   "읽음": "Read",
+  "알람": "Alert",
   "끝냄": "Finished",
   "합침": "Merged",
   "일감": "Task",

@@ -24,4 +24,5 @@ export default {
   "소식": "News",
   "화면을 기다리는 중": "Waiting for output",
   "남은 일": "Left to do",
+  "누르면 세션에 조사를 맡긴다": "Click to have a session investigate",
 } as Record<string, string>;

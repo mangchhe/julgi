@@ -1756,3 +1756,5 @@ body.dragging .pane-body { pointer-events: none; }
 .mon-todo .dot { margin: 0; }
 .mon-todo b { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mon-todo span { grid-column: 2; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.mon-news.k-dd { border-left-color: #e5534b; background: color-mix(in srgb, #e5534b 7%, var(--bg)); }
+.mon-news.k-dd em { color: #e5534b; border-color: #e5534b; }

@@ -410,6 +410,8 @@ export const config = {
   wakeOnPr: false,
   /** Jira 사이트 주소(https://…), 이메일, cloud/server. 토큰은 키체인에만 있다. 사이트가 비면 Jira 기능이 꺼진다 */
   jiraSite: "",
+  /** 연결한 Datadog 사이트(datadoghq.com 같은). 비면 연결 안 함. 키는 키체인에 있다 */
+  datadogSite: "",
   jiraEmail: "",
   jiraKind: "cloud",
   /** 챙길 티켓: mine 내게 배정된 것, off 안 챙김 */
