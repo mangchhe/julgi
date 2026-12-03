@@ -15,6 +15,8 @@ export type SessionInfo = {
   /** 이 세션이 올린 아티팩트의 주소 → 이름 */
   link_names?: Record<string, string>;
   mtime: number;
+  /** 대화가 두 갈래로 갈라져 둘 다 이어 쓰였다(두 곳에서 같은 세션을 이어 열었다) */
+  split?: boolean;
   size: number;
   /** 폴더가 속한 git 레포 이름. 폴더가 이미 없으면 비어 있다 */
   repo?: string;

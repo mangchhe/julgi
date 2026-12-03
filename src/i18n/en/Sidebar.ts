@@ -54,4 +54,6 @@ export default {
   "오늘 {0}번 깸": "woke {0} times today",
   "봇을 만들고 고친다": "Make and edit bots",
   "이름 없는 봇": "Unnamed bot",
+  "갈라짐": "Split",
+  "이 대화가 두 갈래로 갈라졌다. 두 곳에서 같은 세션을 이어 열어 각자 자기 갈래만 안다. 한쪽을 닫고, 다른 갈래에서 한 일을 알려 준다": "This conversation split in two: the same session was resumed in two places and each side knows only its own branch. Close one and tell the other what was done there",
 } as Record<string, string>;

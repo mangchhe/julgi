@@ -67,6 +67,20 @@ fn pty_spawn(
     fallback_dir: Option<String>,
     on_data: Channel<Response>,
 ) -> Result<(), String> {
+    // 같은 대화를 다른 앱이나 창의 Claude Code가 이미 이어 쓰고 있으면 여기서 또 이어 열지 않는다.
+    // 둘이 같은 기록에 번갈아 쓰면 대화가 두 갈래로 갈라지고 서로 상대가 한 일을 모른다. 이어 여는 길은 모두 여기를 지난다
+    if let Some(id) = command.as_deref().and_then(resumed_id) {
+        // 언제 어느 세션을 이어 열었는지 남긴다. 대화가 갈라졌을 때 누가 열었는지 기록으로 맞춰 본다
+        let busy = sessions_elsewhere().iter().any(|s| s == id);
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        log_line(format!("resume {id} at={now} {}", if busy { "blocked: open elsewhere" } else { "ok" }));
+        if busy {
+            return Err(say(
+                "이 대화는 다른 곳(다른 앱이나 창)의 Claude Code가 이미 열어 쓰고 있다. 둘이 함께 쓰면 대화가 두 갈래로 갈라진다. 거기서 닫은 뒤 다시 연다",
+                "Another Claude Code (another app or window) already has this conversation open. Writing from both splits it in two. Close it there, then open it again",
+            ));
+        }
+    }
     let pair = native_pty_system()
         .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
         .map_err(err)?;
@@ -663,6 +677,21 @@ fn path_open_with(path: String, app: String) -> bool {
 
 /// Julgi가 띄우지 않았는데 떠 있는 Claude Code 프로세스의 세션 ID들.
 /// `claude --resume <id>`처럼 ID를 달고 뜬 것만 알 수 있다. Julgi가 띄운 것은 상태 훅(.julgi/state)이 붙어 있어 가려낸다.
+/// 명령에서 이어 여는 세션 ID를 꺼낸다 (`--resume <id>`)
+/// 갈래(--fork-session)는 새 ID로 따로 쓰니 막지 않는다
+fn resumed_id(command: &str) -> Option<&str> {
+    if command.contains("--fork-session") {
+        return None;
+    }
+    let mut words = command.split_whitespace();
+    while let Some(word) = words.next() {
+        if word == "--resume" || word == "-r" {
+            return words.next().filter(|id| id.len() == 36 && id.matches('-').count() == 4);
+        }
+    }
+    None
+}
+
 #[tauri::command]
 fn sessions_elsewhere() -> Vec<String> {
     let Ok(out) = std::process::Command::new("/bin/ps").args(["-axo", "command"]).output() else { return Vec::new() };
@@ -903,4 +932,17 @@ pub fn run() {
             }
             let _ = (app, &event);
         });
+}
+
+#[cfg(test)]
+mod resume_tests {
+    use super::resumed_id;
+
+    #[test]
+    fn finds_the_resumed_session_but_not_a_fork() {
+        let id = "de9fef75-89e2-4464-b9e7-01e0dbf80392";
+        assert_eq!(resumed_id(&format!("JULGI_SESSION={id} claude --resume {id} --settings '{{}}'")), Some(id));
+        assert_eq!(resumed_id(&format!("claude --session-id 11111111-2222-3333-4444-555555555555 --resume {id} --fork-session")), None);
+        assert_eq!(resumed_id("claude --session-id 11111111-2222-3333-4444-555555555555"), None);
+    }
 }

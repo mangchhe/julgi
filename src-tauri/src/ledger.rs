@@ -49,6 +49,9 @@ pub struct SessionInfo {
     /// 파일 끝에 사람 말이 없으면 전에 찾은 값을 넘겨받고, 그것도 없으면 0(그때는 mtime으로 센다)
     #[serde(default)]
     pub said_at: u64,
+    /// 대화가 두 갈래로 갈라져 둘 다 이어 쓰였다: 두 곳에서 같은 세션을 이어 열어 각자 자기 갈래만 아는 상태
+    #[serde(default)]
+    pub split: bool,
     pub size: u64,
     /// 폴더가 속한 git 레포 이름. 훑을 때마다 다시 채운다
     #[serde(default)]
@@ -241,6 +244,34 @@ fn iso_secs(s: &str) -> Option<u64> {
     u64::try_from(days * 86_400 + n(11..13)? * 3600 + n(14..16)? * 60 + n(17..19)?).ok()
 }
 
+/// 같은 메시지 아래 두 갈래가 각각 3개 넘게 이어졌고 쓰인 시간대가 겹치는가.
+/// 되감기(esc esc)로 갈라진 것은 옛 갈래가 먼저 끝나 겹치지 않고, 함께 부른 도구의 결과는 갈래가 하나짜리라 걸리지 않는다
+fn split_live(tree: &[(String, String, u64)]) -> bool {
+    use std::collections::HashMap;
+    let at: HashMap<&str, u64> = tree.iter().map(|(u, _, t)| (u.as_str(), *t)).collect();
+    let mut kids: HashMap<&str, Vec<&str>> = HashMap::new();
+    for (u, p, _) in tree {
+        if !p.is_empty() {
+            kids.entry(p.as_str()).or_default().push(u.as_str());
+        }
+    }
+    let span = |root: &str| {
+        let (mut n, mut lo, mut hi, mut stack) = (0, u64::MAX, 0, vec![root]);
+        while let Some(x) = stack.pop() {
+            n += 1;
+            let t = at.get(x).copied().unwrap_or(0);
+            lo = lo.min(t);
+            hi = hi.max(t);
+            stack.extend(kids.get(x).into_iter().flatten().copied());
+        }
+        (n, lo, hi)
+    };
+    kids.values().filter(|c| c.len() > 1).any(|c| {
+        let big: Vec<_> = c.iter().map(|k| span(k)).filter(|s| s.0 >= 3).collect();
+        big.iter().enumerate().any(|(i, a)| big[i + 1..].iter().any(|b| a.2 > b.1 && b.2 > a.1))
+    })
+}
+
 /// 목록의 순서: 사람이 마지막으로 말한 때, 모르면 파일이 바뀐 때
 pub fn order_key(s: &SessionInfo) -> u64 {
     if s.said_at > 0 { s.said_at } else { s.mtime }
@@ -262,8 +293,15 @@ fn scan_file(path: &Path, mtime: u64, size: u64) -> Option<SessionInfo> {
         lines.next(); // 중간에서 잘린 첫 줄
     }
     let mut pending = std::collections::HashMap::new();
+    let mut tree: Vec<(String, String, u64)> = Vec::new();
     for line in lines {
         let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+        if matches!(v["type"].as_str(), Some("user" | "assistant")) && v["isSidechain"] != true {
+            if let Some(uuid) = v["uuid"].as_str() {
+                let at = v["timestamp"].as_str().and_then(iso_secs).unwrap_or(0);
+                tree.push((uuid.to_owned(), v["parentUuid"].as_str().unwrap_or("").to_owned(), at));
+            }
+        }
         collect_names(&v, &mut pending, &mut info.link_names);
         // 링크는 사람과 Claude가 주고받은 말에서만 모은다 (도구 설정 같은 기록은 뺀다)
         if matches!(v["type"].as_str(), Some("user" | "assistant")) && v["isSidechain"] != true {
@@ -317,6 +355,8 @@ fn scan_file(path: &Path, mtime: u64, size: u64) -> Option<SessionInfo> {
             _ => {}
         }
     }
+
+    info.split = split_live(&tree);
 
     if info.title.is_empty() || info.cwd.is_empty() {
         let head = read_range(path, 0, HEAD_BYTES)?;
@@ -755,5 +795,22 @@ mod order_tests {
         assert_eq!(iso_secs("2026-12-03T04:43:26.512Z"), Some(1_796_273_006));
         assert_eq!(iso_secs("2024-02-29T12:00:00Z"), Some(1_709_208_000));
         assert_eq!(iso_secs("nope"), None);
+    }
+
+    fn row(u: &str, p: &str, t: u64) -> (String, String, u64) {
+        (u.into(), p.into(), t)
+    }
+
+    #[test]
+    fn two_writers_are_a_split_but_rewinds_and_parallel_tools_are_not() {
+        // 두 곳에서 이어 써서 두 갈래가 번갈아 자란다
+        let both = [row("p", "", 0), row("a1", "p", 10), row("b1", "p", 10), row("a2", "a1", 20), row("b2", "b1", 25), row("a3", "a2", 30), row("b3", "b2", 35)];
+        assert!(split_live(&both));
+        // 되감기: 옛 갈래가 끝난 뒤에 새 갈래가 시작한다
+        let rewind = [row("p", "", 0), row("a1", "p", 10), row("a2", "a1", 20), row("a3", "a2", 30), row("b1", "p", 40), row("b2", "b1", 50), row("b3", "b2", 60)];
+        assert!(!split_live(&rewind));
+        // 함께 부른 도구: 한쪽은 결과 하나로 끝난다
+        let tools = [row("p", "", 0), row("r1", "p", 1), row("r2", "p", 1), row("x", "r2", 2), row("y", "x", 3), row("z", "y", 4)];
+        assert!(!split_live(&tools));
     }
 }

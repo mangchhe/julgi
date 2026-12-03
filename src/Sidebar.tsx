@@ -184,6 +184,7 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
               <div className="row-body">
                 <div className="row-head">
                   {faceBy(o.sessionId) && <span className="row-face"><BotFace image={faceBy(o.sessionId)!} size={16} /></span>}
+                  {s?.split && <em className="row-split" title={tr`이 대화가 두 갈래로 갈라졌다. 두 곳에서 같은 세션을 이어 열어 각자 자기 갈래만 안다. 한쪽을 닫고, 다른 갈래에서 한 일을 알려 준다`}>{tr`갈라짐`}</em>}
                   <div className="row-title">{job ? `${job.repo} · ${job.ask.split("\n")[0].replace(/^배경:\s*/, "").slice(0, 40)}` : (threadOf(o.sessionId)?.name ?? s?.title ?? o.label)}</div>
                   {/* 이어진 티켓에 새 소식이 있으면 제목 옆에 배지를 단다. 아랫줄은 길면 잘려서 놓치기 쉽다 */}
                   {(() => {
@@ -290,6 +291,7 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
               <div key={s.id} className={"row sleep" + (elsewhere(s) ? " away" : "")} onClick={() => onOpenSession(s)} title={[s.recap || s.title, [s.repo, s.branch, thread && thread.sessions.length > 1 ? tr`세션 ${thread.sessions.length}` : "", ago(s.mtime)].filter(Boolean).join(" · ")].join("\n")}>
                 <div className="row-body">
                   <div className="row-one">
+                    {s.split && <em className="row-split" title={tr`이 대화가 두 갈래로 갈라졌다. 두 곳에서 같은 세션을 이어 열어 각자 자기 갈래만 안다. 한쪽을 닫고, 다른 갈래에서 한 일을 알려 준다`}>{tr`갈라짐`}</em>}
                     <span className="row-title">{name}</span>
                     {elsewhere(s) && <span className="away-mark" title={tr`다른 곳에서 열림`}>↗</span>}
                     {hot(s.tokens) && <span className="hot">{kilo(s.tokens)}</span>}
