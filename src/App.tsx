@@ -61,9 +61,6 @@ const QUICK_EXIT_MS = 5000;
 /** 답을 보낸 칸은 이만큼 손을 뗀 뒤에야 다음 기다리는 세션으로 바꾼다 */
 /** 일하는 중이라는데 화면에 이만큼 아무것도 안 나오면 멈춘 것으로 본다 */
 const QUIET_MS = 8000;
-const SWAP_IDLE_MS = 4000;
-/** 칸을 알아서 늘릴 때 칸 하나가 최소한 가져야 할 너비 */
-const AUTO_PANE_PX = 520;
 /** 빈 칸이 이만큼 비어 있으면 알아서 없앤다 */
 const EMPTY_PANE_MS = 45_000;
 /** 요약이 없는 최근 세션을 뒤에서 하나씩 요약한다. 한 번 켜 있는 동안 이만큼까지, 이 간격으로 */
@@ -585,7 +582,6 @@ export default function App() {
   const tried = useRef(new Set<string>()); // 이번에 켜 있는 동안 요약을 시도한 세션
   const warnedAway = useRef<Record<string, number>>({}); // 다른 곳에서 열려 있다고 알린 때
   const seen = useRef<Record<string, number>>({}); // 기다리는 답을 내가 칸에서 본 세션
-  const answered = useRef<Record<string, number>>({}); // 내가 답을 보내 다시 일하기 시작한 때
   const lastStates = useRef<Record<string, TermState>>({});
   const previous = useRef<(string | null)[]>([null]); // 칸마다 직전에 보던 것
   const panesEl = useRef<HTMLDivElement>(null);
@@ -2105,30 +2101,16 @@ export default function App() {
         const [was0, sig0, from0] = [dirOf(o), turnSig.current[o.key], turnFrom.current[o.key]];
         void findWorkdir(o).then(() => (dirOf(o) === was0 ? checkChanges(was0, o.sessionId!, sig0, from0) : checkChanges(dirOf(o), o.sessionId!)));
       }
-      if ((was === "wait" || was === "told" || was === "stuck") && is === "run") answered.current[o.key] = now;
-      else if (is !== "run") delete answered.current[o.key];
     }
     lastStates.current = states;
     if (config.autoFill && !overlay) {
       const hidden = open.filter((o) => waiting(states[o.key]) && !panes.includes(o.key)).sort((a, b) => states[a.key].since - states[b.key].since);
-      if (hidden.length) {
-        let at = panes.indexOf(null);
-        // 치고 있는 칸을 바꾸면 글이 엉뚱한 세션으로 들어가니, 손을 뗀 칸만 바꾼다
-        if (at < 0) at = panes.findIndex((k) => !!k && !pinned.includes(k) && !!answered.current[k] && now - answered.current[k] > 2000 && terms.idle(k) > SWAP_IDLE_MS);
-        if (at >= 0) {
-          const old = panes[at];
-          if (old) delete answered.current[old];
-          previous.current[at] = old;
-          setPanes(panes.map((k, i) => (i === at ? hidden[0].key : k)));
-          record("칸", old ? tr`칸 ${at + 1}: 답을 보낸 "${nameOf(old)}" 대신 기다리던 "${nameOf(hidden[0].key)}"` : tr`칸 ${at + 1}: 기다리던 "${nameOf(hidden[0].key)}"을 올림`, idOfKey(old ?? hidden[0].key)); // i18n-ok
-        } else if (!live.current.zoom && panes.length < MAX_PANES && (panesEl.current?.clientWidth ?? 0) / (panes.length + 1) >= AUTO_PANE_PX) {
-          // 바꿔 끼울 칸이 없고 화면에 자리가 있으면 칸을 하나 늘려 올린다. 내가 칸을 나눌 일이 없게
-          const { widths } = live.current;
-          setPanes([...panes, hidden[0].key]);
-          setWidths([...widths, widths.reduce((a, b) => a + b, 0) / widths.length]);
-          previous.current.push(null);
-          record("칸", tr`칸을 하나 늘려 기다리던 "${nameOf(hidden[0].key)}"을 올림`, idOfKey(hidden[0].key)); // i18n-ok
-        }
+      // 빈 칸에만 올린다. 보고 있는 칸을 바꿔 끼우거나 칸을 늘리지 않는다. 나머지는 왼쪽 목록과 ⌘J에서 내가 골라 연다
+      const at = panes.indexOf(null);
+      if (hidden.length && at >= 0) {
+        previous.current[at] = null;
+        setPanes(panes.map((k, i) => (i === at ? hidden[0].key : k)));
+        record("칸", tr`칸 ${at + 1}: 기다리던 "${nameOf(hidden[0].key)}"을 올림`, idOfKey(hidden[0].key)); // i18n-ok
       }
       // 한참 비어 있는 칸은 없앤다. 지금 보고 있는 칸은 두고, 마지막 한 칸도 둔다
       const empty = panes.findIndex((k, i) => !k && i !== live.current.focus);

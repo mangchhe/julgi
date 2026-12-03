@@ -33,7 +33,7 @@ export default {
   "세션들이 쓰는 메모리 합계가 이만큼을 넘으면, 답까지 보고 10분 넘게 쉰 세션을 오래 쉰 것부터 재운다. 칸에 떠 있는 세션, 고정한 세션, 일하는 중인 세션은 건드리지 않는다": "When the memory used by all sessions exceeds this, sessions that have rested more than 10 minutes after you saw their reply are put to sleep, longest-resting first. Sessions shown in a pane, pinned sessions and working sessions are left alone",
   "안 씀": "Off",
   "칸 알아서 관리": "Manage panes automatically",
-  "내 차례인 세션을 칸에 올리고, 자리가 있으면 칸을 늘리고, 빈 칸은 없앤다": "Puts sessions that are My turn into panes, adds panes when there is room, and removes empty ones",
+  "내 차례인 세션을 빈 칸에 올리고, 오래 빈 칸은 없앤다. 보고 있는 칸은 바꾸지 않는다": "Puts sessions that are My turn into empty panes and removes panes left empty. Never swaps a pane you are looking at",
   "허락 묻지 않기": "Skip permission prompts",
   "돌아오면 브리핑": "Briefing when you come back",
   "한동안 Julgi를 안 보다가 돌아오면 나를 기다리는 것, PR과 티켓에 생긴 일, 하던 일이 어디까지 왔는지, 그동안 Julgi가 한 일을 한 화면으로 보여 준다. ⌘⇧B로 언제든 연다": "When you return after a while away, shows on one screen what is waiting on you, news on PRs and tickets, where your work in progress stands, and what Julgi did meanwhile. Open it any time with ⌘⇧B",
