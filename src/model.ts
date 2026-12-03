@@ -235,6 +235,14 @@ export const setAlive = (ids: string[]) => void (alive = new Set(ids));
 export const elsewhere = (s: Session) => alive.has(s.id) || (Date.now() / 1000 - s.mtime < ELSEWHERE_S && s.mtime > (sleptAt.get(s.id) ?? 0) + 5);
 /** 프로세스가 떠 있는 것을 직접 본 것인가 */
 export const aliveElsewhere = (s: Session) => alive.has(s.id);
+/** 열린 세션의 번호 순서: 칸에 떠 있는 것을 칸 순서(왼쪽부터)대로 먼저, 나머지는 연 순서. 목록의 번호, ⌘1–⌘9, 칸이 서로 맞게 */
+export const byPanes = <T extends { key: string }>(open: T[], panes: (string | null)[]) => {
+  const at = (key: string) => {
+    const i = panes.indexOf(key);
+    return i < 0 ? Infinity : i;
+  };
+  return open.map((o, i) => ({ o, i })).sort((a, b) => at(a.o.key) - at(b.o.key) || a.i - b.i).map((r) => r.o);
+};
 export const STATE_LABEL: Record<string, string> = { run: tr("일하는 중"), wait: tr("답함 · 내 차례"), hold: tr("일감 기다리는 중"), idle: tr("일감 끝냄"), ask: tr("확인이 필요함"), dead: tr("끝남"), stuck: tr("멈춰 있음"), told: tr("보고함") };
 
 // Julgi가 띄운 Claude 세션만 상태를 적게 한다. 전역 설정은 건드리지 않고 실행할 때만 훅을 얹는다.
