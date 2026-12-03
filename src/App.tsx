@@ -587,6 +587,8 @@ export default function App() {
   const warnedAway = useRef<Record<string, number>>({}); // 다른 곳에서 열려 있다고 알린 때
   const seen = useRef<Record<string, number>>({}); // 기다리는 답을 내가 칸에서 본 세션
   const lastStates = useRef<Record<string, TermState>>({});
+  // 세션마다 상태가 바뀐 때(관제 창의 오늘 타임라인). 켜 있는 동안만, 세션마다 마지막 200개
+  const stateLog = useRef<Record<string, { s: string; at: number }[]>>({});
   const previous = useRef<(string | null)[]>([null]); // 칸마다 직전에 보던 것
   const panesEl = useRef<HTMLDivElement>(null);
   const paneEls = useRef<(HTMLDivElement | null)[]>([]);
@@ -1717,7 +1719,8 @@ export default function App() {
           state: st?.state ?? "",
           label: STATE_LABEL[st?.state ?? ""] ?? tr("열려 있음"),
           since: st?.since ?? 0,
-          now: st?.state === "run" || st?.state === "hold" ? terms.nowOf(o.key, 2) : "",
+          now: st?.state === "run" || st?.state === "hold" ? terms.nowOf(o.key, 28) : "",
+          log: stateLog.current[o.key] ?? [],
           why: (limits.current[o.key] && tr`한도에 걸림 · ${clock(limits.current[o.key].at)}에 이어 감`) || (triaged.current[id]?.since === st?.since && triaged.current[id]?.why) || "",
           changed: ch && ch.by === id && ch.files ? tr`파일 ${ch.files} +${ch.adds} −${ch.dels}` : "",
           model: modelName(byId.get(id)?.model),
@@ -1743,6 +1746,8 @@ export default function App() {
       news,
       acts: acts.slice(-40).reverse().map((a) => ({ at: a.at, kind: tr(a.kind), text: a.text.slice(0, 160), key: openKey(a.sessionId) })),
       ruleRuns: acts.filter((a) => a.kind === "대신 답함" && new Date(a.at).toDateString() === new Date().toDateString()).length, // i18n-ok
+      today: Object.fromEntries(["보냄", "답함", "끝냄", "갈래"].map((k) => [k, acts.filter((a) => a.kind === k && new Date(a.at).toDateString() === new Date().toDateString()).length])), // i18n-ok
+      started: startedAt.current,
     };
   };
   const openMonitor = async () => {
@@ -2160,6 +2165,7 @@ export default function App() {
     if (document.hasFocus() && !document.hidden) for (const key of panes) if (key) shownAt.current[key] = now;
     for (const o of open) {
       const was = lastStates.current[o.key]?.state;
+      if (was !== states[o.key]?.state) stateLog.current[o.key] = [...(stateLog.current[o.key] ?? []), { s: states[o.key]?.state ?? "", at: now }].slice(-200);
       const is = states[o.key]?.state;
       // 끝낸 줄기의 칸은 답하는 중이 아니면 닫는다(julgi done을 부른 세션은 그 답이 끝난 뒤에). 내가 일부러 연 것은 두고,
       // 그 칸에서 다시 일을 시켰으면(답하기 시작했으면) 줄기를 살린다
