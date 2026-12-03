@@ -51,6 +51,7 @@ Change them in `⌘,`; they apply at once and are saved to `~/.julgi/config.json
 | `bgShow`, `bgBlur` | 25, 0 | How much the background photo (`background.txt`) shows (%) and its blur (px) |
 | `hotTokens` | 150000 | Sessions larger than this are handed off to a fresh session before sending |
 | `sleepHours` | 3 | Put sessions idle this long to sleep. 0 disables |
+| `splitPx` | 520 | When you open a session from the list, add a new pane if each pane would still be this many px wide; otherwise replace the current pane |
 | `autoFill` | on | Bring sessions waiting on you into empty panes and remove panes left empty. Never swaps a pane you are looking at |
 | `summarize` | on | Summarize and name sessions. A session is named once; when its work moves on, the new topic shows in the ⌘I info panel |
 | `judgeMerges` | on | Join sessions doing the same work into one stem without asking |

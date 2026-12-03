@@ -48,8 +48,6 @@ import { choicesOf } from "./choices";
 import "./App.css";
 
 const MAX_PANES = 12;
-/** 세션을 띄울 때 새 칸을 내려면 칸 하나가 이만큼은 넓어야 한다. 모자라면 지금 칸에 띄운다 */
-const SPLIT_PX = 520;
 /** 작업 페이지의 티켓 묶음 (JQL) */
 const TICKET_GROUPS = [
   { id: "doing", title: tr("진행 중"), hint: tr("내게 배정된 진행 중 티켓"), jql: 'assignee = currentUser() AND statusCategory = "In Progress" ORDER BY updated DESC' },
@@ -642,7 +640,7 @@ export default function App() {
     if (at >= 0) return setFocus(at);
     const empty = panes[focus] ? panes.indexOf(null) : focus;
     if (!here && empty >= 0) return setPanes(panes.map((k, i) => (i === empty ? key : k))), setFocus(empty);
-    if (!here && !zoom && panes.length < MAX_PANES && (panesEl.current?.clientWidth ?? 0) / (panes.length + 1) >= SPLIT_PX) return split(key);
+    if (!here && !zoom && panes.length < MAX_PANES && (panesEl.current?.clientWidth ?? 0) / (panes.length + 1) >= config.splitPx) return split(key);
     previous.current[focus] = panes[focus];
     setPanes(panes.map((k, i) => (i === focus ? key : k)));
   };

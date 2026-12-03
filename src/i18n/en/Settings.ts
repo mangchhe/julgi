@@ -313,4 +313,6 @@ export default {
   "Claude Code가 로그인한 계정. ~/.claude.json 에서 읽는다": "The account Claude Code is signed in with, read from ~/.claude.json",
   "Codex CLI가 로그인한 계정. ~/.codex/auth.json 의 신원 정보에서 이메일과 요금제만 읽고, 로그인 토큰은 건드리지 않는다": "The account Codex CLI is signed in with. Only the email and plan are read from the identity part of ~/.codex/auth.json; the sign-in tokens are left alone",
   "로그인 안 됨": "Not signed in",
+  "새 칸을 낼 최소 너비": "Minimum width for a new pane",
+  "목록에서 세션을 열 때, 칸 하나가 이만큼 넓게 나오면 옆에 새 칸을 낸다. 모자라면 지금 칸의 세션을 바꾼다": "When you open a session from the list, a new pane is added if each pane would still be this wide; otherwise the session in the current pane is replaced",
 } as Record<string, string>;
