@@ -349,6 +349,7 @@ export default function Settings({ onChange, onClose, remoteUrl, onConnect, onCo
   useEffect(() => void invoke<NonNullable<typeof argo>>("argo_status").then(setArgo, () => setArgo({ installed: false, contexts: [] })), []);
   const [argoServer, setArgoServer] = useState("");
   const [argoSso, setArgoSso] = useState(true);
+  const [argoAdd, setArgoAdd] = useState(false); // 연결된 서버가 있어도 다른 서버를 더 붙이려고 폼을 폈다
   // Jira: 연결돼 있으면 표시 이름, 아니면 입력 칸
   const [jira, setJira] = useState<{ name?: string; error?: string; busy?: boolean }>({});
   const [jiraForm, setJiraForm] = useState({ site: config.jiraSite || "https://", email: config.jiraEmail, token: "", kind: config.jiraKind || "cloud" });
@@ -817,7 +818,7 @@ export default function Settings({ onChange, onClose, remoteUrl, onConnect, onCo
                                   <button
                                     type="button"
                                     tabIndex={-1}
-                                    className="set-toggle"
+                                    className="set-toggle danger"
                                     onClick={() => void invoke("argo_logout", { context: c.name }).finally(() => void invoke<NonNullable<typeof argo>>("argo_status").then(setArgo, () => {}))}
                                   >
                                     {tr("끊기")}
@@ -825,7 +826,12 @@ export default function Settings({ onChange, onClose, remoteUrl, onConnect, onCo
                                 </span>
                               );
                             })}
-                            <span className="set-jira">
+                            {argo.contexts.length > 0 && !argoAdd ? (
+                              <button type="button" tabIndex={-1} className="set-link" onClick={() => setArgoAdd(true)}>
+                                {tr("+ 다른 서버 추가")}
+                              </button>
+                            ) : (
+                            <span className="set-jira form">
                               <input tabIndex={-1} value={argoServer} placeholder={tr("서버 주소 (argocd.example.com)")} spellCheck={false} onChange={(e) => setArgoServer(e.target.value)} />
                               <span className="set-seg">
                                 {[[true, "SSO"], [false, tr("아이디·비밀번호")]].map(([v, l]) => (
@@ -834,10 +840,13 @@ export default function Settings({ onChange, onClose, remoteUrl, onConnect, onCo
                                   </button>
                                 ))}
                               </span>
-                              <button type="button" tabIndex={-1} className="set-toggle" disabled={!argoHost(argoServer)} onClick={() => onRun(argoLoginCommand(argoServer, argoSso), tr("Argo CD 로그인"))}>
-                                {tr("로그인")}
-                              </button>
+                              <span className="set-form-foot">
+                                <button type="button" tabIndex={-1} className="set-toggle primary" disabled={!argoHost(argoServer)} onClick={() => onRun(argoLoginCommand(argoServer, argoSso), tr("Argo CD 로그인"))}>
+                                  {tr("로그인")}
+                                </button>
+                              </span>
                             </span>
+                            )}
                           </>
                         )}
                       </span>
@@ -846,7 +855,7 @@ export default function Settings({ onChange, onClose, remoteUrl, onConnect, onCo
                       (config.jiraSite && jira.name ? (
                         <span className="set-gh">
                           <span className="set-on">● {jira.name} · {config.jiraSite.replace(/^https:\/\//, "")}</span>
-                          <button type="button" tabIndex={-1} className="set-toggle" onClick={disconnectJira}>
+                          <button type="button" tabIndex={-1} className="set-toggle danger" onClick={disconnectJira}>
                             {tr("끊기")}
                           </button>
                         </span>
@@ -862,22 +871,24 @@ export default function Settings({ onChange, onClose, remoteUrl, onConnect, onCo
                               </button>
                             ))}
                           </span>
-                          <button type="button" tabIndex={-1} className="set-toggle" disabled={jira.busy || !jiraForm.token || jiraForm.site.length < 10} onClick={connectJira}>
-                            {jira.busy ? tr("확인 중") : tr("연결하기")}
-                          </button>
                           {jira.error && <span className="set-err">{jira.error}</span>}
-                          {jiraForm.kind === "cloud" && (
-                            <button type="button" tabIndex={-1} className="set-link" onClick={() => void openUrl("https://id.atlassian.com/manage-profile/security/api-tokens")}>
-                              {tr("토큰 만들기 ↗")}
+                          <span className="set-form-foot">
+                            {jiraForm.kind === "cloud" && (
+                              <button type="button" tabIndex={-1} className="set-link" onClick={() => void openUrl("https://id.atlassian.com/manage-profile/security/api-tokens")}>
+                                {tr("토큰 만들기 ↗")}
+                              </button>
+                            )}
+                            <button type="button" tabIndex={-1} className="set-toggle primary" disabled={jira.busy || !jiraForm.token || jiraForm.site.length < 10} onClick={connectJira}>
+                              {jira.busy ? tr("확인 중") : tr("연결하기")}
                             </button>
-                          )}
+                          </span>
                         </span>
                       ))}
                     {row.kind === "datadog" &&
                       (config.datadogSite ? (
                         <span className="set-gh">
                           <span className="set-on">● {config.datadogSite}</span>
-                          <button type="button" tabIndex={-1} className="set-toggle" onClick={disconnectDd}>
+                          <button type="button" tabIndex={-1} className="set-toggle danger" onClick={disconnectDd}>
                             {tr("끊기")}
                           </button>
                         </span>
@@ -892,13 +903,15 @@ export default function Settings({ onChange, onClose, remoteUrl, onConnect, onCo
                           </span>
                           <input tabIndex={-1} type="password" value={ddForm.api} placeholder={tr("API 키")} onChange={(e) => setDdForm({ ...ddForm, api: e.target.value })} />
                           <input tabIndex={-1} type="password" value={ddForm.app} placeholder={tr("Application 키")} onChange={(e) => setDdForm({ ...ddForm, app: e.target.value })} />
-                          <button type="button" tabIndex={-1} className="set-toggle" disabled={dd.busy || !ddForm.api || !ddForm.app} onClick={connectDd}>
-                            {dd.busy ? tr("확인 중") : tr("연결하기")}
-                          </button>
                           {dd.error && <span className="set-err">{dd.error}</span>}
-                          <button type="button" tabIndex={-1} className="set-link" onClick={() => void openUrl(`${ddForm.site === "datadoghq.com" || ddForm.site === "datadoghq.eu" ? "https://app." : "https://"}${ddForm.site}/organization-settings/application-keys`)}>
-                            {tr("키 만들기 ↗")}
-                          </button>
+                          <span className="set-form-foot">
+                            <button type="button" tabIndex={-1} className="set-link" onClick={() => void openUrl(`${ddForm.site === "datadoghq.com" || ddForm.site === "datadoghq.eu" ? "https://app." : "https://"}${ddForm.site}/organization-settings/application-keys`)}>
+                              {tr("키 만들기 ↗")}
+                            </button>
+                            <button type="button" tabIndex={-1} className="set-toggle primary" disabled={dd.busy || !ddForm.api || !ddForm.app} onClick={connectDd}>
+                              {dd.busy ? tr("확인 중") : tr("연결하기")}
+                            </button>
+                          </span>
                         </span>
                       ))}
                     {row.kind === "gitlab" && (

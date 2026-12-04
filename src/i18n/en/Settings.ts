@@ -319,4 +319,5 @@ export default {
   "울리는 모니터(Alert, Warn)를 알림과 관제 창 소식에 올리고, 누르면 세션에 조사를 맡긴다. 읽기만 한다. API 키와 Application 키(monitors_read 권한)는 macOS 키체인에만 둔다": "Firing monitors (Alert, Warn) show up as notifications and in the monitor window's news; click one to have a session investigate. Read-only. The API key and Application key (monitors_read scope) are kept only in the macOS keychain",
   "API 키": "API key",
   "Application 키": "Application key",
+  "+ 다른 서버 추가": "+ Add another server",
 } as Record<string, string>;

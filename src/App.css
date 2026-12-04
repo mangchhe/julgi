@@ -726,7 +726,12 @@ body.dragging .pane-body { pointer-events: none; }
 .set-value .set-stepper .set-step:hover { background: var(--accent-soft); color: var(--ink); }
 .set-stepper .set-num { min-width: 78px; border-left: 1px solid var(--line); border-right: 1px solid var(--line); height: 28px; line-height: 28px; font-size: 13px; color: var(--ink); }
 .set-card .swatch { border-radius: 7px; padding: 5px 9px; }
-.set-card .set-toggle { padding: 5px 14px; border-radius: 7px; background: var(--surface); }
+/* 설정 안의 액션 단추는 한 모양: 테두리를 직접 줘야 웹뷰의 기본 단추 테두리(베벨)가 안 나온다. 봇 카드 칸과 같은 높이 */
+.set-card .set-toggle { -webkit-appearance: none; appearance: none; height: 30px; box-sizing: border-box; padding: 0 14px; font: inherit; font-size: 12.5px; line-height: 28px; white-space: nowrap; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); cursor: pointer; }
+.set-card .set-toggle:hover:not(:disabled) { border-color: var(--accent); color: var(--ink) !important; }
+.set-card .set-toggle:disabled { opacity: 0.45; cursor: default; }
+.set-card .set-toggle.primary { color: var(--accent) !important; border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.set-card .set-toggle.danger:hover:not(:disabled) { border-color: var(--wait); color: var(--wait) !important; }
 
 /* 왼쪽 목록 다듬기 */
 .side-head { justify-content: flex-start; gap: 12px; padding: 9px 12px; font-weight: 500; font-size: 12px; flex-wrap: wrap; row-gap: 4px; }
@@ -888,7 +893,7 @@ body.dragging .pane-body { pointer-events: none; }
 .pr-talk { font-size: 13px; }
 .pr-item { padding: 8px 4px; border-bottom: 1px solid var(--line); }
 .pr-item em { font-style: normal; font-size: 12px; color: var(--accent); margin-left: 4px; }
-.set-gh { display: inline-flex; align-items: center; }
+.set-gh { display: inline-flex; align-items: center; gap: 8px; }
 .set-on { color: var(--ok); font-size: 13px; font-weight: 600; }
 /* 코드 검토에서 고른 커밋의 메시지 전체 */
 .rv-msg { display: flex; flex-direction: column; gap: 4px; font-size: 13px; border-left: 2px solid var(--accent); padding: 2px 10px; }
@@ -1425,7 +1430,7 @@ body.dragging .pane-body { pointer-events: none; }
 .set-cands button { font: inherit; font-size: 12px; color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 999px; padding: 1px 10px; cursor: pointer; }
 .set-cands button.clear { color: var(--muted); background: none; border-color: var(--line); }
 .set-argo { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-.set-argo .set-gh { display: flex; align-items: center; gap: 6px; }
+.set-argo .set-gh { display: flex; }
 
 /* 배포 이력: 줄마다 이미지 태그와 시각, 그 아래에 커밋과 사이 개수. 다시 sync만 한 줄은 흐리게 */
 .dp-hist { padding: 5px 2px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
@@ -1525,7 +1530,9 @@ body.dragging .pane-body { pointer-events: none; }
 /* 링크에 마우스를 올렸을 때 터미널 부품이 긋는 밑줄은 늘 글자색(흰색)이라 뺀다. 대신 글자와 바탕을 강조색으로 칠한다 (terms.ts의 light) */
 .term .xterm-link-layer { display: none; }
 /* Jira 연결 칸: 입력 칸과 아래 단추 줄의 양쪽 끝을 맞춘다 */
-.set-card .set-value .set-jira.form { width: 330px; max-width: 100%; justify-content: space-between; }
+.set-card .set-value .set-jira.form { width: 330px; max-width: 100%; justify-content: flex-start; }
+/* 폼 맨 아래 한 줄: 도움 링크는 왼쪽에 작게, 연결 단추는 오른쪽 끝 */
+.set-form-foot { width: 100%; display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 2px; }
 .set-card .set-value .set-jira.form input { width: 100%; box-sizing: border-box; }
 .set-card .set-value:has(.set-jira.form) { max-width: 330px; }
 
