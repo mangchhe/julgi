@@ -9,7 +9,7 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { MonitorDo, MonitorState } from "./Monitor";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import Help from "./Help";
-import Board from "./Board";
+import Board, { BoardRow, Lane, Stage } from "./Board";
 import Queue from "./Queue";
 import Status from "./Status";
 import History, { Act } from "./History";
@@ -1719,6 +1719,62 @@ export default function App() {
       .map((s) => ({ id: s.id, name: s.title.slice(0, 60), repo: s.repo, at: s.mtime * 1000 }));
     const places = [...(base ? [{ repo: tr`기본 폴더 · ${repoOf(base)}`, cwd: base }] : []), ...folders.slice(0, 40).map((f) => ({ repo: f.repo, cwd: f.cwd }))];
     void invoke("remote_publish", { state: JSON.stringify({ at: Date.now(), theme: terms.colors(), sessions, sleeping, folders: places, acts: acts.slice(-30).reverse().map((a) => ({ at: a.at, kind: tr(a.kind), text: a.text.slice(0, 160) })), usage: config.usage || config.codexUsage ? (usageRef.current ?? []).map((u) => ({ name: u.name, used: u.used })) : [], ruleRuns: acts.filter((a) => a.kind === "대신 답함" && new Date(a.at).toDateString() === new Date().toDateString()).length }) }); // i18n-ok
+  };
+  /**
+   * 작업 보드의 줄. 한 줄기에 열린 세션이 여럿이면 가장 최근 것 하나로 센다.
+   * 단계는 모델 없이 정한다: 끝(줄기·티켓 끝) → PR 머지됨(배포가 덜 됐으면 배포 대기) → PR 열림(CI·리뷰) → 고친 파일이 있으면 구현, 없으면 분석
+   */
+  const workRows = (): BoardRow[] => {
+    const seen = new Set<string>();
+    const rows: BoardRow[] = [];
+    for (const o of [...open].reverse()) {
+      if (!o.sessionId) continue;
+      const id = o.sessionId;
+      const thread = threads.find((t) => t.sessions.includes(id));
+      if (seen.has(thread?.id ?? id)) continue;
+      seen.add(thread?.id ?? id);
+      const st = states[o.key];
+      const s = byId.get(id);
+      const pr = prOfSession(id);
+      const ps = pr ? (prs[`${pr.repo}#${pr.number}`] ?? prSeen.current[`${pr.repo}#${pr.number}`]) : undefined;
+      const tkKey = ticketOfSession(id);
+      const tk = tkKey ? (tickets.find((t) => t.key === tkKey) ?? (heldStatus.current[tkKey] && { status: heldStatus.current[tkKey].status, statusCategory: heldStatus.current[tkKey].category })) : undefined;
+      const apps = argoOf(o.cwd);
+      const ch = changesRef.current[o.cwd];
+      const failedCi = (ci?: string) => ci === "FAILURE" || ci === "ERROR";
+      const healthy = (a: { sync: string; health: string }) => a.sync === "Synced" && a.health === "Healthy";
+      const calling = calls(o.key) || (!!prNews[o.key] && st?.state !== "run");
+      let stage: Stage =
+        thread?.done || tk?.statusCategory === "done"
+          ? "done"
+          : ps?.state === "MERGED"
+            ? apps.length && !apps.every(healthy) ? "deploy" : "merged"
+            : ps?.state === "OPEN"
+              ? failedCi(ps.ci) ? "cifail" : ps.ci === "PENDING" ? "ci" : ps.decision === "CHANGES_REQUESTED" ? "changes" : "review"
+              : ch && ch.by === id && ch.files ? "build" : "analyze";
+      if (calling && st?.state === "ask") stage = "ask";
+      const lane: Lane = calling ? 0 : st?.state === "run" || st?.state === "hold" ? 1 : stage === "done" ? 4 : stage === "review" || stage === "ci" || stage === "deploy" || stage === "merged" ? 2 : 3;
+      const ciMark = ps ? (failedCi(ps.ci) ? "CI ✗" : ps.ci === "PENDING" ? "CI …" : ps.ci === "SUCCESS" ? "CI ✓" : "") : "";
+      const decision = ps?.state === "MERGED" ? tr("머지됨") : ps?.decision === "APPROVED" ? tr("승인") : ps?.decision === "CHANGES_REQUESTED" ? tr("수정 요청") : "";
+      rows.push({
+        key: o.key,
+        sessionId: id,
+        title: thread?.name ?? nameOf(o.key),
+        repo: repoOf(o.cwd),
+        state: st?.state ?? "",
+        stage,
+        lane,
+        calls: calling,
+        choices: st?.state === "ask" ? choicesOf(terms.text(o.key, 30)) : [],
+        pr: pr ? { ...pr, label: [`#${pr.number}`, ciMark, decision].filter(Boolean).join(" · "), tone: failedCi(ps?.ci) || ps?.decision === "CHANGES_REQUESTED" ? "bad" : ps?.ci === "PENDING" ? "wait" : ps?.decision === "APPROVED" || ps?.state === "MERGED" ? "ok" : "" } : undefined,
+        deploy: apps.length ? { label: apps.map((a) => `${a.env || a.name} ${healthy(a) ? "✓" : a.health === "Degraded" ? "✗" : "…"}`).join(" "), tone: apps.some((a) => a.health === "Degraded") ? "bad" : apps.every(healthy) ? "ok" : "wait" } : undefined,
+        ticket: tkKey ? { key: tkKey, status: tk?.status ?? "", done: tk?.statusCategory === "done" } : undefined,
+        at: Math.max(st?.since ?? 0, (s?.mtime ?? 0) * 1000),
+        progress: progress[thread?.id ?? id],
+        memory: memories[id]?.replace(/[#*`>|]/g, " ").replace(/\s+/g, " ").trim().slice(0, 300),
+      });
+    }
+    return rows;
   };
   // 관제 창(⌘⇧M): 다른 모니터에 띄워 두는 두 번째 창. 열려 있는 동안 2초마다 지금 상태를 보내고, 거기서 시킨 일을 여기서 한다
   const monitorOn = useRef(false);
@@ -3991,14 +4047,16 @@ export default function App() {
       {overlay === "help" && <Help onClose={() => setOverlay(null)} />}
       {overlay === "board" && (
         <Board
-          cards={open
-            .filter((o) => o.sessionId)
-            .map((o) => {
-              const id = o.sessionId!;
-              const thread = threads.find((t) => t.sessions.includes(id));
-              return { key: o.key, name: nameOf(o.key), repo: repoOf(o.cwd), state: states[o.key]?.state ?? "", since: states[o.key]?.since ?? 0, progress: progress[thread?.id ?? id], memory: memories[id]?.replace(/[#*`>|]/g, " ").replace(/\s+/g, " ").trim().slice(0, 300) };
-            })}
-          onPick={show}
+          rows={workRows()}
+          onOpen={show}
+          onAnswer={(key, text) => {
+            deliver(key, text);
+            record("답함", tr`작업 보드에서 "${nameOf(key)}"에 답함: ${text.slice(0, 80)}`, idOfKey(key)); // i18n-ok
+          }}
+          onRead={(key) => monitorDo({ kind: "read", key })}
+          onPress={(key, n) => monitorDo({ kind: "press", key, text: String(n) })}
+          onPr={(pr) => openPr(pr)}
+          onTicket={(key) => setTicketShown(key)}
           onClose={() => setOverlay((o) => (o === "board" ? null : o))}
         />
       )}

@@ -213,7 +213,7 @@ Optional, for the integrations: [`gh`](https://cli.github.com) for GitHub, [`gla
 | `⌘U` / `⌘⇧U` | Work page / token usage |
 | `⌘G` | Stems, brain, skills, numbers, map, git |
 | `⌘⇧M` | Monitor window for a second display: throw work, reply, watch every session |
-| `⌘R` | At a glance: one card per open session, what it does and how far it got |
+| `⌘R` | Work board: one row per task with its stage, what waits on you, PR · CI · deploy · ticket; reply or choose right there |
 | `⌘Y` | What Julgi did on its own |
 | `⌘⇧B` | Briefing: what is waiting, news, where work stands |
 | `⌘`-click / `⌘↑` `⌘↓` | Open a path in the terminal / jump between your own messages |
