@@ -42,7 +42,7 @@ import { TicketWork, firstKey, JiraConn, keyOfUrl, setKnownKeys, Ticket, TicketF
 import { prNo, isLab, newsOf, openPr, prOf, PrStatus, PrTarget, prUrl, repoName, ReviewAsk } from "./pr";
 import * as terms from "./terms";
 import { rank } from "./route";
-import { byPanes, commonModel, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Session, TermState, Thread, waiting, withPrompt } from "./model";
+import { commonModel, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Session, TermState, Thread, waiting, withPrompt } from "./model";
 import { selftest } from "./selftest";
 import { tr } from "./i18n";
 import { Block, codeBlocks } from "./codeblocks";
@@ -3333,7 +3333,7 @@ export default function App() {
         return;
       }
       // 번호와 넘겨 보기는 내가 상대하는 세션만 센다. 일감을 맡은 세션은 조율 세션에 딸린 것이라 뺀다
-      const tops = byPanes(open, panes).filter((o) => !tasksRef.current.some((t) => t.session === o.sessionId && open.some((l) => l.sessionId === t.lead)));
+      const tops = open.filter((o) => !tasksRef.current.some((t) => t.session === o.sessionId && open.some((l) => l.sessionId === t.lead)));
       let handled = true;
       if (cmd && e.code === "KeyK") setOverlay(overlay === "palette" ? null : "palette");
       // ⌥⌘L: 보내기 상자를 열고 macOS 받아쓰기를 시작한다. 말이 끝나면 Enter
@@ -3859,12 +3859,15 @@ export default function App() {
       >
         {panes.map((key, i) => {
           const o = open.find((x) => x.key === key);
+          // 왼쪽 목록과 ⌘1–9의 번호. 일감을 맡은 세션은 번호가 없다
+          const num = open.filter((x) => !tasks.some((t) => t.session === x.sessionId && open.some((l) => l.sessionId === t.lead))).findIndex((x) => x.key === key) + 1;
           return (
             <div key={i} className={"pane-slot" + (zoom && focus !== i ? " hide" : "")} ref={(el) => void (paneEls.current[i] = el)}>
               {i > 0 && !zoom && <div className="grip" onMouseDown={(e) => drag(i, e)} onDoubleClick={() => setWidths(widths.map(() => 1))} />}
               <Pane
                 common={commonModel(open.map((x) => (x.sessionId ? byId.get(x.sessionId)?.model : undefined)))}
                 termKey={key}
+                num={num > 0 && num < 10 ? num : 0}
                 focused={focus === i}
                 active={!overlay && !(finding && focus === i)}
                 label={o?.label ?? ""}

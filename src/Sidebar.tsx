@@ -5,7 +5,7 @@ import BotFace, { faceOf, tintOf } from "./BotFace";
 import type { Bot } from "./bots.ts";
 import { Rule } from "./triageAsk.ts";
 import { tr } from "./i18n";
-import { byPanes, commonModel, modelName, Change, Job, ago, config, elsewhere, hot, Item, kilo, Open, Session, STATE_LABEL, TermState, Thread, waiting } from "./model";
+import { commonModel, modelName, Change, Job, ago, config, elsewhere, hot, Item, kilo, Open, Session, STATE_LABEL, TermState, Thread, waiting } from "./model";
 
 /** 이름을 붙였거나 세션이 이어진 줄기는 폴더와 상관없이 이 묶음으로 맨 위에 모은다 */
 const THREADS = "줄기"; // 묶음의 열쇠다. 보여 줄 때만 옮긴다 i18n-ok
@@ -94,8 +94,8 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
   // PR에 일이 생긴 세션도 일하는 중이 아니면 내 차례로 본다
   const rankOf = (key: string) => (dead.includes(key) ? 2 : waiting(states[key]) || (prNews[key] && states[key]?.state !== "run") ? 0 : states[key]?.state === "run" || states[key]?.state === "hold" ? 1 : 2);
   // 번호(⌘1–⌘9)는 일감을 맡은 세션을 빼고 매긴다
-  // 칸에 떠 있는 세션이 칸 순서대로 1, 2, 3을 먼저 받는다. 칸을 바꾸지 않는 한 줄은 그대로다
-  const tops = byPanes(open, shown).filter((o) => !jobOf.has(o.sessionId ?? "")).map((o, i) => ({ o, i, rank: rankOf(o.key) }));
+  // 번호는 연 순서대로 세션에 붙는다. 칸에 띄워도 바뀌지 않는다(칸 머리에 같은 번호가 보인다)
+  const tops = open.filter((o) => !jobOf.has(o.sessionId ?? "")).map((o, i) => ({ o, i, rank: rankOf(o.key) }));
   const counts = [0, 1].map((rank) => tops.filter((r) => r.rank === rank).length);
   const ranked: { o: Open; i: number; rank: number; job?: Job; head: boolean }[] = [];
   tops.forEach((top, n) => {

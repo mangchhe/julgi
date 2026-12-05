@@ -16,6 +16,8 @@ type Props = {
   /** 찾기 상자가 떠 있는 동안은 터미널이 포커스를 가져가지 않는다 */
   active: boolean;
   label: string;
+  /** 왼쪽 목록·⌘1–9와 같은 번호(0이면 없음) */
+  num?: number;
   cwd: string;
   session?: Session;
   thread?: Thread;
@@ -49,7 +51,7 @@ type Props = {
   onFocus: () => void;
 };
 
-export default function Pane({ common, termKey, focused, active, label, cwd, session, thread, memory, state, members, thread_ops, info, onInfoClose, finding, handing, handed, stemDone, ticketNote, deployLine, pinned, change, review, ticketEnded, onPin, onFindClose, onFocus }: Props) {
+export default function Pane({ common, termKey, num, focused, active, label, cwd, session, thread, memory, state, members, thread_ops, info, onInfoClose, finding, handing, handed, stemDone, ticketNote, deployLine, pinned, change, review, ticketEnded, onPin, onFindClose, onFocus }: Props) {
   const body = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -80,6 +82,7 @@ export default function Pane({ common, termKey, focused, active, label, cwd, ses
       <div className="pane-head">
         {termKey ? (
           <>
+            {!!num && <span className="slot">{num}</span>}
             <span className={"dot " + state} />
             {/* 칸 머리는 좁아서 지금 하는 일은 마우스를 올렸을 때만 보인다. 왼쪽 목록에는 한 줄로 늘 나온다 */}
             <b title={session?.topic && session.topic !== (thread?.name ?? session.title) ? tr`지금: ${session.topic}` : undefined}>{thread?.name ?? session?.title ?? label}</b>
