@@ -68,22 +68,8 @@ export default function Monitor() {
   const [text, setText] = useState("");
   const [sent, setSent] = useState<{ text: string; at: number } | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  // 사무실(직원 책상으로 보기)과 관제(세 칸)를 오간다. 고른 쪽은 이 창에만 기억한다
-  const [view, setView] = useState<"office" | "board">(() => {
-    try {
-      return localStorage.getItem("julgi.monitor.view") === "board" ? "board" : "office";
-    } catch {
-      return "office";
-    }
-  });
-  const pickView = (v: "office" | "board") => {
-    setView(v);
-    try {
-      localStorage.setItem("julgi.monitor.view", v);
-    } catch {
-      /* 저장이 막혀도 이번에는 바뀐다 */
-    }
-  };
+  // 지도·브리핑·결재함이 함께 가리키는 함선
+  const [picked, setPicked] = useState("");
   useEffect(() => {
     const off = listen<MonitorState>("monitor-state", (e) => setSt(e.payload));
     void emitTo("main", "monitor-hello", null);
@@ -107,15 +93,18 @@ export default function Monitor() {
   if (!st) return <div className="mo-wait">{tr`Julgi 메인 창을 기다리는 중`}</div>;
   const calls = st.sessions.filter((c) => c.calls).sort((a, b) => a.since - b.since);
   const working = st.sessions.filter((c) => !c.calls && busy(c.state)).sort((a, b) => a.since - b.since);
-  const resting = st.sessions.filter((c) => !c.calls && !busy(c.state));
   const oldest = calls[0];
-  // 세션마다 남은 일(요약이 적은 것). 나를 기다리는 카드에 이미 보이는 것은 뺀다
-  const todo = st.sessions.filter((c) => c.progress?.left && !c.calls);
-  // 지금 상황을 한 문장으로
-  const say = [
-    working.length ? tr`세션 ${working.length}개가 일하고 있다.` : tr`일하는 세션이 없다.`,
-    calls.length ? tr`${calls.length}개가 나를 기다린다. 가장 오래 기다린 것은 "${oldest.name}" (${took(now - oldest.since)}).` : tr`나를 기다리는 것은 없다.`,
-  ].join(" ");
+  // 브리핑: 지금 챙길 것을 급한 순서로 몇 줄. 누르면 그 함선을 고른다. 모델 없이 이미 받은 것으로만 만든다
+  const brief: { text: string; tone: "wait" | "bad" | "run" | ""; key?: string }[] = [];
+  if (oldest) brief.push({ tone: "wait", key: oldest.key, text: calls.length > 1 ? tr`결재 ${calls.length}건. 가장 오래된 것은 "${oldest.name}" (${took(now - oldest.since)})` : tr`"${oldest.name}"이 답을 기다린다 (${took(now - oldest.since)})` });
+  for (const c of st.sessions.filter((c) => c.stage === "cifail")) brief.push({ tone: "bad", key: c.key, text: tr`"${c.name}" CI가 깨졌다` });
+  for (const c of st.sessions.filter((c) => c.stage === "changes")) brief.push({ tone: "bad", key: c.key, text: tr`"${c.name}"에 수정 요청이 왔다` });
+  const alarms = st.news.filter((n) => n.kind === "DD");
+  if (alarms.length) brief.push({ tone: "bad", text: tr`Datadog 경보 ${alarms.length}건: "${alarms[0].title}"` });
+  for (const u of st.usage.filter((u) => u.used >= 90)) brief.push({ tone: "bad", text: tr`${u.name} 사용량 ${u.used.toFixed(0)}%. 곧 한도다` });
+  if (!brief.length) brief.push({ tone: working.length ? "run" : "", text: working.length ? tr`${working.length}척 항해 중. 나를 기다리는 것은 없다` : tr`모든 함선 정박. 위에 임무를 던지면 된다` });
+  const done = st.today["끝냄"] ?? 0; // i18n-ok
+  if (brief.length < 3 && done) brief.push({ tone: "", text: tr`오늘 ${done}건 끝냈다` });
   const throwIt = () => {
     const t = text.trim();
     if (!t) return;
@@ -145,7 +134,13 @@ export default function Monitor() {
           <span>{tr`대신 답함`}</span>
         </div>
         <div className="mon-say">
-          <p>{say}</p>
+          <div className="mon-brief">
+            {brief.slice(0, 3).map((b, i) => (
+              <p key={i} className={b.tone + (b.key ? " link" : "")} onClick={() => b.key && setPicked(b.key)}>
+                {b.text}
+              </p>
+            ))}
+          </div>
           <div className="mon-uses">
             {st.usage.map((u) => (
               <span key={u.name} className={"mon-use" + (u.used >= 90 ? " high" : u.used >= 70 ? " mid" : "")}>
@@ -159,14 +154,6 @@ export default function Monitor() {
           </div>
         </div>
         <div className="mon-clock">
-          <div className="mon-views">
-            <button type="button" className={view === "office" ? "on" : ""} onClick={() => pickView("office")}>
-              {tr`함대`}
-            </button>
-            <button type="button" className={view === "board" ? "on" : ""} onClick={() => pickView("board")}>
-              {tr`관제`}
-            </button>
-          </div>
           <b>{hhmm(now)}</b>
           <span>{new Date(now).toLocaleDateString([], { month: "long", day: "numeric", weekday: "short" })}</span>
         </div>
@@ -192,110 +179,7 @@ export default function Monitor() {
         )}
       </div>
 
-      {view === "office" ? <Fleet st={st} now={now} /> : <main className="mon-grid">
-        <section className="mon-col">
-          <h2>
-            {tr`나를 기다림`} <em>{calls.length}</em>
-          </h2>
-          <div className="mon-scroll">
-            {calls.length === 0 && (
-              <div className="mon-empty">
-                <b>✓</b>
-                <p>{tr`기다리는 것이 없다`}</p>
-                <small>{working.length ? tr`세션이 묻거나 끝내면 여기로 온다` : tr`위에 일을 던지면 Julgi가 세션을 연다`}</small>
-              </div>
-            )}
-            {calls.map((c) => (
-              <Waiting key={c.key} c={c} now={now} />
-            ))}
-            {todo.length > 0 && (
-              <>
-                <h3>{tr`남은 일`}</h3>
-                {todo.map((c) => (
-                  <div key={c.key} className="mon-todo" onClick={() => go({ kind: "show", key: c.key })}>
-                    <i className={"dot " + c.state} />
-                    <b>{c.name}</b>
-                    <span>{c.progress!.left}</span>
-                  </div>
-                ))}
-              </>
-            )}
-          </div>
-        </section>
-
-        <section className="mon-col wide">
-          <h2>
-            {tr`일하는 중`} <em>{working.length}</em>
-          </h2>
-          <div className={"mon-scroll mon-works n" + Math.min(working.length, 3)}>
-            {working.length === 0 && (
-              <div className="mon-empty">
-                <b>◌</b>
-                <p>{tr`지금 일하는 세션이 없다`}</p>
-              </div>
-            )}
-            {working.map((c) => (
-              <div key={c.key} className="mon-work">
-                <Head c={c} now={now} />
-                <pre className="mon-term">{c.now || tr`화면을 기다리는 중`}</pre>
-                {c.progress && <ProgressLines p={c.progress} />}
-                {c.changed && <small className="mon-changed">{c.changed}</small>}
-              </div>
-            ))}
-            {resting.length > 0 && (
-              <div className="mon-rest">
-                <h3>{tr`쉬는 중`}</h3>
-                {resting.map((c) => (
-                  <button key={c.key} type="button" className="mon-chip" onClick={() => go({ kind: "show", key: c.key })} title={c.progress?.left || c.memory || ""}>
-                    <i className={"dot " + c.state} /> {c.name}
-                    <small>{c.repo}</small>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
-
-        <section className="mon-col">
-          <h2>{tr`오늘`}</h2>
-          <div className="mon-scroll">
-            <Timeline sessions={st.sessions} from={Math.max(st.started, now - 8 * 3_600_000)} now={now} />
-            <div className="mon-today">
-              <span>
-                <b>{st.today["답함"] ?? 0}</b> {tr`답함`} {/* i18n-ok */}
-              </span>
-              <span>
-                <b>{st.today["끝냄"] ?? 0}</b> {tr`끝낸 일`} {/* i18n-ok */}
-              </span>
-              <span>
-                <b>{st.today["갈래"] ?? 0}</b> {tr`갈래`} {/* i18n-ok */}
-              </span>
-            </div>
-            {st.news.length > 0 && <h3>{tr`소식`}</h3>}
-            {st.news.map((n, i) => (
-              <button
-                key={i}
-                type="button"
-                className={"mon-news k-" + n.kind.toLowerCase()}
-                title={n.ask ? tr`누르면 세션에 조사를 맡긴다` : undefined}
-                onClick={() => (n.ask ? (go({ kind: "throw", text: n.ask }), setSent({ text: n.title.slice(0, 80), at: Date.now() })) : n.key && go({ kind: "show", key: n.key }))}
-              >
-                <em>{n.kind}</em>
-                <b>{n.title}</b>
-                <small>{n.text}</small>
-              </button>
-            ))}
-            <h3>{tr`Julgi가 한 일`}</h3>
-            {st.acts.map((a, i) => (
-              <div key={i} className={"mon-act" + (a.key ? " link" : "")} onClick={() => a.key && go({ kind: "show", key: a.key })}>
-                <small>{hhmm(a.at)}</small>
-                <em>{a.kind}</em>
-                <span>{a.text}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-      </main>}
+      <Fleet st={st} now={now} picked={picked} setPicked={setPicked} onSent={(t) => setSent({ text: t.slice(0, 80), at: Date.now() })} />
     </div>
   );
 }
@@ -321,8 +205,7 @@ const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" 
  * 나를 기다리는 함선은 주황 신호를 보내고, 쉬는 함선은 불을 끄고 떠 있다. 조율 세션이 맡긴 일감은 작은 위성으로 붙는다.
  * 함선을 고르면 오른쪽 지휘 패널에서 답하거나 임무를 본다. 터미널 글·모델·파일 같은 속사정은 보여 주지 않는다
  */
-function Fleet({ st, now }: { st: MonitorState; now: number }) {
-  const [picked, setPicked] = useState("");
+function Fleet({ st, now, picked, setPicked, onSent }: { st: MonitorState; now: number; picked: string; setPicked: (key: string) => void; onSent: (title: string) => void }) {
   const [hover, setHover] = useState("");
   const mood = (c: MonitorCard) => (c.calls ? "calls" : busy(c.state) ? "run" : "rest");
   // 일하는 함선이 있을 때만 궤도를 돌린다(30fps 남짓). 쉬는 함선은 제자리
@@ -353,7 +236,10 @@ function Fleet({ st, now }: { st: MonitorState; now: number }) {
     const top = Math.max(0, ch - (r + 70 + 46 + ships.length * 26)) / 2.4;
     return { p, ships, r, x: (W - inRow * cw) / 2 + ((i % cols) + 0.5) * cw, y: row * ch + top + r + 54 };
   });
-  const sel = st.sessions.find((c) => c.key === picked) ?? st.sessions.filter((c) => c.calls).sort((a, b) => a.since - b.since)[0];
+  const sel = st.sessions.find((c) => c.key === picked);
+  const calls = st.sessions.filter((c) => c.calls).sort((a, b) => a.since - b.since);
+  // 결재함의 카드를 고르면(지도·브리핑에서) 그 카드가 보이게 굴린다
+  useEffect(() => void document.getElementById("call-" + picked)?.scrollIntoView({ block: "nearest", behavior: "smooth" }), [picked]);
   const log = st.acts.filter((a) => LOG_KINDS.test(a.kind)).slice(0, 14);
   const stateText = (c: MonitorCard) => {
     const m = mood(c);
@@ -361,6 +247,7 @@ function Fleet({ st, now }: { st: MonitorState; now: number }) {
   };
   return (
     <main className="of">
+      <div className="of-left">
       <div className="of-space">
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={tr`함대 지도`}>
           <defs>
@@ -480,30 +367,48 @@ function Fleet({ st, now }: { st: MonitorState; now: number }) {
           })}
         </svg>
       </div>
+      <Timeline sessions={st.sessions} from={Math.max(st.started, now - 8 * 3_600_000)} now={now} />
+      </div>
       <aside className="of-side">
-        {sel ? (
-          sel.calls ? (
-            <Waiting key={sel.key} c={sel} now={now} />
-          ) : (
-            <div className="of-mission">
-              <div className="of-mhead" onClick={() => go({ kind: "show", key: sel.key })}>
-                <b>{sel.name}</b>
-                <small>
-                  {sel.repo} · {busy(sel.state) ? tr`항해 중` : tr`정박`}
-                  {sel.since > 0 ? ` · ${took(now - sel.since)}` : ""}
-                </small>
-              </div>
-              {STEP_AT[sel.stage as Stage] !== undefined && <Route step={STEP_AT[sel.stage as Stage]!} bad={sel.stage === "cifail" || sel.stage === "changes"} />}
-              {sel.progress ? <ProgressLines p={sel.progress} /> : sel.memory ? <p className="of-memo">{sel.memory}</p> : <p className="of-memo">{tr`아직 임무 보고가 없다. 답을 한 번 끝내면 생긴다`}</p>}
+        {sel && !sel.calls && (
+          <div className="of-mission">
+            <div className="of-mhead">
+              <b onClick={() => go({ kind: "show", key: sel.key })}>{sel.name}</b>
+              <small>
+                {sel.repo} · {busy(sel.state) ? tr`항해 중` : tr`정박`}
+                {sel.since > 0 ? ` · ${took(now - sel.since)}` : ""}
+              </small>
+              <button type="button" className="of-x" onClick={() => setPicked("")} aria-label={tr`닫기`}>
+                ×
+              </button>
             </div>
-          )
-        ) : (
-          <div className="mon-empty">
-            <b>✦</b>
-            <p>{tr`모든 함선 순항 중`}</p>
-            <small>{tr`신호를 보내는 함선이 생기면 여기에 뜬다. 함선을 누르면 임무를 본다`}</small>
+            {STEP_AT[sel.stage as Stage] !== undefined && <Route step={STEP_AT[sel.stage as Stage]!} bad={sel.stage === "cifail" || sel.stage === "changes"} />}
+            {sel.progress ? <ProgressLines p={sel.progress} /> : sel.memory ? <p className="of-memo">{sel.memory}</p> : <p className="of-memo">{tr`아직 임무 보고가 없다. 답을 한 번 끝내면 생긴다`}</p>}
           </div>
         )}
+        <h3>
+          {tr`결재함`} <em>{calls.length}</em>
+        </h3>
+        {calls.length === 0 && <p className="of-memo">{tr`기다리는 것이 없다. 신호를 보내는 함선이 생기면 여기에 뜬다`}</p>}
+        {calls.map((c) => (
+          <div key={c.key} id={"call-" + c.key} className={"of-call" + (picked === c.key ? " on" : "")} onMouseEnter={() => setHover(c.key)} onMouseLeave={() => setHover("")}>
+            <Waiting c={c} now={now} />
+          </div>
+        ))}
+        {st.news.length > 0 && <h3>{tr`보고`}</h3>}
+        {st.news.map((n, i) => (
+          <button
+            key={i}
+            type="button"
+            className={"mon-news k-" + n.kind.toLowerCase()}
+            title={n.ask ? tr`누르면 세션에 조사를 맡긴다` : undefined}
+            onClick={() => (n.ask ? (go({ kind: "throw", text: n.ask }), onSent(n.title)) : n.key && go({ kind: "show", key: n.key }))}
+          >
+            <em>{n.kind}</em>
+            <b>{n.title}</b>
+            <small>{n.text}</small>
+          </button>
+        ))}
         {log.length > 0 && <h3>{tr`항해 일지`}</h3>}
         {log.map((a, i) => (
           <div key={i} className={"mon-act" + (a.key ? " link" : "")} onClick={() => a.key && go({ kind: "show", key: a.key })}>
