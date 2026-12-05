@@ -493,18 +493,7 @@ function Fleet({ st, now }: { st: MonitorState; now: number }) {
                   {sel.since > 0 ? ` · ${took(now - sel.since)}` : ""}
                 </small>
               </div>
-              {STEP_AT[sel.stage as Stage] !== undefined && (
-                <div className="of-steps">
-                  {STEPS.map(([s, was], i) => {
-                    const step = STEP_AT[sel.stage as Stage]!;
-                    return (
-                      <span key={s} title={was} className={(i < step ? "past" : i === step ? "now" : "") + (i === step && (sel.stage === "cifail" || sel.stage === "changes") ? " bad" : "")}>
-                        {s}
-                      </span>
-                    );
-                  })}
-                </div>
-              )}
+              {STEP_AT[sel.stage as Stage] !== undefined && <Route step={STEP_AT[sel.stage as Stage]!} bad={sel.stage === "cifail" || sel.stage === "changes"} />}
               {sel.progress ? <ProgressLines p={sel.progress} /> : sel.memory ? <p className="of-memo">{sel.memory}</p> : <p className="of-memo">{tr`아직 임무 보고가 없다. 답을 한 번 끝내면 생긴다`}</p>}
             </div>
           )
@@ -678,3 +667,41 @@ const Stars = memo(function Stars() {
     </g>
   );
 });
+
+/** 단계 아이콘(24칸 선 그림): 탐사 레이더, 건조 망치, 시운전 불꽃, 심사 눈, 발사 로켓, 귀환 행성 */
+const ICONS = [
+  "M12 12l5-5M12 5a7 7 0 1 0 7 7M12 9a3 3 0 1 0 3 3",
+  "M5 19l8-8M10 6l3-2 6 6-2 3zM13 7l4 4",
+  "M12 3c3 4 5 6.5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2.5-4.5 0 2 1 3 2 3 0-3-1-5.5.5-8.5z",
+  "M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
+  "M12 2.5c3.2 2.2 4.5 6 4.3 9.8L12 15.5l-4.3-3.2C7.5 8.5 8.8 4.7 12 2.5zM7.7 13 5.5 18l3.3-1.3M16.3 13l2.2 5-3.3-1.3M12 18v3",
+  "M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM3 15c2 1.8 16 -1.2 18-5.5",
+];
+
+/** 임무 항로: 여섯 정거장을 잇는 궤적. 지나온 길은 실선, 남은 길은 점선, 지금 정거장에 함선이 떠 있다 */
+function Route({ step, bad }: { step: number; bad: boolean }) {
+  const w = 380;
+  const pts = STEPS.map((_, i) => ({ x: 26 + (i * (w - 52)) / 5, y: 46 - Math.sin((i / 5) * Math.PI) * 18 }));
+  const line = (a: number, b: number) => pts.slice(a, b + 1).map((p, i) => `${i ? "L" : "M"}${p.x} ${p.y}`).join("");
+  return (
+    <svg className={"of-route" + (bad ? " bad" : "")} viewBox={`0 0 ${w} 92`} role="img" aria-label={STEPS[step][0]}>
+      {step > 0 && <path className="done" d={line(0, step)} />}
+      {step < 5 && <path className="left" d={line(step, 5)} />}
+      {STEPS.map(([name, was], i) => {
+        const p = pts[i];
+        const cls = i < step ? "past" : i === step ? "now" : "next";
+        return (
+          <g key={name} className={"stop " + cls}>
+            <title>{was}</title>
+            {i === step && <circle className="halo" cx={p.x} cy={p.y} r="19" />}
+            <circle className="node" cx={p.x} cy={p.y} r="14" />
+            <path className="icon" d={ICONS[i]} transform={`translate(${p.x - 8.4} ${p.y - 8.4}) scale(.7)`} />
+            <text x={p.x} y={p.y + 32} textAnchor="middle">
+              {name}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
