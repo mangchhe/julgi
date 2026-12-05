@@ -1604,9 +1604,11 @@ export default function App() {
   };
   /** ⌘D: 지금 칸 오른쪽에 칸을 하나 더 만든다. key를 주면 그 터미널을 새 칸에 올린다 */
   const split = (key: string | null = null) => {
-    const { panes, widths, focus } = live.current;
+    const { panes, widths, focus, open } = live.current;
     if (panes.length >= MAX_PANES) return say(tr`칸은 ${MAX_PANES}개까지다.`);
-    const at = focus + 1;
+    // 세션 번호(열린 순서) 자리에 끼운다. 3번은 1·2번 칸 뒤, 4번 칸 앞에 선다
+    const rank = (k: string | null) => open.findIndex((o) => o.key === k);
+    const at = key && rank(key) >= 0 ? panes.reduce((a, p, i) => (p && rank(p) >= 0 && rank(p) < rank(key) ? i + 1 : a), 0) : focus + 1;
     setPanes([...panes.slice(0, at), key, ...panes.slice(at)]);
     setWidths([...widths.slice(0, at), widths[focus], ...widths.slice(at)]);
     previous.current.splice(at, 0, null);
