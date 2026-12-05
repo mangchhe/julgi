@@ -661,13 +661,14 @@ export default function App() {
   const idOfKey = (key: string) => (key.startsWith("c:") ? key.slice(2) : undefined);
 
   /** 세션을 화면에 띄운다. 보고 있는 세션을 덮지 않는다: 빈 칸 → 자리가 있으면 새 칸 → 그래도 없으면 지금 칸. here면 지금 칸에 */
-  const show = (key: string, here = false) => {
+  /** add: 내가 골라서 보려는 것(⌘1–9, 왼쪽 목록)이다. 너비가 모자라도 보던 칸을 바꾸지 않고 옆에 칸을 낸다 */
+  const show = (key: string, here = false, add = false) => {
     const { panes, focus, zoom } = live.current;
     const at = panes.indexOf(key);
     if (at >= 0) return setFocus(at);
     const empty = panes[focus] ? panes.indexOf(null) : focus;
     if (!here && empty >= 0) return setPanes(panes.map((k, i) => (i === empty ? key : k))), setFocus(empty);
-    if (!here && !zoom && panes.length < MAX_PANES && (panesEl.current?.clientWidth ?? 0) / (panes.length + 1) >= config.splitPx) return split(key);
+    if (!here && !zoom && panes.length < MAX_PANES && (add || (panesEl.current?.clientWidth ?? 0) / (panes.length + 1) >= config.splitPx)) return split(key);
     previous.current[focus] = panes[focus];
     setPanes(panes.map((k, i) => (i === focus ? key : k)));
   };
@@ -3385,7 +3386,7 @@ export default function App() {
       }
       else if (cmd && !e.shiftKey && e.code.startsWith("Digit") && e.code !== "Digit0") {
         const target = tops[Number(e.code.slice(5)) - 1];
-        if (target) a.show(target.key);
+        if (target) a.show(target.key, false, true);
       } else if (e.ctrlKey && e.key === "Tab") {
         const back = previous.current[focus];
         if (back) a.show(back);
@@ -3809,7 +3810,7 @@ export default function App() {
           onShow={(key) => {
             // 세션을 열면 이어진 티켓의 소식도 본 것으로 친다
             seenTicket(ticketOfSession(open.find((o) => o.key === key)?.sessionId));
-            show(key);
+            show(key, false, true);
           }}
           onClose={sleep}
           onOpenSession={(s) => (sleepNews[s.id] ? wake(s.id) : openSession(s))}
