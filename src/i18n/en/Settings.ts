@@ -320,4 +320,9 @@ export default {
   "API 키": "API key",
   "Application 키": "Application key",
   "+ 다른 서버 추가": "+ Add another server",
+  "받아쓰기 뒤 Enter 대신 누르기": "Press Enter after dictation",
+  "Claude Code 받아쓰기(Space 꾹)는 세 단어보다 짧은 말을 안 보낸다. 떼고도 안 보냈으면 입력 칸의 글이 이 단어 수 이상일 때 Julgi가 Enter를 누른다. 0이면 끔": "Claude Code dictation (hold Space) does not send anything shorter than three words. If it did not send after you let go, Julgi presses Enter when the input has at least this many words. 0 turns it off",
+  "{0}단어부터": "from {0} words",
+  "받아쓰기 뒤 기다리는 시간": "Wait after dictation",
+  "Space를 떼고 이만큼 기다린 뒤에 본다. 받아쓴 글이 반쯤 들어간 채 보내지면 늘린다": "How long to wait after you let go of Space before checking. Raise it if half a transcript gets sent",
 } as Record<string, string>;

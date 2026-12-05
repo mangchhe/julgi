@@ -341,6 +341,10 @@ export const config = {
   longRunMin: 30,
   // 오래 쉰 큰 세션을 다시 띄울 때 Claude Code가 묻는 "Resume this conversation?"에 이어 간다고 대신 답한다
   autoResume: true,
+  /** Claude Code 받아쓰기(Space 꾹)를 떼고 Claude가 안 보냈으면 Julgi가 Enter를 누른다: 입력 칸의 글이 이 단어 수 이상일 때. 0이면 끔 */
+  voiceEnterWords: 1,
+  /** 떼고 이만큼(ms) 기다린 뒤에 본다. 받아쓴 글이 다 들어올 시간 */
+  voiceEnterMs: 1500,
   bugParallel: 3,
   // 꾸미기: 터미널 글자와 칸 가장자리 사이(px), 줄 간격(%), 커서 모양과 깜빡임, 안 쓰는 칸을 어둡게 하는 정도(%)
   termPad: 8,

@@ -71,6 +71,8 @@ export const handlers = {
   /** 다른 곳(app: 그 앱 이름, 모르면 빈 글자)에서 쓰고 있어 띄우지 못했다 / 저쪽이 닫혀 이제 띄웠다 */
   onBlocked: (_key: string, _app: string) => {},
   onFreed: (_key: string) => {},
+  /** Space를 꾹 눌렀다 뗐다(Claude Code 받아쓰기가 끝났다). at: 뗀 때 */
+  onVoiceRelease: (_key: string, _at: number) => {},
 };
 
 void listen<number>("pty-exit", (e) => {
@@ -552,6 +554,16 @@ export function nowOf(key: string, keep = 6): string {
     .join("\n");
 }
 
+/** Claude Code 입력 칸에 지금 들어 있는 글. 칸이 안 보이면 빈 글자 */
+export function draftOf(key: string): string {
+  const lines = text(key, 40).split("\n");
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const m = lines[i].match(/^[│|\s]*[>❯]\s?(.*?)\s*[│|]?\s*$/);
+    if (m) return m[1].trim();
+  }
+  return "";
+}
+
 export function text(key: string, tail?: number): string {
   const buffer = pool.get(key)?.term.buffer.active;
   if (!buffer) return "";
@@ -613,6 +625,18 @@ function open(entry: Entry) {
     (e) => {
       lastKeyCode = e.keyCode;
       if (e.keyCode !== 229 && !MODIFIERS.has(e.keyCode)) pending = "";
+      // Space를 꾹 누르고 있다: Claude Code의 받아쓰기(/voice)다. 떼면 알린다
+      if (e.code === "Space" && e.repeat) held = true;
+    },
+    true,
+  );
+  let held = false;
+  el.addEventListener(
+    "keyup",
+    (e) => {
+      if (e.code !== "Space" || !held) return;
+      held = false;
+      handlers.onVoiceRelease(spec.key, Date.now());
     },
     true,
   );

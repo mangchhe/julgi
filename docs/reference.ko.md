@@ -69,6 +69,7 @@
 | `triage` | 켜짐 | 끝난 답을 읽고, 내가 정하거나 답할 것이 있을 때만 내 차례로 올린다 |
 | `limitResume` | 켜짐 | 사용 한도에 걸려 멈춘 세션은 답에 적힌 풀리는 시각을 기억했다가, 그때까지 아무도 말하지 않았으면 "멈춘 곳부터 이어서 해 줘"를 보낸다 |
 | `longRunMin` | 30 | 한 번 시킨 일이 이만큼(분) 넘게 돌면 한 번 알린다. 0이면 끈다 |
+| `voiceEnterWords`, `voiceEnterMs` | 1, 1500 | Claude Code 받아쓰기(Space 꾹)를 떼고도 안 보냈으면, 이만큼 기다린 뒤 입력 칸 글이 이 단어 수 이상일 때 Enter를 누른다. 0이면 끔 |
 | `autoResume` | 켬 | 오래 쉰 큰 세션을 다시 띄울 때 Claude Code가 묻는 "Resume this conversation?"에 이어 간다고 대신 답한다 |
 | `morning`, `morningHours` | 켜짐, 6 | 이 시간 넘게 비웠다 돌아오면 브리핑을 띄운다 |
 | `autoAllow`, `allowRules` | `off`, 없음 | 묻지 않고 넘길 명령: `look`(살펴보기), `check`(시험과 빌드까지), 그리고 직접 적은 앞머리나 규칙 |

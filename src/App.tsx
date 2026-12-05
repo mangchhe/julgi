@@ -3290,6 +3290,16 @@ export default function App() {
         run: () => void invoke<number>("session_kill_elsewhere", { id }).then((n) => say(n ? tr`${where}의 것을 껐다. 곧 여기서 연다` : tr`끌 것을 찾지 못했다. 이미 닫혔으면 곧 여기서 연다`)),
       });
     };
+    // 받아쓰기를 떼고 Claude Code가 안 보냈으면(짧은 말은 Claude Code가 안 보낸다) 대신 Enter를 누른다.
+    // 그사이 내가 키를 쳤거나, 이미 일을 시작했거나, 입력 칸이 비었거나 단어가 모자라면 누르지 않는다
+    terms.handlers.onVoiceRelease = (key, at) => {
+      if (!config.voiceEnterWords || !key.startsWith("c:")) return;
+      setTimeout(() => {
+        if (terms.keyAt(key) > at + 50 || live.current.states[key]?.state === "run") return;
+        const draft = terms.draftOf(key);
+        if (draft.split(/\s+/).filter(Boolean).length >= config.voiceEnterWords) terms.send(key, "\r");
+      }, config.voiceEnterMs);
+    };
     terms.handlers.onFreed = (key) => {
       say(tr`"${nameOf(key).slice(0, 40)}"을 이제 여기서 열었다`);
       setOffer((o) => (o?.yes === tr`끄고 여기서 열기` ? null : o));

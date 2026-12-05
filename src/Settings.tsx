@@ -148,6 +148,8 @@ const SECTIONS: { id: string; title: string; hint: string; needs?: "jira" | "arg
       { kind: "account", who: 0, label: tr("Claude 계정"), note: tr("Claude Code가 로그인한 계정. ~/.claude.json 에서 읽는다") },
       { kind: "account", who: 1, label: tr("Codex 계정"), note: tr("Codex CLI가 로그인한 계정. ~/.codex/auth.json 의 신원 정보에서 이메일과 요금제만 읽고, 로그인 토큰은 건드리지 않는다") },
       { kind: "toggle", key: "usage", label: tr("Claude 사용량 보기"), note: tr("아래 상태 줄에 5시간 창과 주간 한도를 얼마나 썼는지 보여 준다. 켜면 Claude Code의 로그인 토큰을 키체인에서 읽어 Anthropic의 사용량 주소에만 보낸다(처음에 키체인이 허락을 묻는다). 문서에 없는 주소라 어느 날 안 나올 수 있다") },
+      { kind: "number", key: "voiceEnterWords", label: tr("받아쓰기 뒤 Enter 대신 누르기"), note: tr("Claude Code 받아쓰기(Space 꾹)는 세 단어보다 짧은 말을 안 보낸다. 떼고도 안 보냈으면 입력 칸의 글이 이 단어 수 이상일 때 Julgi가 Enter를 누른다. 0이면 끔"), step: 1, min: 0, max: 5, show: (n) => (n ? tr`${n}단어부터` : tr("끔")) },
+      { kind: "number", key: "voiceEnterMs", label: tr("받아쓰기 뒤 기다리는 시간"), note: tr("Space를 떼고 이만큼 기다린 뒤에 본다. 받아쓴 글이 반쯤 들어간 채 보내지면 늘린다"), step: 250, min: 500, max: 5000, show: (n) => `${(n / 1000).toFixed(2).replace(/0$/, "")}s` },
       { kind: "toggle", key: "autoResume", label: tr("다시 띄울 때 \"이어서 할까\"에 대신 답하기"), note: tr("오래 쉰 큰 세션을 다시 띄우면 Claude Code가 이어서 할지 새로 시작할지 묻는다. 켜 두면 이어 간다고 대신 답한다. 큰 세션을 이어 가면 다음 말을 보낼 때 사용량이 그만큼 든다") },
       { kind: "toggle", key: "codexUsage", label: tr("Codex 사용량 보기"), note: tr("아래 상태 줄의 Claude 사용량 옆에 Codex의 5시간 창과 주간 한도를 보여 준다. Codex CLI가 이 맥의 대화 기록(~/.codex/sessions)에 적어 둔 마지막 값을 읽을 뿐이라 네트워크도 로그인도 쓰지 않는다. Codex를 마지막으로 쓴 때의 값이고, Codex를 안 쓰면 아무것도 안 보인다") },
     ],
