@@ -161,7 +161,7 @@ export default function Monitor() {
         <div className="mon-clock">
           <div className="mon-views">
             <button type="button" className={view === "office" ? "on" : ""} onClick={() => pickView("office")}>
-              {tr`사무실`}
+              {tr`함대`}
             </button>
             <button type="button" className={view === "board" ? "on" : ""} onClick={() => pickView("board")}>
               {tr`관제`}
@@ -192,7 +192,7 @@ export default function Monitor() {
         )}
       </div>
 
-      {view === "office" ? <Office st={st} now={now} /> : <main className="mon-grid">
+      {view === "office" ? <Fleet st={st} now={now} /> : <main className="mon-grid">
         <section className="mon-col">
           <h2>
             {tr`나를 기다림`} <em>{calls.length}</em>
@@ -300,77 +300,141 @@ export default function Monitor() {
   );
 }
 
-/** 사무실의 진행 칸: 분석 → 구현 → CI → 리뷰 → 배포 → 끝 */
-const STEPS = [tr("분석"), tr("구현"), "CI", tr("리뷰"), tr("배포"), tr("끝")];
+/** 임무 단계: 작업 보드의 단계(분석 → 구현 → CI → 리뷰 → 배포 → 끝)를 항해에 빗댄 이름. 올리면 원래 이름이 보인다 */
+const STEPS: [string, string][] = [
+  [tr("탐사"), tr("분석")],
+  [tr("건조"), tr("구현")],
+  [tr("시운전"), "CI"],
+  [tr("심사"), tr("리뷰")],
+  [tr("발사"), tr("배포")],
+  [tr("귀환"), tr("끝")],
+];
 const STEP_AT: Partial<Record<Stage, number>> = { analyze: 0, build: 1, ci: 2, cifail: 2, review: 3, changes: 3, merged: 4, deploy: 4, done: 5 };
+/** 항해 일지에 남기는 것. 사람이 알 만한 일만(보냄·끝냄·답함…), 검토·주제 같은 속사정은 뺀다 */
+const LOG_KINDS = /^(보냄|끝냄|답함|대신 답함|알람|읽음|Sent|Finished|Answered|Answered for you|Alert|Read)$/; // i18n-ok
+const W = 1200;
+const H = 800;
+const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
 /**
- * 사무실: 세션 하나가 직원 하나다. 손 든 직원(나를 기다림), 일하는 직원, 쉬는 직원으로 자리가 나뉜다.
- * 조율 세션은 팀장이라 맡긴 일감 세션이 그 책상 아래에 붙는다. 책상을 고르면 오른쪽에서 답하거나 지금 화면을 본다
+ * 함대: 프로젝트는 행성, 세션은 그 행성을 도는 함선이다. 일하는 함선은 엔진이 켜지고 궤도가 흐르며,
+ * 나를 기다리는 함선은 주황 신호를 보내고, 쉬는 함선은 불을 끄고 떠 있다. 조율 세션이 맡긴 일감은 작은 위성으로 붙는다.
+ * 함선을 고르면 오른쪽 지휘 패널에서 답하거나 임무를 본다. 터미널 글·모델·파일 같은 속사정은 보여 주지 않는다
  */
-function Office({ st, now }: { st: MonitorState; now: number }) {
+function Fleet({ st, now }: { st: MonitorState; now: number }) {
   const [picked, setPicked] = useState("");
-  const team = (c: MonitorCard) => st.sessions.filter((x) => x.lead === c.id);
-  const tops = st.sessions.filter((c) => !c.lead || !st.sessions.some((x) => x.id === c.lead));
-  const zones: { name: string; cls: string; list: MonitorCard[] }[] = [
-    { name: tr("손 든 직원"), cls: "calls", list: tops.filter((c) => c.calls).sort((a, b) => a.since - b.since) },
-    { name: tr("일하는 직원"), cls: "run", list: tops.filter((c) => !c.calls && busy(c.state)).sort((a, b) => a.since - b.since) },
-    { name: tr("쉬는 직원"), cls: "rest", list: tops.filter((c) => !c.calls && !busy(c.state)) },
-  ];
-  // 고른 직원이 없으면 가장 오래 손 든 직원을 오른쪽에 둔다
-  const sel = st.sessions.find((c) => c.key === picked) ?? zones[0].list[0];
+  const mood = (c: MonitorCard) => (c.calls ? "calls" : busy(c.state) ? "run" : "rest");
+  const planets = [...new Set(st.sessions.map((c) => c.repo || "—"))];
+  // 행성은 바둑판에 놓되 칸의 왼쪽에 둔다. 함선 이름이 오른쪽으로 나가서 옆 행성과 겹치지 않게
+  const cols = Math.max(1, Math.ceil(Math.sqrt(planets.length)));
+  const rows = Math.max(1, Math.ceil(planets.length / cols));
+  const at = planets.map((p, i) => {
+    const ships = st.sessions.filter((c) => (c.repo || "—") === p);
+    const r = 22 + Math.min(4, ships.length) * 4;
+    const cw = W / cols;
+    const ch = H / rows;
+    return { p, ships, r, x: (i % cols) * cw + cw * (cols === 1 ? 0.4 : 0.3), y: Math.floor(i / cols) * ch + ch / 2 + (i % 2 ? 24 : -24) };
+  });
+  const sel = st.sessions.find((c) => c.key === picked) ?? st.sessions.filter((c) => c.calls).sort((a, b) => a.since - b.since)[0];
+  const log = st.acts.filter((a) => LOG_KINDS.test(a.kind)).slice(0, 14);
   return (
     <main className="of">
-      <div className="of-floor">
-        {st.sessions.length === 0 && (
-          <div className="mon-empty">
-            <b>◌</b>
-            <p>{tr`출근한 직원이 없다`}</p>
-            <small>{tr`위에 일을 던지면 Julgi가 맞는 직원을 골라 맡긴다`}</small>
-          </div>
-        )}
-        {zones.map(
-          (z) =>
-            z.list.length > 0 && (
-              <section key={z.cls} className={"of-zone " + z.cls}>
-                <h2>
-                  {z.name} <em>{z.list.length}</em>
-                </h2>
-                <div className="of-desks">
-                  {z.list.map((c) => (
-                    <div key={c.key} className="of-team">
-                      <Desk c={c} now={now} on={sel?.key === c.key} onPick={() => setPicked(c.key)} />
-                      {team(c).map((m) => (
-                        <Desk key={m.key} c={m} now={now} small on={sel?.key === m.key} onPick={() => setPicked(m.key)} />
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              </section>
-            ),
-        )}
+      <div className="of-space">
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={tr`함대 지도`}>
+          <defs>
+            <radialGradient id="of-glow">
+              <stop offset="0%" stopColor="#fff" stopOpacity=".35" />
+              <stop offset="100%" stopColor="#fff" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          {STARS.map(([x, y, r, d], i) => (
+            <circle key={i} className="of-star" cx={x} cy={y} r={r} style={{ animationDelay: `${d}s` }} />
+          ))}
+          {at.length === 0 && (
+            <text className="of-empty" x={W / 2} y={H / 2} textAnchor="middle">
+              {tr`출격한 함선이 없다. 위에 임무를 던지면 Julgi가 맞는 함선을 띄운다`}
+            </text>
+          )}
+          {at.map(({ p, ships, r, x, y }) => {
+            const orbit = r + 58;
+            return (
+              <g key={p} style={{ "--h": hueOf(p) } as React.CSSProperties}>
+                <circle className={"of-orbit" + (ships.some((c) => busy(c.state)) ? " live" : "")} cx={x} cy={y} r={orbit} />
+                <circle cx={x} cy={y} r={r * 2.2} fill="url(#of-glow)" className="of-halo" />
+                <circle className="of-planet" cx={x} cy={y} r={r} />
+                <ellipse className="of-ring" cx={x} cy={y} rx={r * 1.55} ry={r * 0.38} transform={`rotate(-18 ${x} ${y})`} />
+                <text className="of-pname" x={x} y={y + r + 22} textAnchor="middle">
+                  {p}
+                </text>
+                {ships.map((c, i) => {
+                  // 궤도의 오른쪽 반에 고르게. 이름은 늘 오른쪽으로 쓴다
+                  const a = ((-110 + (220 * (i + 0.5)) / ships.length) * Math.PI) / 180;
+                  const small = !!c.lead && st.sessions.some((l) => l.id === c.lead);
+                  const sx = x + Math.cos(a) * orbit;
+                  const sy = y + Math.sin(a) * orbit;
+                  const m = mood(c);
+                  const deg = (a * 180) / Math.PI + 90;
+                  return (
+                    <g key={c.key} className={"of-ship " + m + (sel?.key === c.key ? " on" : "") + (small ? " small" : "")} onClick={() => setPicked(c.key)} onDoubleClick={() => go({ kind: "show", key: c.key })}>
+                      <title>{tr`두 번 누르면 메인 창에서 연다`}</title>
+                      {m === "calls" && <circle className="of-beacon" cx={sx} cy={sy} r="10" />}
+                      <circle className="of-hit" cx={sx} cy={sy} r="22" />
+                      <g transform={`translate(${sx} ${sy}) rotate(${deg}) scale(${small ? 0.7 : 1})`}>
+                        {m === "run" && <path className="of-flame" d="M-2.5 9 0 20 2.5 9z" />}
+                        <path className="of-hull" d="M0-13C4-9 4.5-1 3.5 5L7 10 2.5 8.5 0 10-2.5 8.5-7 10-3.5 5C-4.5-1-4-9 0-13z" />
+                        <circle className="of-window" cx="0" cy="-4" r="1.8" />
+                      </g>
+                      <text className="of-sname" x={sx + 16} y={sy - 2} textAnchor="start">
+                        {cut(c.name, small ? 12 : 15)}
+                      </text>
+                      <text className="of-sstate" x={sx + 16} y={sy + 13} textAnchor="start">
+                        {m === "calls" ? tr`신호 보냄 · ${took(now - c.since)}` : m === "run" ? tr`항해 중 · ${took(now - c.since)}` : tr`정박`}
+                      </text>
+                    </g>
+                  );
+                })}
+              </g>
+            );
+          })}
+        </svg>
       </div>
       <aside className="of-side">
         {sel ? (
           sel.calls ? (
             <Waiting key={sel.key} c={sel} now={now} />
           ) : (
-            <div className="mon-work">
-              <Head c={sel} now={now} />
-              {busy(sel.state) && <pre className="mon-term">{sel.now || tr`화면을 기다리는 중`}</pre>}
-              {sel.progress ? <ProgressLines p={sel.progress} /> : sel.memory ? <p className="of-memo">{sel.memory}</p> : null}
-              {sel.changed && <small className="mon-changed">{sel.changed}</small>}
+            <div className="of-mission">
+              <div className="of-mhead" onClick={() => go({ kind: "show", key: sel.key })}>
+                <b>{sel.name}</b>
+                <small>
+                  {sel.repo} · {busy(sel.state) ? tr`항해 중` : tr`정박`}
+                  {sel.since > 0 ? ` · ${took(now - sel.since)}` : ""}
+                </small>
+              </div>
+              {STEP_AT[sel.stage as Stage] !== undefined && (
+                <div className="of-steps">
+                  {STEPS.map(([s, was], i) => {
+                    const step = STEP_AT[sel.stage as Stage]!;
+                    return (
+                      <span key={s} title={was} className={(i < step ? "past" : i === step ? "now" : "") + (i === step && (sel.stage === "cifail" || sel.stage === "changes") ? " bad" : "")}>
+                        {s}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+              {sel.progress ? <ProgressLines p={sel.progress} /> : sel.memory ? <p className="of-memo">{sel.memory}</p> : <p className="of-memo">{tr`아직 임무 보고가 없다. 답을 한 번 끝내면 생긴다`}</p>}
             </div>
           )
         ) : (
           <div className="mon-empty">
-            <b>✓</b>
-            <p>{tr`결재할 것이 없다`}</p>
-            <small>{tr`직원을 누르면 여기서 자세히 본다`}</small>
+            <b>✦</b>
+            <p>{tr`모든 함선 순항 중`}</p>
+            <small>{tr`신호를 보내는 함선이 생기면 여기에 뜬다. 함선을 누르면 임무를 본다`}</small>
           </div>
         )}
-        <h3>{tr`Julgi가 한 일`}</h3>
-        {st.acts.slice(0, 12).map((a, i) => (
+        {log.length > 0 && <h3>{tr`항해 일지`}</h3>}
+        {log.map((a, i) => (
           <div key={i} className={"mon-act" + (a.key ? " link" : "")} onClick={() => a.key && go({ kind: "show", key: a.key })}>
             <small>{hhmm(a.at)}</small>
             <em>{a.kind}</em>
@@ -382,61 +446,11 @@ function Office({ st, now }: { st: MonitorState; now: number }) {
   );
 }
 
-/** 직원 책상: 얼굴(프로젝트 색), 맡은 일, 지금 하는 것 한 줄, 진행 칸 */
-function Desk({ c, now, on, small, onPick }: { c: MonitorCard; now: number; on: boolean; small?: boolean; onPick: () => void }) {
-  const mood = c.calls ? "calls" : busy(c.state) ? "run" : "rest";
-  // 일하는 중이면 화면의 마지막 줄을 말풍선처럼, 아니면 묻는 까닭이나 남은 일
-  const line = mood === "run" ? c.now.trim().split("\n").filter(Boolean).pop() ?? "" : c.why || c.progress?.blocked || c.progress?.left || c.memory || "";
-  const step = c.stage ? STEP_AT[c.stage] : undefined;
-  return (
-    <div className={"of-desk " + mood + (on ? " on" : "") + (small ? " small" : "")} style={{ "--h": hueOf(c.repo) } as React.CSSProperties} onClick={onPick} onDoubleClick={() => go({ kind: "show", key: c.key })} title={tr`두 번 누르면 메인 창에서 연다`}>
-      <Face mood={mood} />
-      <div className="of-body">
-        <div className="of-name">
-          <b>{c.name}</b>
-          <em>{c.since > 0 ? `${c.label} · ${took(now - c.since)}` : c.label}</em>
-        </div>
-        <small className="of-dept">{[c.repo, c.model].filter(Boolean).join(" · ")}</small>
-        {line && <p className={"of-line" + (mood === "run" ? " mono" : "")}>{line}</p>}
-        {step !== undefined && !small && (
-          <div className="of-steps">
-            {STEPS.map((s, i) => (
-              <span key={s} className={(i < step ? "past" : i === step ? "now" : "") + (i === step && (c.stage === "cifail" || c.stage === "changes") ? " bad" : "")}>{s}</span>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** 얼굴: 일하면 노트북 앞에서 눈을 뜨고, 쉬면 눈을 감고, 나를 기다리면 손을 든다 */
-function Face({ mood }: { mood: "calls" | "run" | "rest" }) {
-  return (
-    <svg className={"of-face " + mood} viewBox="0 0 44 44" aria-hidden="true">
-      <circle className="head" cx="22" cy="17" r="10" />
-      <path className="body" d="M7 43c1-9 7-13 15-13s14 4 15 13z" />
-      {mood === "rest" ? (
-        <>
-          <path className="eye-line" d="M17 18h3M24 18h3" />
-          <text className="zz" x="33" y="9">z</text>
-        </>
-      ) : (
-        <>
-          <circle className="eye" cx="18.5" cy={mood === "run" ? 19 : 17} r="1.4" />
-          <circle className="eye" cx="25.5" cy={mood === "run" ? 19 : 17} r="1.4" />
-        </>
-      )}
-      {mood === "run" && <rect className="laptop" x="12" y="33" width="20" height="9" rx="1.5" />}
-      {mood === "calls" && (
-        <g className="hand">
-          <path d="M33 33 38 15" />
-          <circle cx="38.5" cy="12" r="3" />
-        </g>
-      )}
-    </svg>
-  );
-}
+/** 별: 고정된 자리(그릴 때마다 바뀌지 않게). [x, y, 반지름, 반짝임 지연] */
+const STARS: [number, number, number, number][] = Array.from({ length: 90 }, (_, i) => {
+  const r = (n: number) => ((Math.sin(i * 12.9898 + n * 78.233) * 43758.5453) % 1 + 1) % 1;
+  return [r(1) * W, r(2) * H, 0.4 + r(3) * 1.1, r(4) * 4];
+});
 
 /** 카드 머리: 이름(누르면 메인 창에서 연다), 레포·모델, 지금 상태로 얼마나 됐나 */
 function Head({ c, now }: { c: MonitorCard; now: number }) {
