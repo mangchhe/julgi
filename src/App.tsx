@@ -1776,6 +1776,29 @@ export default function App() {
     }
     return rows;
   };
+  /** 글에 나온 티켓 키들의 제목. 내 티켓 목록과 소식을 받을 때 적어 둔 것에서 찾는다(새로 부르지 않는다) */
+  const ticketAbout = (message: string) => {
+    if (!config.jiraSite) return "";
+    const keys = [...new Set(message.match(/\b[A-Z][A-Z0-9_]+-\d+\b/g) ?? [])].slice(0, 3);
+    return keys
+      .map((k) => {
+        const title = tickets.find((t) => t.key === k)?.title ?? ticketMeta[k]?.title;
+        return title ? `${k} ${title}` : "";
+      })
+      .filter(Boolean)
+      .join("\n");
+  };
+  /** 글의 티켓 키와 같은 프로젝트(키 앞부분)의 티켓을 이어 받았던 세션들이 가장 많이 일한 레포. 기본 폴더는 세지 않는다 */
+  const ticketPlace = (message: string) => {
+    const key = config.jiraSite ? firstKey(message) : undefined;
+    if (!key) return undefined;
+    const prefix = key.split("-")[0] + "-";
+    const count = new Map<string, number>();
+    for (const s of sessions) if (s.repo && s.cwd !== base && ticketOfSession(s.id)?.startsWith(prefix)) count.set(s.repo, (count.get(s.repo) ?? 0) + 1);
+    const repo = [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
+    const cwd = repo ? folders.find((f) => f.repo === repo)?.cwd : undefined;
+    return repo && cwd ? { cwd, repo, key } : undefined;
+  };
   // 관제 창(⌘⇧M): 다른 모니터에 띄워 두는 두 번째 창. 열려 있는 동안 2초마다 지금 상태를 보내고, 거기서 시킨 일을 여기서 한다
   const monitorOn = useRef(false);
   const monitorSnap = useRef<() => MonitorState>(() => ({}) as MonitorState);
@@ -2088,7 +2111,7 @@ export default function App() {
       if (note.brain?.length) bump(note.brain.map((n) => n.id), "out");
       if (note.brain?.length) record("꺼냄", tr`브레인에서 ${note.brain.length}개를 새 세션에 붙임: ${note.brain.map((n) => n.title).join(" / ").slice(0, 120)}`, id); // i18n-ok
       // 내가 던진 것이 아니면(세션이나 폰이 넘긴 일, 일감, 스킬) 알아서 띄운 세션으로 적어 둔다. 권한을 따로 준다
-      if (quiet) {
+      if (quiet && !note.late) {
         markAuto(id);
         void invoke("data_write", { name: "auto-sessions.json", text: JSON.stringify(autoList()) });
       }
@@ -3929,6 +3952,8 @@ export default function App() {
           stats={stats}
           areas={mapDomains(mapText).map((d) => `- ${d.name}: ${[...new Set(d.pieces.map((p) => (p.path ? `${p.repo}/${p.path}` : p.repo)))].slice(0, 6).join(", ")}`).join("\n").slice(0, 2200)}
           initial={throwing || moving}
+          ticketPlace={ticketPlace}
+          about={ticketAbout}
           go={!!throwing}
           // 상자가 닫힌 뒤에 불릴 수 있어서 그때의 dispatch를 쓴다
           onSend={(...args) => {
@@ -3944,7 +3969,9 @@ export default function App() {
                 void invoke("data_append", { name: "misroutes.jsonl", line: JSON.stringify(miss) });
               }
             }
-            void actions.current.dispatch(...args);
+            // 늦게 보낸 것(상자를 먼저 닫고 뒤에서 정함)도 내가 던진 일이다. 상자만 건드리지 않고, 알아서 띄운 세션으로 적지 않는다
+            const [target, text, note, handoff, late] = args;
+            void actions.current.dispatch(target, text, late ? { ...note, late: true } : note, handoff, late);
           }}
           onLater={(text) => {
             setOverlay(null);

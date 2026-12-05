@@ -30,4 +30,5 @@ export default {
   "새 프로젝트를 시작하자는 글로 보인다. Enter를 누르면 \"새 프로젝트\" 줄을 골라 두고, 한 번 더 누르면 폴더를 만든다. 다른 곳으로 보내려면 ↑↓로 고른다.": "This looks like the start of a new project. Enter selects the \"New project\" row, and Enter again makes the folder. Use ↑↓ to send it somewhere else.",
   "이름을 적는다": "name",
   "폴더 이름이 아직 없다. 오른쪽 칸에 이름을 적고 Enter를 누른다. 폴더 이름은 나중에 바꾸면 세션이 끊기므로 먼저 정한다.": "No folder name yet. Type one in the box on the right and press Enter. Renaming the folder later would cut the session off, so decide it first.",
+  "+ 새 줄기 · {0} ({1} 프로젝트 일을 하던 곳)": "+ New stem · {0} (where {1}'s project work happened)",
 } as Record<string, string>;

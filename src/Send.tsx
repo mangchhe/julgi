@@ -14,7 +14,8 @@ export type Target = { kind: "item"; item: Item } | { kind: "new"; cwd: string; 
 /** brain: 새 세션에 붙여 줄 브레인 노트 */
 /** span: 이 일이 걸친 레포들. 둘이 넘으면 새 세션을 조율자로 세운다 */
 /** ask: 모델에게 물었다면 그 물음과 답. 평가 때 다시 돌린다 */
-export type RouteNote = { top?: string; rank: number; asked?: string; by?: string; brain?: Note[]; span?: string[]; big?: boolean; ask?: RouteCase };
+/** late: 모델에게 묻느라 상자를 먼저 닫고 뒤에서 보냈다. 내가 던진 일이다(알아서 띄운 세션으로 적지 않는다) */
+export type RouteNote = { top?: string; rank: number; asked?: string; by?: string; brain?: Note[]; span?: string[]; big?: boolean; ask?: RouteCase; late?: boolean };
 
 type Props = {
   items: Item[];
@@ -39,6 +40,10 @@ type Props = {
   onSend: (target: Target, message: string, note: RouteNote, handoff: boolean, late?: boolean) => void;
   /** 모델에게 묻는 동안 기다리지 않게, 상자를 닫으면서 알린다 */
   onLater: (message: string) => void;
+  /** 글에 나온 티켓 키의 제목들("ABC-1 결제 화면 문구 수정"). 보낼 곳을 정할 때 글에 덧붙여 본다. "ABC-1 ㄱ"처럼 키만 던져도 무슨 일인지 알게 */
+  about?: (message: string) => string;
+  /** 글에 티켓 키가 있으면 그 티켓 프로젝트의 일을 주로 하던 폴더. 이어 갈 줄기가 없을 때 새 줄기를 여기에 연다 */
+  ticketPlace?: (message: string) => { cwd: string; repo: string; key: string } | undefined;
   /** 열리자마자 Enter를 누른 것처럼 알아서 보낸다(관제 창에서 던진 말) */
   go?: boolean;
   onClose: () => void;
@@ -56,7 +61,7 @@ const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9._-]+/g, "-")
 let draft = "";
 
 /** 보내기 상자. 할 말을 먼저 치면 어느 줄기 이야기인지 맞춰서 보여 주고, Enter로 거기에 보낸다. */
-export default function Send({ items, openIds, cwd, folders, base, notes, misses, stats, areas, initial, go, onSend, onLater, onClose }: Props) {
+export default function Send({ items, openIds, cwd, folders, base, notes, misses, stats, areas, initial, go, about, ticketPlace, onSend, onLater, onClose }: Props) {
   const [message, setMessage] = useState(initial ?? draft);
   useEffect(() => void (draft = message), [message]);
   const [sel, setSel] = useState(0);
@@ -110,7 +115,9 @@ export default function Send({ items, openIds, cwd, folders, base, notes, misses
     });
   }, []);
 
-  const ranked = useMemo(() => rank(message, items, openIds), [message, items, openIds]);
+  // 보낼 곳을 정할 때 보는 글: 내가 쓴 말 + 거기 나온 티켓의 제목
+  const routeText = useMemo(() => [message, about?.(message)].filter(Boolean).join("\n"), [message, about]);
+  const ranked = useMemo(() => rank(routeText, items, openIds), [routeText, items, openIds]);
   // 모델이 고른 것이 있으면 맨 위에 올린다
   const shown = useMemo(() => {
     const list = ranked.slice(0, MAX);
@@ -121,15 +128,17 @@ export default function Send({ items, openIds, cwd, folders, base, notes, misses
   const sure = confident(ranked);
   // 새로 열 곳: 글에 맞는 레포, 기본 폴더, 지금 칸의 폴더 순. 고르지 않아도 맨 위가 Julgi의 선택이다
   const fresh = useMemo(() => {
-    const best = rankFolders(message, folders)[0]?.folder;
+    const best = rankFolders(routeText, folders)[0]?.folder;
     const top = shown[0]?.item;
     const rows: { cwd: string; label: string; join?: Item; make?: boolean }[] = [];
     if (wantsProject && root) rows.push({ cwd: `${root}/${proj}`, label: tr`+ 새 프로젝트 · 폴더를 만들고 연다`, make: true });
     // 줄기는 맞는데 글이 다른 레포를 가리키면, 그 줄기에 그 레포의 세션을 더할 수 있다
     if (best && top && best.repo !== top.session.repo) rows.push({ cwd: best.cwd, label: tr`+ "${top.name}" 줄기에 ${best.repo} 세션 더하기`, join: top });
     const seen = new Set<string>();
+    const tp = best ? undefined : ticketPlace?.(message);
     for (const [dir, label] of [
       [best?.cwd, tr`+ 새 줄기 · ${best?.repo}`],
+      [tp?.cwd, tr`+ 새 줄기 · ${tp?.repo} (${tp?.key} 프로젝트 일을 하던 곳)`],
       [base, tr`+ 새 줄기 · 기본 폴더`],
       [cwd, tr`+ 새 줄기 · ${repoOf(cwd)}`],
     ] as [string | undefined, string][]) {
@@ -138,7 +147,7 @@ export default function Send({ items, openIds, cwd, folders, base, notes, misses
       rows.push({ cwd: dir, label });
     }
     return rows;
-  }, [message, folders, shown, base, cwd, wantsProject, proj, root]);
+  }, [message, routeText, folders, shown, base, cwd, wantsProject, proj, root, ticketPlace]);
   const total = shown.length + fresh.length;
   const at = Math.min(sel, total - 1);
   const picked = at < shown.length ? shown[at] : undefined;
@@ -167,7 +176,7 @@ export default function Send({ items, openIds, cwd, folders, base, notes, misses
 
   /** 글자로는 애매할 때 작은 모델에게 묻는다. 글자가 안 겹친 최근 줄기도 후보에 넣는다. 묻지 못하면 null */
   const ask = async (): Promise<{ item?: Item; cwd?: string; brain: Note[] } | null> => {
-    const text = message.trim();
+    const text = routeText.trim();
     if (!text || asking) return null;
     setAsking(true);
     const pool = [...new Set([...ranked.slice(0, 12).map((c) => c.item), ...items.slice(0, 14)])];
