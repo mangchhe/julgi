@@ -1816,35 +1816,37 @@ body.dragging .pane-body { pointer-events: none; }
 .of-space { min-height: 0; border-radius: 14px; overflow: hidden; border: 1px solid #1d2742;
   background: radial-gradient(700px 380px at 20% 25%, rgba(120, 80, 220, .22), transparent 70%), radial-gradient(600px 360px at 85% 80%, rgba(40, 150, 210, .18), transparent 70%), radial-gradient(400px 260px at 60% 10%, rgba(220, 90, 160, .10), transparent 70%), #05070f; }
 .of-space svg { width: 100%; height: 100%; display: block; font-family: var(--sans); }
-.of-star { fill: #fff; opacity: .5; animation: of-twinkle 4s ease-in-out infinite; }
-@keyframes of-twinkle { 50% { opacity: .12; } }
-.of-empty { fill: #8a93b8; font-size: 15px; }
-.of-orbit { fill: none; stroke: hsl(var(--h) 60% 70% / .22); stroke-width: 1; stroke-dasharray: 2 6; }
-.of-orbit.live { stroke: hsl(var(--h) 70% 72% / .45); animation: of-flow 6s linear infinite; }
-@keyframes of-flow { to { stroke-dashoffset: -80; } }
-.of-halo { opacity: .5; }
-.of-planet { fill: hsl(var(--h) 55% 52%); filter: drop-shadow(0 0 14px hsl(var(--h) 80% 60% / .55)); }
-.of-ring { fill: none; stroke: hsl(var(--h) 70% 80% / .55); stroke-width: 2; }
-.of-pname { fill: hsl(var(--h) 70% 82%); font-size: 14px; font-weight: 600; letter-spacing: .03em; }
-.of-ship { cursor: pointer; }
+.of-star { fill: #dfe6ff; opacity: .45; animation: of-twinkle 5s ease-in-out infinite; }
+.of-star.big { opacity: .8; filter: drop-shadow(0 0 2px #fff); }
+@keyframes of-twinkle { 50% { opacity: .1; } }
+.of-empty { fill: #8a93b8; font-size: 17px; }
+.of-orbit { fill: none; stroke: hsl(var(--h) 70% 80% / .16); stroke-width: 1; }
+.of-ring { fill: none; stroke: hsl(var(--h) 60% 85% / .55); stroke-width: 3.5; }
+.of-ring.back { stroke: hsl(var(--h) 60% 85% / .3); }
+.of-pname { fill: hsl(var(--h) 60% 85%); font-size: 13px; font-weight: 600; letter-spacing: .22em; }
+.of-ship, .of-row { cursor: pointer; }
 .of-hit { fill: transparent; }
-.of-hull { fill: #e8ecff; stroke: hsl(var(--h) 70% 70%); stroke-width: 1; }
-.of-ship.rest .of-hull { fill: #4a5270; stroke: #6a7396; }
-.of-ship.calls .of-hull { fill: #ffd2b8; stroke: var(--wait); }
-.of-window { fill: hsl(var(--h) 80% 60%); }
-.of-ship.rest .of-window { fill: #2a3050; }
-.of-ship.on .of-hull { stroke: #fff; stroke-width: 2; }
-.of-flame { fill: #7cc8ff; animation: of-flame .25s ease-in-out infinite alternate; transform-origin: 0 9px; }
-@keyframes of-flame { to { transform: scaleY(.55); fill: #b18cff; } }
-.of-beacon { fill: none; stroke: var(--wait); stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: of-ping 1.6s ease-out infinite; }
-@keyframes of-ping { from { transform: scale(.6); opacity: .9; } to { transform: scale(3); opacity: 0; } }
-.of-sname { fill: #e8ecff; font-size: 13px; font-weight: 600; }
-.of-ship.rest .of-sname { fill: #8a93b8; font-weight: 500; }
-.of-ship.on .of-sname { fill: #fff; text-decoration: underline; text-underline-offset: 3px; }
-.of-sstate { fill: #8a93b8; font-size: 11px; }
-.of-ship.calls .of-sstate { fill: var(--wait); }
-.of-ship.run .of-sstate { fill: #7cc8ff; }
-.of-ship.small .of-sname { font-size: 11.5px; }
+.of-core { fill: #f2f5ff; }
+.of-ship.run .of-core { fill: #e6f4ff; }
+.of-ship.calls .of-core { fill: #ffd9c2; }
+.of-ship.rest .of-core { fill: #59617f; }
+.of-ship.back { opacity: .55; }
+.of-glow { fill: #8fd0ff; opacity: .9; }
+.of-ship.calls .of-glow { fill: var(--wait); }
+.of-trail { fill: #8fd0ff; }
+.of-pick { fill: none; stroke: #fff; stroke-width: 1.2; stroke-dasharray: 3 3; }
+.of-beacon { fill: none; stroke: var(--wait); stroke-width: 1.6; transform-box: fill-box; transform-origin: center; animation: of-ping 1.8s ease-out infinite; }
+@keyframes of-ping { from { transform: scale(.7); opacity: .9; } to { transform: scale(3.4); opacity: 0; } }
+.of-rowbg { fill: transparent; }
+.of-row:hover .of-rowbg, .of-row.on .of-rowbg { fill: rgba(255, 255, 255, .07); }
+.of-rdot { fill: #59617f; }
+.of-row.run .of-rdot { fill: #8fd0ff; }
+.of-row.calls .of-rdot { fill: var(--wait); }
+.of-rname { fill: #e6eaff; font-size: 13.5px; }
+.of-row.rest .of-rname { fill: #9aa2c2; }
+.of-rstate { fill: #7d86a8; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.of-row.run .of-rstate { fill: #8fd0ff; }
+.of-row.calls .of-rstate { fill: var(--wait); }
 .of-side { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 14px; background: color-mix(in srgb, var(--surface) 70%, transparent); border: 1px solid var(--line); border-radius: 12px; }
 .of-side h3 { font-size: 12px; color: var(--muted); margin: 10px 0 0; }
 .of-mission { display: flex; flex-direction: column; gap: 12px; }
