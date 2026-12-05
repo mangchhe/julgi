@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- 세션 안의 Claude Code가 /voice 받아쓰기로 마이크를 쓴다. macOS는 그 권한을 Julgi에게 묻는데, 이 글이 없으면 물어보지도 않고 막는다 -->
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Claude Code in a Julgi session uses the microphone for /voice dictation.</string>
+</dict>
+</plist>
