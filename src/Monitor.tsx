@@ -4,7 +4,8 @@ import { emitTo, listen } from "@tauri-apps/api/event";
 import { ProgressLines } from "./Threads";
 import { question } from "./Queue";
 import { applyTheme } from "./themes";
-import { Progress } from "./model";
+import { Progress, hueOf } from "./model";
+import type { Stage } from "./Board";
 import { tr } from "./i18n";
 import "./App.css";
 
@@ -28,6 +29,10 @@ export type MonitorCard = {
   memory?: string;
   /** 상태가 바뀐 때들 (타임라인) */
   log: { s: string; at: number }[];
+  /** 작업 보드와 같은 단계 */
+  stage?: Stage;
+  /** 일감을 맡긴 조율 세션의 id. 사무실에서 그 아래에 붙는다 */
+  lead?: string;
 };
 export type MonitorState = {
   at: number;
@@ -63,6 +68,22 @@ export default function Monitor() {
   const [text, setText] = useState("");
   const [sent, setSent] = useState<{ text: string; at: number } | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  // 사무실(직원 책상으로 보기)과 관제(세 칸)를 오간다. 고른 쪽은 이 창에만 기억한다
+  const [view, setView] = useState<"office" | "board">(() => {
+    try {
+      return localStorage.getItem("julgi.monitor.view") === "board" ? "board" : "office";
+    } catch {
+      return "office";
+    }
+  });
+  const pickView = (v: "office" | "board") => {
+    setView(v);
+    try {
+      localStorage.setItem("julgi.monitor.view", v);
+    } catch {
+      /* 저장이 막혀도 이번에는 바뀐다 */
+    }
+  };
   useEffect(() => {
     const off = listen<MonitorState>("monitor-state", (e) => setSt(e.payload));
     void emitTo("main", "monitor-hello", null);
@@ -138,6 +159,14 @@ export default function Monitor() {
           </div>
         </div>
         <div className="mon-clock">
+          <div className="mon-views">
+            <button type="button" className={view === "office" ? "on" : ""} onClick={() => pickView("office")}>
+              {tr`사무실`}
+            </button>
+            <button type="button" className={view === "board" ? "on" : ""} onClick={() => pickView("board")}>
+              {tr`관제`}
+            </button>
+          </div>
           <b>{hhmm(now)}</b>
           <span>{new Date(now).toLocaleDateString([], { month: "long", day: "numeric", weekday: "short" })}</span>
         </div>
@@ -163,7 +192,7 @@ export default function Monitor() {
         )}
       </div>
 
-      <main className="mon-grid">
+      {view === "office" ? <Office st={st} now={now} /> : <main className="mon-grid">
         <section className="mon-col">
           <h2>
             {tr`나를 기다림`} <em>{calls.length}</em>
@@ -266,8 +295,146 @@ export default function Monitor() {
             ))}
           </div>
         </section>
-      </main>
+      </main>}
     </div>
+  );
+}
+
+/** 사무실의 진행 칸: 분석 → 구현 → CI → 리뷰 → 배포 → 끝 */
+const STEPS = [tr("분석"), tr("구현"), "CI", tr("리뷰"), tr("배포"), tr("끝")];
+const STEP_AT: Partial<Record<Stage, number>> = { analyze: 0, build: 1, ci: 2, cifail: 2, review: 3, changes: 3, merged: 4, deploy: 4, done: 5 };
+
+/**
+ * 사무실: 세션 하나가 직원 하나다. 손 든 직원(나를 기다림), 일하는 직원, 쉬는 직원으로 자리가 나뉜다.
+ * 조율 세션은 팀장이라 맡긴 일감 세션이 그 책상 아래에 붙는다. 책상을 고르면 오른쪽에서 답하거나 지금 화면을 본다
+ */
+function Office({ st, now }: { st: MonitorState; now: number }) {
+  const [picked, setPicked] = useState("");
+  const team = (c: MonitorCard) => st.sessions.filter((x) => x.lead === c.id);
+  const tops = st.sessions.filter((c) => !c.lead || !st.sessions.some((x) => x.id === c.lead));
+  const zones: { name: string; cls: string; list: MonitorCard[] }[] = [
+    { name: tr("손 든 직원"), cls: "calls", list: tops.filter((c) => c.calls).sort((a, b) => a.since - b.since) },
+    { name: tr("일하는 직원"), cls: "run", list: tops.filter((c) => !c.calls && busy(c.state)).sort((a, b) => a.since - b.since) },
+    { name: tr("쉬는 직원"), cls: "rest", list: tops.filter((c) => !c.calls && !busy(c.state)) },
+  ];
+  // 고른 직원이 없으면 가장 오래 손 든 직원을 오른쪽에 둔다
+  const sel = st.sessions.find((c) => c.key === picked) ?? zones[0].list[0];
+  return (
+    <main className="of">
+      <div className="of-floor">
+        {st.sessions.length === 0 && (
+          <div className="mon-empty">
+            <b>◌</b>
+            <p>{tr`출근한 직원이 없다`}</p>
+            <small>{tr`위에 일을 던지면 Julgi가 맞는 직원을 골라 맡긴다`}</small>
+          </div>
+        )}
+        {zones.map(
+          (z) =>
+            z.list.length > 0 && (
+              <section key={z.cls} className={"of-zone " + z.cls}>
+                <h2>
+                  {z.name} <em>{z.list.length}</em>
+                </h2>
+                <div className="of-desks">
+                  {z.list.map((c) => (
+                    <div key={c.key} className="of-team">
+                      <Desk c={c} now={now} on={sel?.key === c.key} onPick={() => setPicked(c.key)} />
+                      {team(c).map((m) => (
+                        <Desk key={m.key} c={m} now={now} small on={sel?.key === m.key} onPick={() => setPicked(m.key)} />
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ),
+        )}
+      </div>
+      <aside className="of-side">
+        {sel ? (
+          sel.calls ? (
+            <Waiting key={sel.key} c={sel} now={now} />
+          ) : (
+            <div className="mon-work">
+              <Head c={sel} now={now} />
+              {busy(sel.state) && <pre className="mon-term">{sel.now || tr`화면을 기다리는 중`}</pre>}
+              {sel.progress ? <ProgressLines p={sel.progress} /> : sel.memory ? <p className="of-memo">{sel.memory}</p> : null}
+              {sel.changed && <small className="mon-changed">{sel.changed}</small>}
+            </div>
+          )
+        ) : (
+          <div className="mon-empty">
+            <b>✓</b>
+            <p>{tr`결재할 것이 없다`}</p>
+            <small>{tr`직원을 누르면 여기서 자세히 본다`}</small>
+          </div>
+        )}
+        <h3>{tr`Julgi가 한 일`}</h3>
+        {st.acts.slice(0, 12).map((a, i) => (
+          <div key={i} className={"mon-act" + (a.key ? " link" : "")} onClick={() => a.key && go({ kind: "show", key: a.key })}>
+            <small>{hhmm(a.at)}</small>
+            <em>{a.kind}</em>
+            <span>{a.text}</span>
+          </div>
+        ))}
+      </aside>
+    </main>
+  );
+}
+
+/** 직원 책상: 얼굴(프로젝트 색), 맡은 일, 지금 하는 것 한 줄, 진행 칸 */
+function Desk({ c, now, on, small, onPick }: { c: MonitorCard; now: number; on: boolean; small?: boolean; onPick: () => void }) {
+  const mood = c.calls ? "calls" : busy(c.state) ? "run" : "rest";
+  // 일하는 중이면 화면의 마지막 줄을 말풍선처럼, 아니면 묻는 까닭이나 남은 일
+  const line = mood === "run" ? c.now.trim().split("\n").filter(Boolean).pop() ?? "" : c.why || c.progress?.blocked || c.progress?.left || c.memory || "";
+  const step = c.stage ? STEP_AT[c.stage] : undefined;
+  return (
+    <div className={"of-desk " + mood + (on ? " on" : "") + (small ? " small" : "")} style={{ "--h": hueOf(c.repo) } as React.CSSProperties} onClick={onPick} onDoubleClick={() => go({ kind: "show", key: c.key })} title={tr`두 번 누르면 메인 창에서 연다`}>
+      <Face mood={mood} />
+      <div className="of-body">
+        <div className="of-name">
+          <b>{c.name}</b>
+          <em>{c.since > 0 ? `${c.label} · ${took(now - c.since)}` : c.label}</em>
+        </div>
+        <small className="of-dept">{[c.repo, c.model].filter(Boolean).join(" · ")}</small>
+        {line && <p className={"of-line" + (mood === "run" ? " mono" : "")}>{line}</p>}
+        {step !== undefined && !small && (
+          <div className="of-steps">
+            {STEPS.map((s, i) => (
+              <span key={s} className={(i < step ? "past" : i === step ? "now" : "") + (i === step && (c.stage === "cifail" || c.stage === "changes") ? " bad" : "")}>{s}</span>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** 얼굴: 일하면 노트북 앞에서 눈을 뜨고, 쉬면 눈을 감고, 나를 기다리면 손을 든다 */
+function Face({ mood }: { mood: "calls" | "run" | "rest" }) {
+  return (
+    <svg className={"of-face " + mood} viewBox="0 0 44 44" aria-hidden="true">
+      <circle className="head" cx="22" cy="17" r="10" />
+      <path className="body" d="M7 43c1-9 7-13 15-13s14 4 15 13z" />
+      {mood === "rest" ? (
+        <>
+          <path className="eye-line" d="M17 18h3M24 18h3" />
+          <text className="zz" x="33" y="9">z</text>
+        </>
+      ) : (
+        <>
+          <circle className="eye" cx="18.5" cy={mood === "run" ? 19 : 17} r="1.4" />
+          <circle className="eye" cx="25.5" cy={mood === "run" ? 19 : 17} r="1.4" />
+        </>
+      )}
+      {mood === "run" && <rect className="laptop" x="12" y="33" width="20" height="9" rx="1.5" />}
+      {mood === "calls" && (
+        <g className="hand">
+          <path d="M33 33 38 15" />
+          <circle cx="38.5" cy="12" r="3" />
+        </g>
+      )}
+    </svg>
   );
 }
 

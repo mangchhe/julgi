@@ -1805,6 +1805,7 @@ export default function App() {
   const monitorSnap = useRef<() => MonitorState>(() => ({}) as MonitorState);
   monitorSnap.current = () => {
     const { open, states, acts, prNews, mineNews, asks, byId } = live.current;
+    const stageOf = new Map(workRows().map((r) => [r.sessionId, r.stage]));
     const sessions = open
       .filter((o) => o.sessionId)
       .map((o) => {
@@ -1829,6 +1830,8 @@ export default function App() {
           calls: calls(o.key) || (!!prNews[o.key] && st?.state !== "run"),
           progress: progress[thread?.id ?? id],
           memory: memories[id]?.replace(/[#*`>|]/g, " ").replace(/\s+/g, " ").trim().slice(0, 300),
+          stage: stageOf.get(id) ?? (thread && stageOf.get(open.find((x) => x.sessionId && thread.sessions.includes(x.sessionId) && stageOf.has(x.sessionId))?.sessionId ?? "")),
+          lead: tasks.find((t) => t.session === id && open.some((x) => x.sessionId === t.lead))?.lead,
         };
       });
     const news = [
