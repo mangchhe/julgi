@@ -64,6 +64,9 @@ type Props = {
   onHistory: () => void;
 };
 
+/** 프로젝트마다 늘 같은 색. 묶지 않아도 같은 프로젝트끼리 눈에 들어오게 */
+const hueOf = (repo: string) => [...repo].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+
 export default function Sidebar({ open, items, threads, byId, states, tasks, changes, pinned, dead, loading, current, shown, onShow, onClose, onOpenSession, onSearch, prOf, prNews, sleepNews, ticketOf, work, onWork, scripts, turn, rules, ruleRuns, crewRows, onCrew, faceBy, onQueue, onRules, onSettings, onHistory }: Props) {
   const openIds = new Set(open.map((o) => o.sessionId));
   const cutoff = Date.now() / 1000 - config.recentDays * 86400;
@@ -210,7 +213,8 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
                 <div className={"row-meta" + (!job && st?.state === "ask" ? " wait" : "")}>
                   {job // 일감의 상태는 저장된 값이다 i18n-ok
                     ? [tr`일감 ${tr(job.status)}`, job.redo ? tr`다시 ${job.redo}번` : ""].filter(Boolean).join(" · ") // i18n-ok
-                    : [st?.state === "hold" ? tr`일감 기다리는 중 · ${tasks.filter((t) => t.lead === o.sessionId && (t.status === "대기" || t.status === "하는 중")).length}개` : st?.state === "ask" || st?.state === "dead" ? STATE_LABEL[st.state] : "", s?.repo ?? ""].filter(Boolean).join(" · ") /* i18n-ok */}
+                    : [st?.state === "hold" ? tr`일감 기다리는 중 · ${tasks.filter((t) => t.lead === o.sessionId && (t.status === "대기" || t.status === "하는 중")).length}개` : st?.state === "ask" || st?.state === "dead" ? STATE_LABEL[st.state] : ""].filter(Boolean).join(" · ") /* i18n-ok */}
+                  {!job && s?.repo && <>{st?.state === "hold" || st?.state === "ask" || st?.state === "dead" ? " · " : ""}<span className="repo-tag" style={{ "--h": hueOf(s.repo) } as React.CSSProperties}>{s.repo}</span></>}
                   {(() => {
                     const pr = job ? undefined : prOf(o.key);
                     if (!pr) return null;

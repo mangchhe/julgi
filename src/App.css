@@ -417,6 +417,8 @@ body.dragging .pane-body { pointer-events: none; }
 
 /* 조율: 일감을 맡은 세션은 조율 세션 아래에 들여서 */
 .row.child { padding-left: 14px; }
+/* 프로젝트 이름: 테마의 흐린 글자색에 프로젝트 색을 섞는다. 밝은·어두운 테마 모두 읽힌다 */
+.repo-tag { color: color-mix(in oklab, hsl(var(--h) 75% 55%) 70%, var(--muted)); }
 .row.child .slot { color: var(--muted); }
 .row.child .row-title { font-size: 12.5px; color: var(--muted); }
 .row.child.on .row-title, .row.child:hover .row-title { color: var(--ink); }
