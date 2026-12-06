@@ -33,7 +33,7 @@ export type BoardRow = {
   memory?: string;
 };
 
-const STAGE: Record<Stage, string> = {
+export const STAGE: Record<Stage, string> = {
   ask: tr("확인 필요"),
   run: tr("일하는 중"),
   analyze: tr("분석"),

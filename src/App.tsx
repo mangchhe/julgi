@@ -1810,7 +1810,9 @@ export default function App() {
   const monitorSnap = useRef<() => MonitorState>(() => ({}) as MonitorState);
   monitorSnap.current = () => {
     const { open, states, acts, prNews, mineNews, asks, byId } = live.current;
-    const stageOf = new Map(workRows().map((r) => [r.sessionId, r.stage]));
+    const rowOf = new Map(workRows().map((r) => [r.sessionId, r]));
+    // 줄기로 묶인 세션은 보드에 한 줄뿐이다. 같은 줄기의 다른 세션도 그 줄의 단계와 PR을 쓴다
+    const rowFor = (id: string) => rowOf.get(id) ?? rowOf.get(open.find((x) => x.sessionId && rowOf.has(x.sessionId) && threads.some((t) => t.sessions.includes(id) && t.sessions.includes(x.sessionId!)))?.sessionId ?? "");
     const sessions = open
       .filter((o) => o.sessionId)
       .map((o) => {

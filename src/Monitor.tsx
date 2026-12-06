@@ -5,7 +5,7 @@ import { ProgressLines } from "./Threads";
 import { question } from "./Queue";
 import { applyTheme } from "./themes";
 import { Progress, hueOf } from "./model";
-import type { Stage } from "./Board";
+import { STAGE, type Stage } from "./Board";
 import { tr } from "./i18n";
 import "./App.css";
 
@@ -31,6 +31,8 @@ export type MonitorCard = {
   log: { s: string; at: number }[];
   /** 작업 보드와 같은 단계 */
   stage?: Stage;
+  /** 작업 보드와 같은 PR·CI 한 줄 */
+  pr?: { label: string; tone: string };
   /** 일감을 맡긴 조율 세션의 id. 사무실에서 그 아래에 붙는다 */
   lead?: string;
 };
@@ -60,7 +62,7 @@ const took = (ms: number) => {
 
 /**
  * 관제 창 (⌘⇧M). 다른 모니터에 띄워 두고, 메인 창으로 가지 않고도 일을 던지고, 묻는 말에 답하고, 무엇이 돌아가는지 본다.
- * 왼쪽은 나를 기다리는 것, 가운데는 일하는 세션의 화면, 오른쪽은 오늘의 흐름과 소식이다.
+ * 맨 위는 지금 챙길 것 몇 줄, 왼쪽은 한 줄이 한 세션인 표(단추로 함대 지도와 바꾼다), 오른쪽은 내 차례·소식·기록이다.
  * 데이터는 메인 창이 보내 준 것만 쓴다. 모델을 부르지 않고, 내 차례 카드의 마지막 답 하나만 직접 읽는다
  */
 export default function Monitor() {
@@ -70,6 +72,8 @@ export default function Monitor() {
   const box = useRef<HTMLTextAreaElement>(null);
   // 지도·브리핑·결재함이 함께 가리키는 함선
   const [picked, setPicked] = useState("");
+  // 왼쪽을 표로 볼지 함대 지도로 볼지. 이 창에서만 쓰는 취향이라 여기 적어 둔다
+  const [view, setView] = useState(() => (localStorage.getItem("monitor-view") === "map" ? "map" : "list"));
   useEffect(() => {
     const off = listen<MonitorState>("monitor-state", (e) => setSt(e.payload));
     void emitTo("main", "monitor-hello", null);
@@ -96,15 +100,13 @@ export default function Monitor() {
   const oldest = calls[0];
   // 브리핑: 지금 챙길 것을 급한 순서로 몇 줄. 누르면 그 함선을 고른다. 모델 없이 이미 받은 것으로만 만든다
   const brief: { text: string; tone: "wait" | "bad" | "run" | ""; key?: string }[] = [];
-  if (oldest) brief.push({ tone: "wait", key: oldest.key, text: calls.length > 1 ? tr`결재 ${calls.length}건. 가장 오래된 것은 "${oldest.name}" (${took(now - oldest.since)})` : tr`"${oldest.name}"이 답을 기다린다 (${took(now - oldest.since)})` });
+  if (oldest) brief.push({ tone: "wait", key: oldest.key, text: calls.length > 1 ? tr`내 차례 ${calls.length}건. 가장 오래된 것은 "${oldest.name}" (${took(now - oldest.since)})` : tr`"${oldest.name}"이 답을 기다린다 (${took(now - oldest.since)})` });
   for (const c of st.sessions.filter((c) => c.stage === "cifail")) brief.push({ tone: "bad", key: c.key, text: tr`"${c.name}" CI가 깨졌다` });
   for (const c of st.sessions.filter((c) => c.stage === "changes")) brief.push({ tone: "bad", key: c.key, text: tr`"${c.name}"에 수정 요청이 왔다` });
   const alarms = st.news.filter((n) => n.kind === "DD");
   if (alarms.length) brief.push({ tone: "bad", text: tr`Datadog 경보 ${alarms.length}건: "${alarms[0].title}"` });
   for (const u of st.usage.filter((u) => u.used >= 90)) brief.push({ tone: "bad", text: tr`${u.name} 사용량 ${u.used.toFixed(0)}%. 곧 한도다` });
-  if (!brief.length) brief.push({ tone: working.length ? "run" : "", text: working.length ? tr`${working.length}척 항해 중. 나를 기다리는 것은 없다` : tr`모든 함선 정박. 위에 임무를 던지면 된다` });
-  const done = st.today["끝냄"] ?? 0; // i18n-ok
-  if (brief.length < 3 && done) brief.push({ tone: "", text: tr`오늘 ${done}건 끝냈다` });
+  if (!brief.length) brief.push({ tone: working.length ? "run" : "", text: working.length ? tr`${working.length}개 일하는 중. 나를 기다리는 것은 없다` : tr`조용하다. 아래에 일을 던지면 된다` });
   const throwIt = () => {
     const t = text.trim();
     if (!t) return;
@@ -116,47 +118,29 @@ export default function Monitor() {
   const routed = sent && st.acts.find((a) => a.at >= sent.at - 1000 && /^(보냄|Sent)$/.test(a.kind)); // i18n-ok
   return (
     <div className="mon">
-      <header className="mon-hero">
-        <div className="mon-big wait">
-          <b>{calls.length}</b>
-          <span>{tr`내 차례`}</span>
+      <header className="mon-top">
+        <div className="mon-brief">
+          {brief.slice(0, 3).map((b, i) => (
+            <p key={i} className={b.tone + (b.key ? " link" : "")} onClick={() => b.key && setPicked(b.key)}>
+              {b.text}
+            </p>
+          ))}
         </div>
-        <div className="mon-big run">
-          <b>{working.length}</b>
-          <span>{tr`일하는 중`}</span>
+        {/* 사용량은 한도가 가까울 때만 보인다 */}
+        <div className="mon-uses">
+          {st.usage.filter((u) => u.used >= 70).map((u) => (
+            <span key={u.name} className={"mon-use" + (u.used >= 90 ? " high" : " mid")}>
+              {u.name}
+              <i>
+                <u style={{ width: `${Math.min(100, u.used)}%` }} />
+              </i>
+              <b>{u.used.toFixed(0)}%</b>
+            </span>
+          ))}
         </div>
-        <div className="mon-big">
-          <b>{st.today["보냄"] ?? 0}</b> {/* i18n-ok */}
-          <span>{tr`오늘 보낸 일`}</span>
-        </div>
-        <div className="mon-big">
-          <b>{st.ruleRuns}</b>
-          <span>{tr`대신 답함`}</span>
-        </div>
-        <div className="mon-say">
-          <div className="mon-brief">
-            {brief.slice(0, 3).map((b, i) => (
-              <p key={i} className={b.tone + (b.key ? " link" : "")} onClick={() => b.key && setPicked(b.key)}>
-                {b.text}
-              </p>
-            ))}
-          </div>
-          <div className="mon-uses">
-            {st.usage.map((u) => (
-              <span key={u.name} className={"mon-use" + (u.used >= 90 ? " high" : u.used >= 70 ? " mid" : "")}>
-                {u.name}
-                <i>
-                  <u style={{ width: `${Math.min(100, u.used)}%` }} />
-                </i>
-                <b>{u.used.toFixed(0)}%</b>
-              </span>
-            ))}
-          </div>
-        </div>
-        <div className="mon-clock">
-          <b>{hhmm(now)}</b>
-          <span>{new Date(now).toLocaleDateString([], { month: "long", day: "numeric", weekday: "short" })}</span>
-        </div>
+        <button type="button" className="mon-view" onClick={() => setView((v) => (localStorage.setItem("monitor-view", v === "map" ? "list" : "map"), v === "map" ? "list" : "map"))}>
+          {view === "map" ? tr`표로 보기` : tr`지도로 보기`}
+        </button>
       </header>
 
       <div className="mon-cmd">
@@ -169,7 +153,8 @@ export default function Monitor() {
           placeholder={tr`무엇을 할까? Enter면 Julgi가 맞는 세션을 골라 보낸다 · ⇧Enter 줄바꿈 · / 로 여기 오기`}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) e.preventDefault(), throwIt();
+            // 빈 채로 누른 ↑↓·Enter·Tab은 표를 움직이는 키다(Fleet이 받는다)
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && text.trim()) e.preventDefault(), e.stopPropagation(), throwIt();
           }}
         />
         {sent && (
@@ -179,7 +164,7 @@ export default function Monitor() {
         )}
       </div>
 
-      <Fleet st={st} now={now} picked={picked} setPicked={setPicked} onSent={(t) => setSent({ text: t.slice(0, 80), at: Date.now() })} />
+      <Fleet st={st} now={now} view={view} picked={picked} setPicked={setPicked} onSent={(t) => setSent({ text: t.slice(0, 80), at: Date.now() })} />
     </div>
   );
 }
@@ -205,12 +190,44 @@ const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" 
  * 나를 기다리는 함선은 주황 신호를 보내고, 쉬는 함선은 불을 끄고 떠 있다. 조율 세션이 맡긴 일감은 작은 위성으로 붙는다.
  * 함선을 고르면 오른쪽 지휘 패널에서 답하거나 임무를 본다. 터미널 글·모델·파일 같은 속사정은 보여 주지 않는다
  */
-function Fleet({ st, now, picked, setPicked, onSent }: { st: MonitorState; now: number; picked: string; setPicked: (key: string) => void; onSent: (title: string) => void }) {
+function Fleet({ st, now, view, picked: pickedKey, setPicked, onSent }: { st: MonitorState; now: number; view: string; picked: string; setPicked: (key: string) => void; onSent: (title: string) => void }) {
   const [hover, setHover] = useState("");
+  const space = view === "map";
+  // 표의 줄 순서: 나를 기다림(오래된 것부터) → 일하는 중 → 나머지(최근 것부터)
+  const rank = (c: MonitorCard) => (c.calls ? 0 : busy(c.state) ? 1 : 2);
+  const list = [...st.sessions].sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? b.since - a.since : a.since - b.since));
+  // 표에서는 고르지 않았어도 첫 줄을 고른 것으로 친다(키로 바로 움직이게)
+  const picked = st.sessions.some((c) => c.key === pickedKey) ? pickedKey : space ? "" : (list[0]?.key ?? "");
+  // 키: ↑↓(j k) 줄 고르기, Enter 메인 창에서 열기, r·Tab 그 줄에 답하기, 1–9 고르기, Esc 글 칸에서 나오기.
+  // 글 칸 안에서는 글이 비었을 때의 ↑↓·Enter·Tab만 받는다
+  const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
+  onKey.current = (e) => {
+    if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+    const el = document.activeElement;
+    const typing = el instanceof HTMLTextAreaElement;
+    if (typing && e.key === "Escape") return el.blur();
+    if (typing && (el.value || !["ArrowUp", "ArrowDown", "Enter", "Tab"].includes(e.key))) return;
+    const at = list.findIndex((c) => c.key === picked);
+    const cur = list[at];
+    const down = e.key === "ArrowDown" || e.key === "j";
+    if (down || e.key === "ArrowUp" || e.key === "k") return e.preventDefault(), setPicked(list[(Math.max(0, at) + (down ? 1 : list.length - 1)) % Math.max(1, list.length)]?.key ?? "");
+    if (!cur) return;
+    if (e.key === "Enter") return e.preventDefault(), go({ kind: "show", key: cur.key });
+    if (e.key === "r" || e.key === "Tab") {
+      const reply = document.querySelector<HTMLTextAreaElement>(`[id="call-${cur.key}"] textarea`);
+      return void (reply && (e.preventDefault(), reply.focus()));
+    }
+    if (cur.state === "ask" && cur.choices.some((ch) => String(ch.n) === e.key)) e.preventDefault(), go({ kind: "press", key: cur.key, text: e.key });
+  };
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => onKey.current(e);
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, []);
   const mood = (c: MonitorCard) => (c.calls ? "calls" : busy(c.state) ? "run" : "rest");
   // 일하는 함선이 있을 때만 궤도를 돌린다(30fps 남짓). 쉬는 함선은 제자리
   const [t, setT] = useState(0);
-  const moving = st.sessions.some((c) => mood(c) === "run");
+  const moving = space && st.sessions.some((c) => mood(c) === "run");
   useEffect(() => {
     if (!moving) return;
     let raf = 0;
@@ -247,7 +264,8 @@ function Fleet({ st, now, picked, setPicked, onSent }: { st: MonitorState; now: 
   };
   return (
     <main className="of">
-      <div className="of-left">
+      {!space && <List rows={list} now={now} picked={picked} setPicked={setPicked} />}
+      {space && <div className="of-left">
       <div className="of-space">
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={tr`함대 지도`}>
           <defs>
@@ -368,28 +386,28 @@ function Fleet({ st, now, picked, setPicked, onSent }: { st: MonitorState; now: 
         </svg>
       </div>
       <Timeline sessions={st.sessions} from={Math.max(st.started, now - 8 * 3_600_000)} now={now} />
-      </div>
+      </div>}
       <aside className="of-side">
         {sel && !sel.calls && (
           <div className="of-mission">
             <div className="of-mhead">
               <b onClick={() => go({ kind: "show", key: sel.key })}>{sel.name}</b>
               <small>
-                {sel.repo} · {busy(sel.state) ? tr`항해 중` : tr`정박`}
+                {sel.repo} · {space ? (busy(sel.state) ? tr`항해 중` : tr`정박`) : [sel.stage && STAGE[sel.stage], sel.label].filter(Boolean).join(" · ")}
                 {sel.since > 0 ? ` · ${took(now - sel.since)}` : ""}
               </small>
               <button type="button" className="of-x" onClick={() => setPicked("")} aria-label={tr`닫기`}>
                 ×
               </button>
             </div>
-            {STEP_AT[sel.stage as Stage] !== undefined && <Route step={STEP_AT[sel.stage as Stage]!} bad={sel.stage === "cifail" || sel.stage === "changes"} />}
-            {sel.progress ? <ProgressLines p={sel.progress} /> : sel.memory ? <p className="of-memo">{sel.memory}</p> : <p className="of-memo">{tr`아직 임무 보고가 없다. 답을 한 번 끝내면 생긴다`}</p>}
+            {space && STEP_AT[sel.stage as Stage] !== undefined && <Route step={STEP_AT[sel.stage as Stage]!} bad={sel.stage === "cifail" || sel.stage === "changes"} />}
+            {sel.progress ? <ProgressLines p={sel.progress} /> : sel.memory ? <p className="of-memo">{sel.memory}</p> : <p className="of-memo">{tr`아직 요약이 없다. 답을 한 번 끝내면 생긴다`}</p>}
           </div>
         )}
         <h3>
-          {tr`결재함`} <em>{calls.length}</em>
+          {space ? tr`결재함` : tr`내 차례`} <em>{calls.length}</em>
         </h3>
-        {calls.length === 0 && <p className="of-memo">{tr`기다리는 것이 없다. 신호를 보내는 함선이 생기면 여기에 뜬다`}</p>}
+        {calls.length === 0 && <p className="of-memo">{space ? tr`기다리는 것이 없다. 신호를 보내는 함선이 생기면 여기에 뜬다` : tr`기다리는 것이 없다`}</p>}
         {calls.map((c) => (
           <div key={c.key} id={"call-" + c.key} className={"of-call" + (picked === c.key ? " on" : "")} onMouseEnter={() => setHover(c.key)} onMouseLeave={() => setHover("")}>
             <Waiting c={c} now={now} />
@@ -409,7 +427,7 @@ function Fleet({ st, now, picked, setPicked, onSent }: { st: MonitorState; now: 
             <small>{n.text}</small>
           </button>
         ))}
-        {log.length > 0 && <h3>{tr`항해 일지`}</h3>}
+        {log.length > 0 && <h3>{space ? tr`항해 일지` : tr`기록`}</h3>}
         {log.map((a, i) => (
           <div key={i} className={"mon-act" + (a.key ? " link" : "")} onClick={() => a.key && go({ kind: "show", key: a.key })}>
             <small>{hhmm(a.at)}</small>
@@ -419,6 +437,44 @@ function Fleet({ st, now, picked, setPicked, onSent }: { st: MonitorState; now: 
         ))}
       </aside>
     </main>
+  );
+}
+
+/**
+ * 표: 한 줄이 한 세션. 상태, 단계, PR·CI, 얼마나 됐나, 그리고 지금 하는 일이나 걸린 까닭 한 줄.
+ * 꾸밈 없이 빽빽하게 보여 주고 키로 움직인다
+ */
+function List({ rows, now, picked, setPicked }: { rows: MonitorCard[]; now: number; picked: string; setPicked: (key: string) => void }) {
+  const one = (s?: string) => (s ?? "").trim().split("\n").filter(Boolean).pop() ?? "";
+  // 마지막 칸: 일하는 중이면 화면의 마지막 줄, 아니면 걸린 까닭 → 막힌 것 → 남은 것 → 요약
+  const last = (c: MonitorCard) => (busy(c.state) && one(c.now)) || c.why || c.progress?.blocked || c.progress?.left || c.memory || "";
+  return (
+    <div className="ml">
+      <div className="ml-row ml-th">
+        <span>{tr`작업`}</span>
+        <span>{tr`단계`}</span>
+        <span>PR · CI</span>
+        <span>{tr`상태`}</span>
+        <span>{tr`지금`}</span>
+      </div>
+      <div className="ml-body">
+        {rows.length === 0 && <p className="ml-none">{tr`열린 세션이 없다. 위에 일을 던지면 줄이 생긴다`}</p>}
+        {rows.map((c) => (
+          <div key={c.key} className={"ml-row" + (c.calls ? " calls" : busy(c.state) ? " run" : "") + (picked === c.key ? " on" : "")} onClick={() => setPicked(c.key)} onDoubleClick={() => go({ kind: "show", key: c.key })} title={c.name}>
+            <span className="ml-name">
+              <i className={"dot " + c.state} />
+              <b>{c.name}</b>
+              <small>{c.repo}</small>
+            </span>
+            <span className={"ml-stage s-" + (c.stage ?? "")}>{c.stage ? STAGE[c.stage] : ""}</span>
+            <span className={"t-" + (c.pr?.tone ?? "")}>{c.pr?.label ?? ""}</span>
+            <span className="ml-state">{c.since > 0 ? `${c.label} · ${took(now - c.since)}` : c.label}</span>
+            <span className="ml-last">{last(c)}</span>
+          </div>
+        ))}
+      </div>
+      <p className="ml-keys">{tr`↑↓ 고르기 · Enter 메인 창에서 열기 · Tab 답하기 · 1–9 고르기 · / 일 던지기 · Esc 글 칸에서 나오기`}</p>
+    </div>
   );
 }
 
