@@ -692,13 +692,17 @@ function open(entry: Entry) {
     return true;
   });
 
-  const channel = new Channel<ArrayBuffer | number[]>();
-  channel.onmessage = (data) => {
-    entry.outAt = Date.now();
-    t.write(data instanceof ArrayBuffer ? new Uint8Array(data) : Uint8Array.from(data));
+  // 띄울 때마다 새 통로를 쓴다. 막혀서 실패한 호출이 통로를 놓으면 화면 쪽도 그 통로를 닫아, 나중에 열린 세션의 출력이 칸에 안 온다
+  const channel = () => {
+    const c = new Channel<ArrayBuffer | number[]>();
+    c.onmessage = (data) => {
+      entry.outAt = Date.now();
+      t.write(data instanceof ArrayBuffer ? new Uint8Array(data) : Uint8Array.from(data));
+    };
+    return c;
   };
   const spawn = () =>
-    void invoke("pty_spawn", { id, cols: t.cols, rows: t.rows, cwd: spec.cwd, command: spec.command, stripEnv: config.stripEnv, fallbackDir: config.defaultDir || null, onData: channel }).then(
+    void invoke("pty_spawn", { id, cols: t.cols, rows: t.rows, cwd: spec.cwd, command: spec.command, stripEnv: config.stripEnv, fallbackDir: config.defaultDir || null, onData: channel() }).then(
       () => void (entry.blocked && ((entry.blocked = false), handlers.onFreed(spec.key))),
       (e) => {
         const why = String(e);
