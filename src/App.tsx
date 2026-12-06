@@ -668,7 +668,8 @@ export default function App() {
     if (at >= 0) return setFocus(at);
     const empty = panes[focus] ? panes.indexOf(null) : focus;
     if (!here && empty >= 0) return setPanes(panes.map((k, i) => (i === empty ? key : k))), setFocus(empty);
-    if (!here && !zoom && panes.length < MAX_PANES && (add || (panesEl.current?.clientWidth ?? 0) / (panes.length + 1) >= config.splitPx)) return split(key);
+    // 칸이 하나면 펴기(zoom)는 눈에 안 보이니 나누기를 막지 않는다
+    if (!here && (!zoom || panes.length < 2) && panes.length < MAX_PANES && (add || (panesEl.current?.clientWidth ?? 0) / (panes.length + 1) >= config.splitPx)) return split(key);
     previous.current[focus] = panes[focus];
     setPanes(panes.map((k, i) => (i === focus ? key : k)));
   };

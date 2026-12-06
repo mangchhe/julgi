@@ -94,7 +94,7 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
       }));
       if (flags.has("many"))
         return JSON.stringify({ open, panes: [open[0].key, open[1].key, open[2].key, null, null, null], widths: [3, 3, 3, 1, 1, 1], focus: 1, fontSize: 13, sidebar: true });
-      return JSON.stringify({ open, panes: [open[0].key, open[1].key, flags.has("two") ? null : open[2].key], focus: 0, fontSize: 13, sidebar: true });
+      return JSON.stringify({ open, panes: flags.has("one") ? [open[0].key] : [open[0].key, open[1].key, flags.has("two") ? null : open[2].key], focus: 0, fontSize: 13, sidebar: true });
     }
     case "term_states":
       return { 1: ["run", BOOT], 2: ["wait", BOOT - 60000], 4: ["ask", BOOT - 5000] }; // 시각은 그대로 둔다. 물을 때마다 바뀌면 "같은 답"인지 알 수 없다
