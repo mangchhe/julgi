@@ -286,7 +286,13 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
         {[...groups].map(([group, list]) => (
           <div key={group}>
             <div className={"grp" + (group === THREADS ? "" : " repo")}>
-              <span>{group === THREADS ? tr`줄기` : group}</span>
+              <span>
+                {group !== THREADS && (() => {
+                  const owner = list.find((x) => x.session.owner)?.session.owner;
+                  return owner && <img className="grp-avatar" src={`https://github.com/${encodeURIComponent(owner)}.png?size=32`} alt="" onError={(e) => (e.currentTarget.style.display = "none")} />;
+                })()}
+                {group === THREADS ? tr`줄기` : group}
+              </span>
               <span className="n">{list.length}</span>
             </div>
             {list.slice(0, group === THREADS ? PER_GROUP * 2 : PER_GROUP).map(({ session: s, name, thread }) => (

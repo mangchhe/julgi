@@ -56,6 +56,9 @@ pub struct SessionInfo {
     /// 폴더가 속한 git 레포 이름. 훑을 때마다 다시 채운다
     #[serde(default)]
     pub repo: String,
+    /// 레포의 origin이 GitHub이면 그 소유자(사용자나 조직). 목록의 레포 머리에 그 프로필 사진을 단다. 아니면 비어 있다
+    #[serde(default)]
+    pub owner: String,
     /// Claude Code가 적어 둔 세션을 연 길(entrypoint). 터미널에서 열면 "cli", 스크립트나 SDK가 돌리면 "sdk-cli" 같은 값.
     /// 가장 최근 줄의 값이다. 스크립트가 시작한 세션을 사람이 이어받으면 "cli"로 바뀐다
     #[serde(default)]
@@ -453,27 +456,52 @@ fn scan_sessions() -> Vec<SessionInfo> {
     sessions
 }
 
-/// 세션의 폴더가 속한 git 레포의 이름. 하위 폴더에서 열었어도, 워크트리에서 열었어도 원래 레포 이름이 나온다.
+/// 세션의 폴더가 속한 git 레포의 이름과 GitHub 소유자. 하위 폴더에서 열었어도, 워크트리에서 열었어도 원래 레포의 것이 나온다.
 /// 폴더가 이미 없거나 git 레포가 아니면 빈 문자열이고, 그때는 화면 쪽이 폴더 이름으로 대신한다.
-fn repo_name(cwd: &str) -> String {
+fn repo_name(cwd: &str) -> (String, String) {
     let mut dir = Path::new(cwd);
     loop {
         let git = dir.join(".git");
         if git.is_dir() {
-            return name_of(dir);
+            return (name_of(dir), owner_of(&git));
         }
         if git.is_file() {
             // 워크트리의 .git은 "gitdir: <원래 레포>/.git/worktrees/<이름>" 한 줄짜리 파일이다
             let pointer = fs::read_to_string(&git).unwrap_or_default();
             let target = Path::new(pointer.trim().trim_start_matches("gitdir:").trim());
             let main = target.ancestors().find(|p| p.file_name().is_some_and(|n| n == ".git")).and_then(Path::parent);
-            return name_of(main.unwrap_or(dir));
+            let main = main.unwrap_or(dir);
+            return (name_of(main), owner_of(&main.join(".git")));
         }
         match dir.parent() {
             Some(parent) => dir = parent,
-            None => return String::new(),
+            None => return (String::new(), String::new()),
         }
     }
+}
+
+/// .git/config에서 origin의 주소를 읽어 GitHub 소유자를 꺼낸다. 훑을 때마다 부르므로 git을 띄우지 않고 파일만 읽는다
+fn owner_of(git_dir: &Path) -> String {
+    origin_url(&fs::read_to_string(git_dir.join("config")).unwrap_or_default())
+        .and_then(crate::github::slug_of)
+        .and_then(|slug| slug.split_once('/').map(|(owner, _)| owner.to_owned()))
+        .unwrap_or_default()
+}
+
+fn origin_url(config: &str) -> Option<&str> {
+    let mut in_origin = false;
+    for line in config.lines().map(str::trim) {
+        if line.starts_with('[') {
+            in_origin = line == r#"[remote "origin"]"#;
+        } else if in_origin {
+            if let Some((key, value)) = line.split_once('=') {
+                if key.trim() == "url" {
+                    return Some(value.trim());
+                }
+            }
+        }
+    }
+    None
 }
 
 fn name_of(path: &Path) -> String {
@@ -643,9 +671,9 @@ pub fn last_exchange(session_id: String) -> Option<(String, String)> {
 #[tauri::command(async)]
 pub fn ledger_scan(works_command: Option<String>) -> Ledger {
     let mut sessions = scan_sessions();
-    let mut repos: HashMap<String, String> = HashMap::new();
+    let mut repos: HashMap<String, (String, String)> = HashMap::new();
     for s in &mut sessions {
-        s.repo = repos.entry(s.cwd.clone()).or_insert_with(|| repo_name(&s.cwd)).clone();
+        (s.repo, s.owner) = repos.entry(s.cwd.clone()).or_insert_with(|| repo_name(&s.cwd)).clone();
     }
     Ledger { sessions, works: load_works(works_command) }
 }
@@ -713,6 +741,18 @@ pub fn session_workdir(session_id: String, cwd: String) -> Option<(String, Strin
     }
     let (dir, branch) = &trees[pick_workdir(&refs, trees.len())?];
     if dir.trim_end_matches('/') == cwd.trim_end_matches('/') { None } else { Some((dir.clone(), branch.clone())) }
+}
+
+#[cfg(test)]
+mod owner_tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_origin_url() {
+        let config = "[core]\n\tbare = false\n[remote \"upstream\"]\n\turl = git@github.com:other/x.git\n[remote \"origin\"]\n\turl = git@github.com:me/x.git\n";
+        assert_eq!(origin_url(config), Some("git@github.com:me/x.git"));
+        assert_eq!(origin_url("[core]\n\turl = nope\n"), None, "origin이 없으면 없다");
+    }
 }
 
 #[cfg(test)]

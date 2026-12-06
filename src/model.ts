@@ -20,6 +20,8 @@ export type SessionInfo = {
   size: number;
   /** 폴더가 속한 git 레포 이름. 폴더가 이미 없으면 비어 있다 */
   repo?: string;
+  /** 레포의 origin이 GitHub이면 그 소유자. 레포 머리에 프로필 사진을 단다 */
+  owner?: string;
   /** Claude Code가 적은 세션을 연 길. 터미널은 "cli", 스크립트나 SDK는 "sdk-cli" 같은 값. 옛 기록에는 없다 */
   entry?: string;
 };

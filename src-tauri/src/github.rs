@@ -314,7 +314,7 @@ fn lab_slug_of(url: &str) -> Option<String> {
 }
 
 /// git@github.com:a/b.git, https://github.com/a/b → a/b
-fn slug_of(url: &str) -> Option<String> {
+pub fn slug_of(url: &str) -> Option<String> {
     let rest = url.split_once("github.com").map(|(_, r)| r.trim_start_matches([':', '/']))?;
     let slug = rest.trim_end_matches('/').trim_end_matches(".git");
     check_repo(slug).ok().map(|_| slug.to_owned())

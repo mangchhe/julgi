@@ -852,6 +852,7 @@ body.dragging .pane-body { pointer-events: none; }
 .grp > span:first-child { overflow: hidden; text-overflow: ellipsis; }
 .grp .n { font-weight: 500; font-variant-numeric: tabular-nums; color: var(--muted); opacity: 0.8; }
 .grp.repo { color: color-mix(in srgb, var(--ink) 70%, var(--muted)); font-size: 12.5px; text-transform: none; }
+.grp-avatar { width: 14px; height: 14px; border-radius: 3px; margin-right: 6px; vertical-align: -2px; }
 .row { border-radius: 8px; margin: 1px 0; }
 .row-meta { margin-top: 2px; }
 .row-meta .hot { font-weight: 600; }
