@@ -18,4 +18,5 @@ export default {
   "5시간": "5h",
   "주간": "Weekly",
   "사용": "Usage",
+  "가장 오래 기다린 세션으로 간다 (⌘⇧J) · 모아서 답하기는 ⌘J": "Go to the session that has waited longest (⌘⇧J) · answer them together with ⌘J",
 } as Record<string, string>;

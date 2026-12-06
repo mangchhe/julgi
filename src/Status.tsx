@@ -20,6 +20,12 @@ type Props = {
   onHelp: () => void;
   /** 사용량 화면(모델·프로젝트·세션별 토큰)을 연다 */
   onUsage: () => void;
+  /** 내 차례: 몇 개가 나를 기다리나, 가장 오래 기다린 것의 이름과 그때(ms) */
+  turn: { count: number; name: string; since: number };
+  /** 열려 있는 PR 가운데 CI가 깨진 것의 수 */
+  ciFails: number;
+  /** 가장 오래 기다린 세션으로 간다 */
+  onNext: () => void;
 };
 
 const size = (kb: number) => (kb >= 1_048_576 ? `${(kb / 1_048_576).toFixed(1)}GB` : `${Math.round(kb / 1024)}MB`);
@@ -42,7 +48,7 @@ const left = (at: number) => {
  * 창 맨 아랫줄. 왼쪽은 Claude 구독 사용량, 오른쪽은 Julgi가 띄운 세션들이 쓰는 자원(누르면 세션별로 펴진다).
  * 메모리는 보고 직접 닫으라는 것이 아니다. 한도를 넘으면 Julgi가 쉬는 세션부터 재우고, 여기는 그 형편을 보여 줄 뿐이다
  */
-export default function Status({ rows, limit, usage, usageWhy, open, onToggle, onShow, onRefresh, onHelp, onUsage }: Props) {
+export default function Status({ rows, limit, usage, usageWhy, open, onToggle, onShow, onRefresh, onHelp, onUsage, turn, ciFails, onNext }: Props) {
   const box = useRef<HTMLDivElement>(null);
   // 막대에 올리면 어느 계정의 한도인지 보인다. 이 맥의 파일만 읽으니 사용량을 받을 때마다 다시 읽어도 된다
   const [accounts, setAccounts] = useState<[Account | null, Account | null]>([null, null]);
@@ -89,6 +95,19 @@ export default function Status({ rows, limit, usage, usageWhy, open, onToggle, o
             ))}
           {live.length === 0 && <div className="side-none">{tr("떠 있는 세션이 없다")}</div>}
         </div>
+      )}
+      {/* 챙길 것이 있을 때만 뜬다. 터미널을 보다가 여기만 흘끗 보면 된다 */}
+      {(turn.count > 0 || ciFails > 0) && (
+        <button type="button" tabIndex={-1} className="status-turn" title={tr("가장 오래 기다린 세션으로 간다 (⌘⇧J) · 모아서 답하기는 ⌘J")} onClick={onNext}>
+          {turn.count > 0 && <b>{tr`내 차례 ${turn.count}`}</b>}
+          {turn.count > 0 && (
+            <span>
+              {turn.name}
+              {turn.since > 0 && ` · ${tr`${Math.max(0, Math.floor((Date.now() - turn.since) / 60_000))}분`}`}
+            </span>
+          )}
+          {ciFails > 0 && <em>CI ✗ {ciFails}</em>}
+        </button>
       )}
       {/* 한도 막대들은 한 묶음이다. 어디를 눌러도 사용량 화면이 열린다 */}
       {usage && usage.length > 0 && (

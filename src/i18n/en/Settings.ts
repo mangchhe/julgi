@@ -325,4 +325,6 @@ export default {
   "{0}단어부터": "from {0} words",
   "받아쓰기 뒤 기다리는 시간": "Wait after dictation",
   "Space를 떼고 이만큼 기다린 뒤에 본다. 받아쓴 글이 반쯤 들어간 채 보내지면 늘린다": "How long to wait after you let go of Space before checking. Raise it if half a transcript gets sent",
+  "CI가 깨지면 고치게 하기": "Have failing CI fixed",
+  "세션이 올린 PR의 CI가 깨지면 묻지 않고 그 세션에 원인을 찾아 고치라고 보낸다. 보낸 것은 ⌘Y에 \"대신 답함\"으로 남는다. 한 PR에 연달아 두 번까지 하고, 그래도 깨지거나 세션이 내 답을 기다리는 중이면 내 차례로 올린다": "When CI fails on a PR a session opened, tell that session to find the cause and fix it, without asking. What was sent shows in ⌘Y as \"Answered for you\". At most twice in a row per PR; if it still fails, or the session is waiting on you, it becomes your turn instead",
 } as Record<string, string>;

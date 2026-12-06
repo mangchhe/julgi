@@ -2513,8 +2513,23 @@ export default function App() {
     // PR에 일이 생긴 세션도 내 차례다. 답을 기다리는 세션 다음에 둔다
     const queue = open
       .filter((o) => (waiting(states[o.key]) || (prNews[o.key] && states[o.key]?.state !== "run")) && o.key !== panes[focus])
-      .sort((a, b) => (states[a.key]?.since ?? Infinity) - (states[b.key]?.since ?? Infinity));
+      // 아직 안 본 것이 먼저, 그 안에서는 오래 기다린 것부터
+      .sort((a, b) => Number(calls(b.key)) - Number(calls(a.key)) || (states[a.key]?.since ?? Infinity) - (states[b.key]?.since ?? Infinity));
     if (queue.length) show(queue[0].key);
+    else say(tr("내 차례인 세션이 없다"));
+  };
+  /**
+   * 세션이 올린 PR의 CI가 깨지면 묻지 않고 그 세션에 고치라고 보낸다(기록에 "대신 답함"으로 남는다).
+   * 한 PR에 연달아 두 번까지다. 그래도 깨지거나, 세션이 내 답을 기다리는 중이면 보내지 않고 내 차례로 올린다
+   */
+  const ciFixes = useRef<Record<string, number>>({});
+  const fixCi = (key: string, id: string, target: PrTarget) => {
+    const st = live.current.states[key];
+    if (!config.autoFixCi || (ciFixes.current[id] ?? 0) >= 2 || st?.state === "ask" || st?.state === "stuck" || calls(key)) return false;
+    ciFixes.current[id] = (ciFixes.current[id] ?? 0) + 1;
+    deliver(key, tr`PR ${prNo(target)}의 CI가 깨졌다. 실패한 체크의 로그를 읽고 원인을 찾아 고친 뒤, 같은 검사를 여기서 돌려 확인하고 이 PR의 브랜치에 올린다. 이 PR과 상관없는 실패(흔들리는 테스트, 바깥 서비스 문제)이거나 고치려면 내가 정할 것이 있으면 손대지 말고 무엇인지 알려 준다. 끝나면 원인과 고친 것을 짧게 적는다.`);
+    record("대신 답함", tr`"${nameOf(key).slice(0, 40)}": PR ${prNo(target)} CI가 깨져 고치라고 보냄`, live.current.open.find((o) => o.key === key)?.sessionId); // i18n-ok
+    return true;
   };
   const resize = (size: number) => {
     const next = Math.max(9, Math.min(22, size));
@@ -2990,8 +3005,8 @@ export default function App() {
     setCopies(blocks);
     setOverlay("copy");
   };
-  const actions = useRef({ copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, monitorDo, openMonitor });
-  actions.current = { copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, monitorDo, openMonitor };
+  const actions = useRef({ copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, monitorDo, openMonitor });
+  actions.current = { copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, monitorDo, openMonitor };
 
   /** 세션이 남긴 링크 가운데 마지막 PR */
   const prOfSession = (id?: string) => {
@@ -3059,6 +3074,7 @@ export default function App() {
         const now = await invoke<PrStatus>("pr_status", { repo: target.repo, number: target.number }).catch(() => null);
         if (!now) continue;
         next[id] = now;
+        if (now.ci === "SUCCESS") delete ciFixes.current[id];
         const before = prSeen.current[id];
         const news = before ? newsOf(before, now) : "";
         prSeen.current[id] = now;
@@ -3076,6 +3092,7 @@ export default function App() {
           actions.current.mineNotice(pr, news);
           continue;
         }
+        if (news === tr("CI 실패") && actions.current.fixCi(keys[0], id, target)) continue;
         setPrNews((old) => ({ ...old, ...Object.fromEntries(keys.map((k) => [k, news])) }));
         actions.current.prNotice(keys[0], `PR #${target.number} ${news}`);
       }
@@ -3401,7 +3418,9 @@ export default function App() {
       } else if (e.ctrlKey && e.key === "Tab") {
         const back = previous.current[focus];
         if (back) a.show(back);
-      } else if (cmd && e.code === "KeyJ") {
+      } else if (cmd && e.shiftKey && e.code === "KeyJ") a.nextWaiting();
+      // ⌘⇧J: 나를 가장 오래 기다린 세션으로 바로 간다. 답하고 또 누르면 그다음 것
+      else if (cmd && e.code === "KeyJ") {
         // 내 차례인 세션들과 마지막에 물은 말을 편다. 거기서 바로 답한다
         if (overlay === "queue") setOverlay(null);
         else if (live.current.open.some((o) => waiting(live.current.states[o.key]) || live.current.prNews[o.key]) || live.current.asks.length || Object.keys(live.current.mineNews).length || Object.keys(live.current.sleepNews).length || Object.keys(ticketNewsRef.current).length) setOverlay("queue");
@@ -4437,6 +4456,13 @@ export default function App() {
         onRefresh={readUsage}
         onHelp={() => setOverlay("help")}
         onUsage={() => setOverlay("usage")}
+        turn={(() => {
+          // 내 차례인 세션 수와 가장 오래 기다린 것. 누르면 그리로 간다(⌘⇧J)
+          const mine = open.filter((o) => calls(o.key) || (prNews[o.key] && states[o.key]?.state !== "run")).sort((a, b) => (states[a.key]?.since ?? Infinity) - (states[b.key]?.since ?? Infinity));
+          return { count: mine.length, name: mine[0] ? nameOf(mine[0].key) : "", since: mine[0] ? (states[mine[0].key]?.since ?? 0) : 0 };
+        })()}
+        ciFails={Object.values(prs).filter((p) => p.state === "OPEN" && (p.ci === "FAILURE" || p.ci === "ERROR")).length}
+        onNext={nextWaiting}
       />
       {toast && <div className="toast">{toast}</div>}
     </div>

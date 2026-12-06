@@ -408,6 +408,8 @@ export const config = {
   prViewRefreshSec: 30,
   /** 잠든 세션의 PR에 일이 생기면 그 세션을 바로 깨운다. 끄면 알리고 ⌘J에 올려 두기만 한다(고르면 깨운다) */
   wakeOnPr: false,
+  /** 세션이 올린 PR의 CI가 깨지면 묻지 않고 그 세션에 고치라고 보낸다. 한 PR에 연달아 두 번까지 */
+  autoFixCi: true,
   /** Jira 사이트 주소(https://…), 이메일, cloud/server. 토큰은 키체인에만 있다. 사이트가 비면 Jira 기능이 꺼진다 */
   jiraSite: "",
   /** 연결한 Datadog 사이트(datadoghq.com 같은). 비면 연결 안 함. 키는 키체인에 있다 */
