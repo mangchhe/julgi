@@ -669,16 +669,17 @@ export default function App() {
     const empty = panes[focus] ? panes.indexOf(null) : focus;
     if (!here && empty >= 0) return setPanes(panes.map((k, i) => (i === empty ? key : k))), setFocus(empty);
     // 칸이 하나면 펴기(zoom)는 눈에 안 보이니 나누기를 막지 않는다
-    if (!here && (!zoom || panes.length < 2) && panes.length < MAX_PANES && (add || (panesEl.current?.clientWidth ?? 0) / (panes.length + 1) >= config.splitPx)) return split(key);
+    if (!here && (!zoom || panes.length < 2) && panes.length < MAX_PANES && (add || (panesEl.current?.clientWidth ?? 0) / (panes.length + 1) >= config.splitPx)) return split(key, true);
     previous.current[focus] = panes[focus];
     setPanes(panes.map((k, i) => (i === focus ? key : k)));
   };
-  const openTerm = (o: Open, command?: string, here = false) => {
+  const openTerm = (o: Open, command?: string, here = false, add = false) => {
     terms.create({ key: o.key, cwd: o.cwd, command });
     setOpen((list) => (list.some((x) => x.key === o.key) ? list : [...list, o]));
-    show(o.key, here);
+    show(o.key, here, add);
   };
-  const openSession = (s: Session) => {
+  /** add: 왼쪽 목록처럼 사람이 골라서 여는 것. 보던 칸을 덮지 않고 옆에 칸을 낸다(show의 add) */
+  const openSession = (s: Session, add = false) => {
     // 다른 터미널이나 앱에서 쓰고 있는 세션을 또 열면 같은 대화에 둘이 붙어 기록이 엉킨다. 한 번은 알린다
     if (elsewhere(s) && !live.current.open.some((o) => o.sessionId === s.id) && Date.now() - (warnedAway.current[s.id] ?? 0) > 6000) {
       warnedAway.current[s.id] = Date.now();
@@ -693,7 +694,7 @@ export default function App() {
     if (hiddenRef.current.includes(s.id)) saveHidden(hiddenRef.current.filter((id) => id !== s.id));
     // 끝낸 줄기의 세션을 일부러 열었다. 저절로 다시 닫지 않는다(칸 머리에서 살리거나 닫는다)
     if (live.current.threads.find((t) => t.sessions.includes(s.id))?.done) keptOpen.current.add("c:" + s.id);
-    openTerm({ key: "c:" + s.id, label: s.title, cwd: s.cwd, sessionId: s.id }, resumeCommand(s.id));
+    openTerm({ key: "c:" + s.id, label: s.title, cwd: s.cwd, sessionId: s.id }, resumeCommand(s.id), false, add);
   };
   const newSession = (cwd: string) => {
     const id = crypto.randomUUID();
@@ -1603,13 +1604,14 @@ export default function App() {
     previous.current.splice(at, 1);
     setFocus(Math.max(0, focus > at || (shell && focus === at) ? focus - 1 : Math.min(focus, panes.length - 2)));
   };
-  /** ⌘D: 지금 칸 오른쪽에 칸을 하나 더 만든다. key를 주면 그 터미널을 새 칸에 올린다 */
-  const split = (key: string | null = null) => {
+  /** ⌘D: 지금 칸 오른쪽에 칸을 하나 더 만든다. key를 주면 그 터미널을 새 칸에 올린다.
+   *  last: 방금 열어 아직 open 목록에 안 잡힌(그래서 맨 끝 번호를 받을) 세션이다. 지금 칸 옆이 아니라 맨 끝 칸에 선다 */
+  const split = (key: string | null = null, last = false) => {
     const { panes, widths, focus, open } = live.current;
     if (panes.length >= MAX_PANES) return say(tr`칸은 ${MAX_PANES}개까지다.`);
     // 세션 번호(열린 순서) 자리에 끼운다. 3번은 1·2번 칸 뒤, 4번 칸 앞에 선다
     const rank = (k: string | null) => open.findIndex((o) => o.key === k);
-    const at = key && rank(key) >= 0 ? panes.reduce((a, p, i) => (p && rank(p) >= 0 && rank(p) < rank(key) ? i + 1 : a), 0) : focus + 1;
+    const at = key && rank(key) >= 0 ? panes.reduce((a, p, i) => (p && rank(p) >= 0 && rank(p) < rank(key) ? i + 1 : a), 0) : last ? panes.length : focus + 1;
     setPanes([...panes.slice(0, at), key, ...panes.slice(at)]);
     setWidths([...widths.slice(0, at), widths[focus], ...widths.slice(at)]);
     previous.current.splice(at, 0, null);
@@ -1833,7 +1835,8 @@ export default function App() {
           calls: calls(o.key) || (!!prNews[o.key] && st?.state !== "run"),
           progress: progress[thread?.id ?? id],
           memory: memories[id]?.replace(/[#*`>|]/g, " ").replace(/\s+/g, " ").trim().slice(0, 300),
-          stage: stageOf.get(id) ?? (thread && stageOf.get(open.find((x) => x.sessionId && thread.sessions.includes(x.sessionId) && stageOf.has(x.sessionId))?.sessionId ?? "")),
+          stage: rowFor(id)?.stage,
+          pr: rowFor(id)?.pr && { label: rowFor(id)!.pr!.label, tone: rowFor(id)!.pr!.tone },
           lead: tasks.find((t) => t.session === id && open.some((x) => x.sessionId === t.lead))?.lead,
         };
       });
@@ -2580,13 +2583,13 @@ export default function App() {
     setOpen((list) => [...list, { key, label: s.title, cwd: s.cwd, sessionId: s.id }]);
   };
   /** 잠든 세션을 깨워 칸에 올린다. PR 일 때문에 올라온 것이면 그 표시를 열린 세션 쪽으로 옮긴다 */
-  const wake = (sessionId: string) => {
+  const wake = (sessionId: string, add = false) => {
     const s = live.current.byId.get(sessionId);
     if (!s) return;
     const news = live.current.sleepNews[sessionId]?.news;
     setSleepNews(({ [sessionId]: _, ...rest }) => rest);
     if (news) setPrNews((old) => ({ ...old, ["c:" + sessionId]: news }));
-    openSession(s);
+    openSession(s, add);
   };
   // ── Jira 도우미 ──
   const jiraConn = (): JiraConn => ({ site: config.jiraSite, email: config.jiraEmail, kind: config.jiraKind });
@@ -3819,7 +3822,7 @@ export default function App() {
             show(key, false, true);
           }}
           onClose={sleep}
-          onOpenSession={(s) => (sleepNews[s.id] ? wake(s.id) : openSession(s))}
+          onOpenSession={(s) => (sleepNews[s.id] ? wake(s.id, true) : openSession(s, true))}
           onSearch={() => setOverlay("palette")}
           prOf={(key) => {
             const target = prOfSession(open.find((o) => o.key === key)?.sessionId);
