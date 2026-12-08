@@ -112,7 +112,7 @@ h2.mine { color: var(--wait); }
 
 /* 세션 하나: 마지막 답과 답 쓰는 칸 */
 #one { padding-bottom: 0; min-height: calc(100dvh - 60px); display: flex; flex-direction: column; }
-.status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding: 0 2px 12px; min-width: 0; }
+.status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding: 0 2px 12px; min-width: 0; }
 .status > span:not(.pill) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bubble { background: var(--surface); border-radius: 18px 18px 18px 6px; box-shadow: var(--shadow); padding: 15px 17px; overflow-wrap: anywhere; font-size: 15.5px; line-height: 1.58; }
 .bubble.note { color: var(--muted); text-align: center; box-shadow: none; background: none; padding: 48px 16px; }
@@ -294,7 +294,7 @@ const EN = {
   "응, 진행해": "Yes, go ahead", "계속해": "Continue", "아니, 멈춰": "No, stop", "다시 설명해 줘": "Explain again",
   "앞의 {0}줄 더 보기": "Show {0} earlier lines", "읽는 중": "Loading",
   "일하는 중이다. 답이 오면 여기에 뜬다.": "Working. The reply will appear here.",
-  "지금 화면": "On screen now", "맨 아래로": "Jump to bottom", "터미널": "Terminal", "요약": "Summary", "다시 보기": "Resume", "터미널을 여는 중": "Opening the terminal",
+  "지금 화면": "On screen now", "웹에서 열기": "Open on the web", "맨 아래로": "Jump to bottom", "터미널": "Terminal", "요약": "Summary", "다시 보기": "Resume", "터미널을 여는 중": "Opening the terminal",
   "맥에서 쓰는 중이라 멈췄다.": "Paused: in use on the Mac.", "이 터미널은 끝났다.": "This terminal has ended.", "터미널을 열지 못했다.": "Could not open the terminal.",
   "진행 과정 {0}": "Steps {0}", "골랐다: {0}": "Chose: {0}", "물음이 바뀌었다. 다시 본다": "The question changed. Refreshing", "멈추기": "Stop", "한 번 더 누르면 멈춘다": "Tap again to stop", "멈추라고 했다": "Told it to stop", "변경 보기": "Changes", "변경": "Changes", "파일 {0}": "{0} files", "길어서 앞부분만": "truncated", "… {0}줄 더": "… {0} more lines", "바뀐 것이 없다": "No changes", "변경을 읽지 못했다": "Could not read the changes", "잠든 세션": "Sleeping", "깨우기": "Wake", "깨우는 중. 열리면 바로 보여 준다": "Waking it. It opens here when ready", "깨우지 못했다": "Could not wake it", "모델: Opus": "Model: Opus", "모델: Sonnet": "Model: Sonnet", "모드 바꾸기": "Switch mode", "모드를 바꿨다": "Mode switched", "접기": "Less", "더 ⋯": "More ⋯", "그림을 올리는 중": "Uploading the picture", "그림: {0}": "Picture: {0}", "그림을 붙였다": "Picture attached", "그림을 올리지 못했다": "Could not upload the picture", "진행 중 · {0}": "Working · {0}", "보냈다. 시작을 기다리는 중": "Sent. Waiting for it to start", "생각하는 중": "Thinking", "읽음": "Read", "실행": "Run", "고침": "Edit", "씀": "Write", "찾음": "Search", "맡김": "Agent", "웹": "Web",
   "마지막 답을 읽지 못했다.": "Could not read the last reply.", "읽지 못했다.": "Could not read it.",
@@ -596,13 +596,15 @@ function paintQuick(open) {
   );
 }
 /** 세션이 고친 것을 파일별로 접어서 보여 준다 */
-function openDiff(s) {
-  $("diff-title").textContent = T("변경"); $("diff-close").textContent = T("닫기");
+/** pr: 세션이 올린 PR의 변경을 본다(GitHub·GitLab). 아니면 폴더에서 세션이 고친 것 */
+function openDiff(s, pr) {
+  $("diff-title").textContent = pr ? "PR #" + s.pr.number : T("변경"); $("diff-close").textContent = T("닫기");
   $("diff-body").replaceChildren(el("div", "meta", T("읽는 중")));
   $("diff").hidden = $("veil").hidden = false;
-  api("/api/diff?key=" + encodeURIComponent(s.key)).then((c) => {
+  api((pr ? "/api/prdiff?key=" : "/api/diff?key=") + encodeURIComponent(s.key)).then((c) => {
     const files = c.diff.split(/^(?=diff --git )/m).filter((f) => f.startsWith("diff --git"));
     const nodes = [el("div", "meta", [c.branch, T("파일 {0}", files.length), c.cut ? T("길어서 앞부분만") : ""].filter(Boolean).join(" · "))];
+    if (pr && s.pr.url) { const a = el("a", "", T("웹에서 열기")); a.href = s.pr.url; a.target = "_blank"; a.rel = "noopener noreferrer"; nodes[0].append(document.createTextNode(" · "), a); }
     for (const f of files) {
       const lines = f.split("\n");
       const name = (/^diff --git a\/(.+?) b\//.exec(lines[0]) || [, "?"])[1];
@@ -733,7 +735,9 @@ function paint() {
         acts.push(stop);
       }
       if (s && s.changed) { const d = el("button", "act", T("변경 보기")); d.type = "button"; d.addEventListener("click", () => openDiff(s)); acts.push(d); }
-      $("one-status").replaceChildren(...(s ? [pill(s), el("span", "", [metaOf(s), s.model].filter(Boolean).join(" · ")), ...acts, ...(flip ? [flip] : [])] : [el("span", "", T("이 세션은 닫혔다"))]));
+      if (s && s.pr) { const p = el("button", "act", "PR #" + s.pr.number); p.type = "button"; p.addEventListener("click", () => openDiff(s, true)); acts.push(p); }
+      // 단추가 많으면 다음 줄로 넘긴다. 한 줄에 우겨 넣으면 맨 끝의 터미널 단추가 화면 밖으로 밀려 안 보인다
+      $("one-status").replaceChildren(...(s ? [pill(s), el("span", "", [metaOf(s), s.model].filter(Boolean).join(" · ")), ...(flip ? [flip] : []), ...acts] : [el("span", "", T("이 세션은 닫혔다"))]));
     }
     const csig = s ? choiceSig(s) : "";
     if ($("choices").dataset.sig !== csig) {

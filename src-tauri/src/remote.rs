@@ -246,6 +246,22 @@ fn serve(server: &Server, token: &str) {
             }
             continue;
         }
+        // 세션이 올린 PR의 변경. gh가 몇 초 걸려 다른 요청을 막지 않게 따로 돌린다. 맥이 폰에 보여 준 세션의 PR만
+        if path == "/api/prdiff" {
+            let key = serde_json::Value::String(param(&url, "key").map(|k| k.replace("%3A", ":").replace("%3a", ":")).unwrap_or_default());
+            let pr = shown_session("key", &key).map(|s| s["pr"].clone()).filter(|pr| pr["repo"].is_string());
+            drop(std::thread::spawn(move || {
+                let reply = match pr.and_then(|pr| Some((pr["repo"].as_str()?.to_owned(), pr["number"].as_u64()?))) {
+                    Some((repo, number)) => match crate::github::pr_diff(repo.clone(), number) {
+                        Ok(diff) => json(serde_json::json!({ "diff": diff, "branch": format!("{repo} #{number}") }).to_string(), 200),
+                        Err(e) => json(serde_json::json!({ "error": e }).to_string(), 502),
+                    },
+                    None => json("{\"error\":\"no pr\"}".into(), 404),
+                };
+                let _ = request.respond(reply);
+            }));
+            continue;
+        }
         if path == "/xterm.js" || path == "/xterm.css" || path == "/unicode11.js" {
             let (body, kind) = match path {
                 "/xterm.js" => (include_str!("../../node_modules/@xterm/xterm/lib/xterm.js"), "text/javascript"),
