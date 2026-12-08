@@ -1200,6 +1200,8 @@ export default function App() {
   const summarize = async (sessionId: string) => {
     const s = live.current.byId.get(sessionId);
     if (!config.summarize || !s || s.auto || noting.current.has(sessionId) || ((noted.current[sessionId] ?? 0) >= s.mtime && live.current.names[sessionId])) return;
+    // 재운(열림에 없는) 세션은 이름만 지어 두고 주제는 더 갱신하지 않는다. close()는 열림에서 빼기 전에 부르므로 재울 때 한 번은 돈다
+    if (live.current.names[sessionId] && !live.current.open.some((o) => o.sessionId === sessionId)) return;
     noting.current.add(sessionId);
     try {
       const pair = await invoke<[string, string] | null>("last_exchange", { sessionId });
@@ -1598,11 +1600,20 @@ export default function App() {
     // 셸은 보던 것 옆에 칸을 내서 연 것이라, 닫으면 칸째 없애서 열기 전 화면으로 돌아간다
     const shell = key.startsWith("s:");
     const next = keepPane || at < 0 || shell ? undefined : open.find((o) => o.key !== key && waiting(states[o.key]) && !panes.includes(o.key));
-    if (keepPane || at < 0 || panes.length < 2 || next) return setPanes((list) => list.map((k) => (k === key ? (next?.key ?? null) : k)));
-    setPanes(panes.filter((_, i) => i !== at));
-    setWidths(widths.filter((_, i) => i !== at));
+    // 재울 때처럼 한 틱에 여러 번 부르면 live.current는 다음 렌더까지 그대로라, 고친 값을 바로 적어 둬야 앞 호출의 결과를 덮어쓰지 않는다
+    const cur = live.current;
+    cur.open = open.filter((o) => o.key !== key);
+    if (keepPane || at < 0 || panes.length < 2 || next) {
+      cur.panes = panes.map((k) => (k === key ? (next?.key ?? null) : k));
+      return setPanes((list) => list.map((k) => (k === key ? (next?.key ?? null) : k)));
+    }
+    cur.panes = panes.filter((_, i) => i !== at);
+    cur.widths = widths.filter((_, i) => i !== at);
+    cur.focus = Math.max(0, focus > at || (shell && focus === at) ? focus - 1 : Math.min(focus, panes.length - 2));
+    setPanes(cur.panes);
+    setWidths(cur.widths);
     previous.current.splice(at, 1);
-    setFocus(Math.max(0, focus > at || (shell && focus === at) ? focus - 1 : Math.min(focus, panes.length - 2)));
+    setFocus(cur.focus);
   };
   /** ⌘D: 지금 칸 오른쪽에 칸을 하나 더 만든다. key를 주면 그 터미널을 새 칸에 올린다.
    *  last: 방금 열어 아직 open 목록에 안 잡힌(그래서 맨 끝 번호를 받을) 세션이다. 지금 칸 옆이 아니라 맨 끝 칸에 선다 */
@@ -3775,10 +3786,12 @@ export default function App() {
       for (const o of list) terms.create({ key: o.key, cwd: o.cwd, command: o.sessionId ? resumeCommand(o.sessionId) : undefined });
       const keys = new Set(list.map((o) => o.key));
       setOpen(list);
-      const shown = (saved.panes?.length ? saved.panes : [null]).slice(0, MAX_PANES).map((k) => (keys.has(k ?? "") ? k : null));
+      // 열림에 없는 세션을 가리키던 칸(재우다 남은 칸 등)은 빈 칸으로 두지 않고 칸째 뺀다. 다 빠지면 빈 칸 하나
+      const kept = (saved.panes ?? []).slice(0, MAX_PANES).map((k, i) => [k, saved.widths?.[i] || 1] as const).filter(([k]) => k && keys.has(k));
+      const shown = kept.length ? kept.map(([k]) => k) : [null];
       previous.current = shown.map(() => null);
       setPanes(shown);
-      setWidths(shown.map((_, i) => saved.widths?.[i] || 1));
+      setWidths(kept.length ? kept.map(([, w]) => w) : [1]);
       setFocus(Math.min(saved.focus ?? 0, shown.length - 1));
       setPinned((saved.pinned ?? []).filter((k) => keys.has(k)));
       setSidebar(saved.sidebar ?? true);
@@ -3887,8 +3900,10 @@ export default function App() {
         ref={panesEl}
         style={zoom ? undefined : { gridTemplateColumns: widths.map((w) => `minmax(0, ${w}fr)`).join(" ") }}
       >
-        {panes.map((key, i) => {
-          const o = open.find((x) => x.key === key);
+        {panes.map((pk, i) => {
+          const o = open.find((x) => x.key === pk);
+          // 열림에 없는 키를 가리키는 칸은 빈 칸으로 그린다 (사용자 이름만 뜬 빈 터미널이 되지 않게)
+          const key = o ? pk : null;
           // 왼쪽 목록과 ⌘1–9의 번호. 일감을 맡은 세션은 번호가 없다
           const num = open.filter((x) => !tasks.some((t) => t.session === x.sessionId && open.some((l) => l.sessionId === t.lead))).findIndex((x) => x.key === key) + 1;
           return (
