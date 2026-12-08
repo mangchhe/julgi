@@ -1871,3 +1871,7 @@ body.dragging .pane-body { pointer-events: none; }
 .of-mhead b { cursor: pointer; padding-right: 24px; }
 .of-x { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
 .of-x:hover { background: var(--line); color: var(--ink); }
+
+/* PR 화면은 창 전체를 덮지 않고 가운데 떠 있는 창이다. 제목줄을 끌어 옮기고 오른쪽 아래 귀퉁이로 크기를 바꾼다 */
+.pr-wrap { inset: auto; top: 8vh; left: 10vw; width: 80vw; height: 80vh; min-width: 520px; min-height: 320px; resize: both; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45); }
+.pr-wrap .pr-title { cursor: move; user-select: none; }

@@ -106,6 +106,17 @@ export default function PrView({ target, onClose, inline = false, autoFocus = tr
   const [method, setMethod] = useState("squash");
   const [dropBranch, setDropBranch] = useState(true);
   const box = useRef<HTMLDivElement>(null);
+  // 떠 있는 창: 제목줄을 끌어 옮긴다. 처음 자리(가운데)에서 얼마나 옮겼는지
+  const [pos, setPos] = useState<[number, number]>([0, 0]);
+  const drag = (e: React.MouseEvent) => {
+    if (inline || e.button !== 0 || (e.target as HTMLElement).closest("button, a, input, textarea, select")) return;
+    e.preventDefault();
+    const [sx, sy] = [e.clientX - pos[0], e.clientY - pos[1]];
+    const move = (m: MouseEvent) => setPos([m.clientX - sx, Math.max(-window.innerHeight * 0.08 + 30, m.clientY - sy)]);
+    const up = () => (window.removeEventListener("mousemove", move), window.removeEventListener("mouseup", up));
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
   const body = useRef<HTMLDivElement>(null);
   // 작업 페이지에서 목록을 ↑↓로 넘길 때는 포커스를 뺏지 않는다
   useEffect(() => {
@@ -250,10 +261,10 @@ export default function PrView({ target, onClose, inline = false, autoFocus = tr
   );
 
   return (
-    <div className={inline ? "pr-inline" : "pr-wrap"}>
+    <div className={inline ? "pr-inline" : "pr-wrap"} style={inline ? undefined : { transform: `translate(${pos[0]}px, ${pos[1]}px)` }}>
       <div className="rv pr" ref={box} tabIndex={-1} onKeyDown={onKey}>
         <div className="rv-top pr-top">
-          <div className="pr-title">
+          <div className="pr-title" onMouseDown={drag} title={inline ? undefined : tr`끌어서 옮긴다. 오른쪽 아래 귀퉁이로 크기를 바꾼다`}>
             <span className="pr-no">
               {repoName(target.repo)} {prNo(target)}
             </span>

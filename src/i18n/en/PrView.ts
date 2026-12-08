@@ -52,4 +52,5 @@ export default {
   "글이 있으면 승인과 함께 붙는다": "Any text is attached to the approval",
   "무엇을 고쳐야 하는지 글로 쓴다": "Write what needs to change",
   "↑↓ 파일 · 줄을 누르면 코멘트 · h 대화 · m 머지 · o 웹에서 열기 · r 새로 읽기 · Esc": "↑↓ files · click a line to comment · h conversation · m merge · o open on the web · r reload · Esc",
+  "끌어서 옮긴다. 오른쪽 아래 귀퉁이로 크기를 바꾼다": "Drag to move. Resize from the bottom-right corner",
 } as Record<string, string>;
