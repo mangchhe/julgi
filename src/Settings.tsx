@@ -127,7 +127,7 @@ const SECTIONS: { id: string; title: string; hint: string; needs?: "jira" | "arg
     hint: tr("열고, 재우고, 넘기기"),
     rows: [
     { kind: "number", key: "hotTokens", label: tr("갈아타는 크기"), note: tr("이보다 큰 세션에 보낼 때는 인계 글만 들고 새 세션으로 넘어간 뒤 보낸다. 대화 한도가 200k면 150k, 1M이면 500k쯤이 맞다"), step: 50_000, min: 50_000, max: 2_000_000, show: (n) => kilo(n) },
-    { kind: "number", key: "sleepHours", label: tr("알아서 재우기"), note: tr("답까지 본 뒤 이 시간 넘게 쉰 세션을 재운다. Julgi 창을 보고 있던 시간만 센다 (자리를 비운 밤사이는 안 셈)"), step: 1, min: 0, max: 48, show: (n) => (n ? tr`${n}시간` : tr("안 재움")) },
+    { kind: "number", key: "sleepHours", label: tr("알아서 재우기"), note: tr("답까지 본 뒤 이 시간 넘게 쉰 세션을 재운다. Julgi 창을 보고 있던 시간만 센다 (자리를 비운 밤사이는 안 셈). 칸에 떠 있는 세션은 재우지 않고 칸 머리에 \"쉼\"만 표시한다"), step: 1, min: 0, max: 48, show: (n) => (n ? tr`${n}시간` : tr("안 재움")) },
     { kind: "number", key: "memoryLimitGb", label: tr("메모리 한도"), note: tr("세션들이 쓰는 메모리 합계가 이만큼을 넘으면, 답까지 보고 10분 넘게 쉰 세션을 오래 쉰 것부터 재운다. 칸에 떠 있는 세션, 고정한 세션, 일하는 중인 세션은 건드리지 않는다"), step: 1, min: 0, max: 64, show: (n) => (n ? `${n}GB` : tr("안 씀")) },
       { kind: "toggle", key: "limitResume", label: tr("한도가 풀리면 이어 가기"), note: tr("세션이 사용 한도에 걸려 멈추면 답에 적힌 풀리는 시각을 기억해 두었다가, 그때까지 아무도 그 세션에 말하지 않았으면 \"멈춘 곳부터 이어서 해 줘\"를 보낸다. 풀린 지 하루가 지난 것은 이어 가지 않는다. 기억한 것과 이어 간 것은 ⌘Y에 남는다") },
       { kind: "number", key: "splitPx", label: tr("새 칸을 낼 최소 너비"), note: tr("목록에서 세션을 열 때, 칸 하나가 이만큼 넓게 나오면 옆에 새 칸을 낸다. 모자라면 지금 칸의 세션을 바꾼다"), step: 40, min: 200, max: 1600, show: (n) => `${n}px` },

@@ -454,6 +454,7 @@ export default function App() {
   const [home, setHome] = useState("/");
   const [restored, setRestored] = useState(false);
   const [pinned, setPinned] = useState<string[]>([]); // 알아서 바꿔 끼우지 않을 세션
+  const [rested, setRested] = useState<string[]>([]); // 칸에 떠 있지만 재울 만큼 쉰 세션. 재우지 않고 칸 머리에 표시만 한다
   const [judged, setJudged] = useState<Record<string, Verdict> | null>(null); // 합치기 후보에 대한 모델의 판정
   const judging = useRef({ busy: false, asked: 0 });
   const noted = useRef<Record<string, number>>({}); // 세션 → 요약을 남긴 때의 대화 기록 시각
@@ -648,8 +649,8 @@ export default function App() {
   const waitCount = open.filter((o) => calls(o.key)).length;
 
   // 키 처리와 이벤트 콜백은 한 번만 걸고, 최신 상태는 여기서 읽는다
-  const live = useRef({ open, panes, widths, focus, states, overlay, sessions, home, base, fontSize, handing, byId, threads, memories, pinned, items, folders, names, zoom, notes, skills, reviews, acts, skillUses, closing, dead, mapText, skillCands, reviewing, prNews, asks, mineNews, prShown, sleepNews, ticketShown, ticketLinks, tickets });
-  live.current = { open, panes, widths, focus, states, overlay, sessions, home, base, fontSize, handing, byId, threads, memories, pinned, items, folders, names, zoom, notes, skills, reviews, acts, skillUses, closing, dead, mapText, skillCands, reviewing, prNews, asks, mineNews, prShown, sleepNews, ticketShown, ticketLinks, tickets };
+  const live = useRef({ open, panes, widths, focus, states, overlay, sessions, home, base, fontSize, handing, byId, threads, memories, pinned, items, folders, names, zoom, notes, skills, reviews, acts, skillUses, closing, dead, mapText, skillCands, reviewing, prNews, asks, mineNews, prShown, sleepNews, ticketShown, ticketLinks, tickets, rested });
+  live.current = { open, panes, widths, focus, states, overlay, sessions, home, base, fontSize, handing, byId, threads, memories, pinned, items, folders, names, zoom, notes, skills, reviews, acts, skillUses, closing, dead, mapText, skillCands, reviewing, prNews, asks, mineNews, prShown, sleepNews, ticketShown, ticketLinks, tickets, rested };
 
   const say = (message: string, ms = 3500) => {
     setToast(message);
@@ -2510,10 +2511,13 @@ export default function App() {
         close(pick.key);
       }
     }
+    // 칸에 떠 있는데 오래 손대지 않은 세션: 대화도, 상태도 재울 시간만큼 그대로다. 칸을 보는 것은 쓴 것으로 치지 않는다
+    const limit = config.sleepHours * 3_600_000;
+    const resting = config.sleepHours > 0 ? panes.filter((k): k is string => !!k && k.startsWith("c:") && !pinned.includes(k) && hereSince(now - terms.idle(k)) > limit && (!states[k] || ["told", "wait"].includes(states[k].state)) && (!states[k] || hereSince(states[k].since) > limit)) : [];
+    if (resting.join() !== live.current.rested.join()) setRested(resting);
     if (config.sleepHours > 0)
       for (const o of open) {
         const st = states[o.key];
-        const limit = config.sleepHours * 3_600_000;
         // 답을 본 뒤 오래 쉰 세션. 그리고 Julgi를 다시 켠 뒤 한 번도 띄우지 않아 상태조차 없는 세션:
         // 이런 것은 목록에만 올라 있어서, 대화가 마지막으로 바뀐 때로 쉬었는지를 본다. 안 그러면 영영 열림에 남는다
         const last = (live.current.byId.get(o.sessionId ?? "")?.mtime ?? 0) * 1000;
@@ -2521,6 +2525,8 @@ export default function App() {
         // 칸에 띄워 본 것도 쓴 것으로 친다. 마지막으로 칸에서 본 때부터 다시 센다
         const looked = hereSince(shownAt.current[o.key] ?? 0) > limit && hereSince(now - terms.idle(o.key)) > limit;
         // 보고만 한 세션은 내가 답을 봤는지와 상관없이 쉰 시간만 본다
+        // 칸에 떠 있는 세션은 지금 손에 잡고 있는 일이다. 재우지 않고 칸 머리에 "쉼"만 표시한다(아래)
+        if (panes.includes(o.key)) continue;
         const rested = looked && (never || (st?.state === "told" && hereSince(st.since) > limit) || (st?.state === "wait" && seen.current[o.key] === st.since && hereSince(st.since) > limit));
         // 고정한 세션은 재우지 않는다. 며칠씩 이어 가는 주 세션을 그렇게 둔다
         if (rested && o.key.startsWith("c:") && !handing.includes(o.key) && !pinned.includes(o.key)) {
@@ -2528,6 +2534,11 @@ export default function App() {
           close(o.key);
         }
       }
+  };
+  /** 칸 머리의 "재우기": 오래 쉰 칸의 세션을 내 손으로 재운다 */
+  const sleepPane = (key: string, sessionId?: string) => {
+    record("재움", tr`"${nameOf(key)}" · 칸에서 직접 재움`, sessionId); // i18n-ok
+    close(key);
   };
   const exited = (key: string) => {
     if (terms.age(key) > QUICK_EXIT_MS) return close(key);
@@ -3980,6 +3991,7 @@ export default function App() {
                   return tk && ticketDone[tk] && !threadOf(o?.sessionId)?.done ? tr`티켓 끝남 · ${ticketDone[tk]}` : undefined;
                 })()}
                 pinned={!!key && pinned.includes(key)}
+                rested={key && rested.includes(key) ? { hours: config.sleepHours, sleep: () => sleepPane(key, o?.sessionId) } : undefined}
                 change={o && changes[dirOf(o)]?.by === o.sessionId ? changes[dirOf(o)] : undefined}
                 review={
                   key && o && reviewing.includes(key)

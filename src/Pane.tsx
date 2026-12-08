@@ -42,6 +42,8 @@ type Props = {
   handed?: boolean;
   /** 고정한 세션은 Julgi가 다른 세션으로 바꿔 끼우지 않는다 */
   pinned: boolean;
+  /** 칸에 떠 있지만 재울 시간만큼 손대지 않은 세션. 알아서 재우지 않고 표시만 한다 */
+  rested?: { hours: number; sleep: () => void };
   /** 이 세션의 폴더에서 바뀐 것 */
   change?: Change;
   /** 있으면 터미널 자리에 코드 검토를 편다 */
@@ -51,7 +53,7 @@ type Props = {
   onFocus: () => void;
 };
 
-export default function Pane({ common, termKey, num, focused, active, label, cwd, session, thread, memory, state, members, thread_ops, info, onInfoClose, finding, handing, handed, stemDone, ticketNote, deployLine, pinned, change, review, ticketEnded, onPin, onFindClose, onFocus }: Props) {
+export default function Pane({ common, termKey, num, focused, active, label, cwd, session, thread, memory, state, members, thread_ops, info, onInfoClose, finding, handing, handed, stemDone, rested, ticketNote, deployLine, pinned, change, review, ticketEnded, onPin, onFindClose, onFocus }: Props) {
   const body = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -94,6 +96,14 @@ export default function Pane({ common, termKey, num, focused, active, label, cwd
               <button type="button" className={"pin" + (pinned ? " on" : "")} title={tr`고정하면 이 세션을 재우지 않고, 이 칸을 다른 세션으로 바꾸지도 않는다 (⌘⇧P)`} onClick={onPin}>
                 {pinned ? tr`고정됨` : tr`고정`}
               </button>
+              {rested && !pinned && (
+                <span className="stem-done" title={tr`Julgi 앞에 있던 시간으로 ${rested.hours}시간 넘게 손대지 않았다. 다 끝난 일이면 재워서 칸을 비운다 (⌘K로 다시 연다)`}>
+                  {tr`${rested.hours}시간 쉼`}
+                  <button type="button" tabIndex={-1} onClick={(e) => (e.stopPropagation(), rested.sleep())}>
+                    {tr`재우기`}
+                  </button>
+                </span>
+              )}
               {stemDone && (
                 <span className="stem-done">
                   {tr`끝낸 줄기`}

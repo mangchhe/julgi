@@ -18,4 +18,6 @@ export default {
   "목록으로 다시 올린다": "Put it back on the list",
   "칸을 닫는다. ⌘K로는 계속 찾는다": "Close the pane. ⌘K still finds it",
   "지금: {0}": "Now: {0}",
+  "Julgi 앞에 있던 시간으로 {0}시간 넘게 손대지 않았다. 다 끝난 일이면 재워서 칸을 비운다 (⌘K로 다시 연다)": "Untouched for over {0}h of your time at Julgi. If it is done, put it to sleep to free the pane (⌘K opens it again)",
+  "{0}시간 쉼": "Idle {0}h",
 } as Record<string, string>;
