@@ -158,6 +158,7 @@ h2.mine { color: var(--wait); }
 #one-term { flex: 1; min-height: 0; margin: 0 -18px; padding: 6px 6px 0; overflow: hidden; touch-action: none; position: relative; }
 #one-term .halt { position: absolute; inset: auto 12px 12px; display: flex; align-items: center; gap: 10px; background: var(--surface); color: var(--ink); border-radius: 14px; box-shadow: var(--shadow); padding: 11px 14px; font-size: 14px; z-index: 3; }
 #one-term .halt button { margin-left: auto; flex: none; color: var(--accent); font-weight: 700; }
+#one-term .bottom { position: absolute; right: 14px; bottom: 14px; z-index: 3; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow); display: grid; place-items: center; font-size: 20px; font-weight: 800; }
 #keys { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 9px; margin: 0 -18px; padding-left: 18px; padding-right: 18px; scrollbar-width: none; }
 #keys::-webkit-scrollbar { display: none; }
 #keys button { flex: none; min-width: 44px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 11px; font: 600 13.5px ui-monospace, "SF Mono", Menlo, monospace; }
@@ -293,7 +294,7 @@ const EN = {
   "응, 진행해": "Yes, go ahead", "계속해": "Continue", "아니, 멈춰": "No, stop", "다시 설명해 줘": "Explain again",
   "앞의 {0}줄 더 보기": "Show {0} earlier lines", "읽는 중": "Loading",
   "일하는 중이다. 답이 오면 여기에 뜬다.": "Working. The reply will appear here.",
-  "지금 화면": "On screen now", "터미널": "Terminal", "요약": "Summary", "다시 보기": "Resume", "터미널을 여는 중": "Opening the terminal",
+  "지금 화면": "On screen now", "맨 아래로": "Jump to bottom", "터미널": "Terminal", "요약": "Summary", "다시 보기": "Resume", "터미널을 여는 중": "Opening the terminal",
   "맥에서 쓰는 중이라 멈췄다.": "Paused: in use on the Mac.", "이 터미널은 끝났다.": "This terminal has ended.", "터미널을 열지 못했다.": "Could not open the terminal.",
   "진행 과정 {0}": "Steps {0}", "골랐다: {0}": "Chose: {0}", "물음이 바뀌었다. 다시 본다": "The question changed. Refreshing", "멈추기": "Stop", "한 번 더 누르면 멈춘다": "Tap again to stop", "멈추라고 했다": "Told it to stop", "변경 보기": "Changes", "변경": "Changes", "파일 {0}": "{0} files", "길어서 앞부분만": "truncated", "… {0}줄 더": "… {0} more lines", "바뀐 것이 없다": "No changes", "변경을 읽지 못했다": "Could not read the changes", "잠든 세션": "Sleeping", "깨우기": "Wake", "깨우는 중. 열리면 바로 보여 준다": "Waking it. It opens here when ready", "깨우지 못했다": "Could not wake it", "모델: Opus": "Model: Opus", "모델: Sonnet": "Model: Sonnet", "모드 바꾸기": "Switch mode", "모드를 바꿨다": "Mode switched", "접기": "Less", "더 ⋯": "More ⋯", "그림을 올리는 중": "Uploading the picture", "그림: {0}": "Picture: {0}", "그림을 붙였다": "Picture attached", "그림을 올리지 못했다": "Could not upload the picture", "진행 중 · {0}": "Working · {0}", "보냈다. 시작을 기다리는 중": "Sent. Waiting for it to start", "생각하는 중": "Thinking", "읽음": "Read", "실행": "Run", "고침": "Edit", "씀": "Write", "찾음": "Search", "맡김": "Agent", "웹": "Web",
   "마지막 답을 읽지 못했다.": "Could not read the last reply.", "읽지 못했다.": "Could not read it.",
@@ -474,10 +475,19 @@ async function startLive(s) {
   const cols = Math.max(20, Math.floor((box.clientWidth - 12) / cell.width)), rows = Math.max(5, Math.floor((box.clientHeight - 6) / cell.height));
   term.resize(cols, rows);
   term.parser.registerOscHandler(7777, (what) => { if (what !== "ok") me.why = what; return true; });
-  // 손가락으로 지난 화면을 올려 본다
-  let from = 0, rest = 0;
-  box.ontouchstart = (e) => { from = e.touches[0].clientY; rest = 0; };
-  box.ontouchmove = (e) => { rest += from - e.touches[0].clientY; from = e.touches[0].clientY; const lines = Math.trunc(rest / cell.height); if (lines) { term.scrollLines(lines); rest -= lines * cell.height; } };
+  // 손가락으로 지난 화면을 올려 본다. xterm이 터치를 먼저 가져가 막을 수 있어 잡는 단계(capture)에서 받는다.
+  // 손을 떼도 밀던 속도로 조금 더 미끄러진다. 아래가 아니면 맨 아래로 가는 단추를 띄운다
+  let from = 0, rest = 0, speed = 0, at = 0, glide = 0;
+  const bottom = el("button", "bottom", "↓"); bottom.type = "button"; bottom.hidden = true; bottom.setAttribute("aria-label", T("맨 아래로"));
+  bottom.addEventListener("click", () => { cancelAnimationFrame(glide); term.scrollToBottom(); });
+  box.append(bottom);
+  const mark = () => { const b = term.buffer.active; bottom.hidden = b.viewportY >= b.baseY; };
+  term.onScroll(mark); term.onWriteParsed(mark);
+  const move = (px) => { rest += px; const lines = Math.trunc(rest / cell.height); if (lines) { term.scrollLines(lines); rest -= lines * cell.height; } };
+  const opt = { capture: true, passive: true };
+  box.addEventListener("touchstart", (e) => { cancelAnimationFrame(glide); from = e.touches[0].clientY; rest = 0; speed = 0; at = performance.now(); }, opt);
+  box.addEventListener("touchmove", (e) => { const y = e.touches[0].clientY, now = performance.now(); speed = (from - y) / Math.max(1, now - at); at = now; move(from - y); from = y; }, opt);
+  box.addEventListener("touchend", () => { const step = () => { speed *= 0.95; if (Math.abs(speed) < 0.02) return; move(speed * 16); glide = requestAnimationFrame(step); }; glide = requestAnimationFrame(step); }, opt);
   while (live === me && !me.why) {
     me.ctl = new AbortController();
     try {
@@ -569,6 +579,10 @@ function show(next, key, fromHistory) {
   }
   paint();
   window.scrollTo(0, 0);
+  let wantLive = false;
+  try { wantLive = localStorage.getItem("julgi-live") === "1"; } catch (e) {}
+  const one = view === "one" && state && state.sessions.find((x) => x.key === picked);
+  if (wantLive && one && one.pty != null) { startLive(one); paint(); }
 }
 /** 빠른 답. "더"를 누르면 세션에 줄 명령(대화 줄이기, 모델 바꾸기, 모드 바꾸기)이 펼쳐진다 */
 const MORE = [["/compact", "/compact"], [T("모델: Opus"), "/model opus"], [T("모델: Sonnet"), "/model sonnet"], [T("모드 바꾸기"), "mode"]];
@@ -706,7 +720,8 @@ function paint() {
     if ($("one-status").dataset.sig !== sig) {
       $("one-status").dataset.sig = sig;
       const flip = s && s.pty != null ? el("button", "live", live ? T("요약") : T("터미널")) : null;
-      if (flip) { flip.type = "button"; flip.addEventListener("click", () => { live ? stopLive() : startLive(s); paint(); }); }
+      // 고른 보기(요약/터미널)를 기억해 다음에 여는 세션도 그 보기로 연다
+      if (flip) { flip.type = "button"; flip.addEventListener("click", () => { try { localStorage.setItem("julgi-live", live ? "" : "1"); } catch (e) {} live ? stopLive() : startLive(s); paint(); }); }
       const acts = [];
       if (s && busy(s) && s.pty != null) {
         const stop = el("button", "act stop" + (armed > Date.now() ? " armed" : ""), armed > Date.now() ? T("한 번 더 누르면 멈춘다") : T("멈추기")); stop.type = "button";
