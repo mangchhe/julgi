@@ -26,7 +26,7 @@ export default {
   "갈아타는 크기": "Handoff size",
   "이보다 큰 세션에 보낼 때는 인계 글만 들고 새 세션으로 넘어간 뒤 보낸다. 대화 한도가 200k면 150k, 1M이면 500k쯤이 맞다": "When sending to a session larger than this, Julgi hands off to a fresh session with only the handoff note, then sends. About 150k fits a 200k context limit, and 500k a 1M limit",
   "알아서 재우기": "Auto sleep",
-  "답까지 본 뒤 이 시간 넘게 쉰 세션을 재운다": "Puts a session to sleep once it has rested this long after you saw its reply",
+  "답까지 본 뒤 이 시간 넘게 쉰 세션을 재운다. Julgi 창을 보고 있던 시간만 센다 (자리를 비운 밤사이는 안 셈)": "Puts a session to sleep once it has rested this long after you saw its reply. Only time spent looking at the Julgi window counts (nights away do not)",
   "{0}시간": "{0}h",
   "안 재움": "Never",
   "메모리 한도": "Memory limit",

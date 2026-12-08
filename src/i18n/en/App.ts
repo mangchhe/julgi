@@ -120,7 +120,7 @@ export default {
   "칸을 하나 늘려 기다리던 \"{0}\"을 올림": "Added a pane to show \"{0}\", which was waiting",
   "{0} 폴더를 믿는다고 대신 답함": "Answered that the folder {0} is trusted",
   "\"{0}\" · 세션들의 메모리가 {1}GB로 한도 {2}GB를 넘어서 (이 세션 {3}MB)": "\"{0}\" · sessions use {1}GB of memory, over the {2}GB limit (this session {3}MB)",
-  "\"{0}\" · 답을 본 뒤 {1}시간 넘게 쉬어서": "\"{0}\" · idle for over {1}h after its reply was seen",
+  "\"{0}\" · 답을 본 뒤 Julgi 앞에 있던 시간으로 {1}시간 넘게 쉬어서": "\"{0}\" · idle for over {1}h of your time at Julgi after its reply was seen",
   "바로 끝났다. 위 내용을 확인하고 ⌘W로 닫는다.": "It ended right away. Check the output above and close with ⌘W.",
   "{0}는 GitHub 레포가 아니다.": "{0} is not a GitHub repo.",
   "지금 칸에 Claude 세션이 있어야 묶을 수 있다.": "The current pane needs a Claude session to join.",

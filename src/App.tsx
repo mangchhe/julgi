@@ -601,6 +601,16 @@ export default function App() {
   const brainReady = useRef(false); // 브레인 파일을 다 읽었는가
   const learnAt = useRef(0);
   const shownAt = useRef<Record<string, number>>({}); // 세션을 마지막으로 칸에 띄워 본 때
+  // 재움은 내가 Julgi 앞에 있던 시간으로만 센다. 퇴근·밤사이처럼 자리를 비운 시간까지 세면 아침에 하던 일이 다 재워져 있다.
+  // here: Julgi를 보고 있던 시간의 누계(ms), marks: 1분마다 [그때, 누계]
+  const presence = useRef({ here: 0, last: Date.now(), marks: [] as [number, number][] });
+  /** t부터 지금까지 Julgi 앞에 있던 시간. 켜기 전의 t면 켠 뒤 있던 시간 전부 */
+  const hereSince = (t: number) => {
+    const p = presence.current;
+    let at = 0;
+    for (const [when, here] of p.marks) if (when <= t) at = here;
+    return p.here - at;
+  };
   const emptySince = useRef(0); // 빈 칸이 생긴 때
   const backfillAt = useRef(0);
   const backfilled = useRef(0);
@@ -2295,6 +2305,11 @@ export default function App() {
     if (front && states[front]?.state === "wait" && !overlay && document.hasFocus() && !document.hidden) sawReply(front, states[front].since);
     // Julgi 창을 보고 있을 때만 칸의 세션을 본 것으로 친다. 칸에 띄워 둔 채 며칠 안 보면 재운다
     if (document.hasFocus() && !document.hidden) for (const key of panes) if (key) shownAt.current[key] = now;
+    const p = presence.current;
+    // 틱이 밀려도(잠자기 등) 한 번에 5초 넘게 보태지 않는다
+    if (document.hasFocus() && !document.hidden) p.here += Math.min(now - p.last, 5000);
+    p.last = now;
+    if (!p.marks.length || now - p.marks[p.marks.length - 1][0] >= 60_000) p.marks = [...p.marks, [now, p.here] as [number, number]].filter(([when]) => now - when < 7 * 86_400_000);
     for (const o of open) {
       const was = lastStates.current[o.key]?.state;
       if (was !== states[o.key]?.state) stateLog.current[o.key] = [...(stateLog.current[o.key] ?? []), { s: states[o.key]?.state ?? "", at: now }].slice(-200);
@@ -2502,14 +2517,14 @@ export default function App() {
         // 답을 본 뒤 오래 쉰 세션. 그리고 Julgi를 다시 켠 뒤 한 번도 띄우지 않아 상태조차 없는 세션:
         // 이런 것은 목록에만 올라 있어서, 대화가 마지막으로 바뀐 때로 쉬었는지를 본다. 안 그러면 영영 열림에 남는다
         const last = (live.current.byId.get(o.sessionId ?? "")?.mtime ?? 0) * 1000;
-        const never = !st && last > 0 && now - last > limit && now - startedAt.current > 60_000;
+        const never = !st && last > 0 && hereSince(last) > limit && now - startedAt.current > 60_000;
         // 칸에 띄워 본 것도 쓴 것으로 친다. 마지막으로 칸에서 본 때부터 다시 센다
-        const looked = now - (shownAt.current[o.key] ?? 0) > limit && terms.idle(o.key) > limit;
+        const looked = hereSince(shownAt.current[o.key] ?? 0) > limit && hereSince(now - terms.idle(o.key)) > limit;
         // 보고만 한 세션은 내가 답을 봤는지와 상관없이 쉰 시간만 본다
-        const rested = looked && (never || (st?.state === "told" && now - st.since > limit) || (st?.state === "wait" && seen.current[o.key] === st.since && now - st.since > limit));
+        const rested = looked && (never || (st?.state === "told" && hereSince(st.since) > limit) || (st?.state === "wait" && seen.current[o.key] === st.since && hereSince(st.since) > limit));
         // 고정한 세션은 재우지 않는다. 며칠씩 이어 가는 주 세션을 그렇게 둔다
         if (rested && o.key.startsWith("c:") && !handing.includes(o.key) && !pinned.includes(o.key)) {
-          record("재움", tr`"${nameOf(o.key)}" · 답을 본 뒤 ${config.sleepHours}시간 넘게 쉬어서`, o.sessionId); // i18n-ok
+          record("재움", tr`"${nameOf(o.key)}" · 답을 본 뒤 Julgi 앞에 있던 시간으로 ${config.sleepHours}시간 넘게 쉬어서`, o.sessionId); // i18n-ok
           close(o.key);
         }
       }
