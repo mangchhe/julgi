@@ -589,6 +589,7 @@ export default function App() {
   const turnAt = useRef<Record<string, number>>({}); // 폴더|세션 → 그 답을 시작한 때
   const turnFrom = useRef<Record<string, string>>({}); // 세션이 일을 시작할 때 찍어 둔 상태 // 세션이 일을 시작할 때의 폴더 변경 상태
   const briefing = useRef(new Set<string>()); // 브리핑을 만드는 중인 폴더
+  const checkedAt = useRef<Record<string, number>>({}); // 폴더마다 마지막으로 걸러 읽은 때
   const movedFrom = useRef({ said: "", name: "" }); // 옮기려는 말이 원래 간 곳
   const collecting = useRef(new Set<string>()); // 결과를 거두는 중인 일감
   const starting = useRef(new Set<string>()); // 세션을 띄우는 중인 일감
@@ -1324,8 +1325,15 @@ export default function App() {
       const kept = { line: brief.line, files: brief.files ?? [], watch: brief.watch ?? [], unverified: brief.unverified ?? "" };
       save({ ...changesRef.current[cwd], brief: kept, briefSig, briefBy: scope !== null ? by : undefined });
       // 걸러 읽기: 더 큰 모델이 세션의 설명 없이 변경만 보고 틀린 곳을 짚는다. 몇 줄 안 되는 변경에는 하지 않는다
-      if (!config.check || adds + dels < 15 || !found.diff) return;
-      const checked = (await invoke<string | null>("route_ask", { system: CHECK_SYSTEM, prompt: `변경 내용:\n${found.diff.slice(0, 60_000)}\n`, model: modelFor("check") })) ?? ""; // i18n-ok
+      // 도구가 뽑아낸 산출물(후보·빌드 결과·잠금 파일)은 사람이 볼 코드가 아니라 뺀다. 게임 레포에서 하루 141번 돌던 까닭이 이것이다
+      const made = /(^|\/)(candidates|generated|dist|build|out|\.cache|node_modules|vendor|__snapshots__)\/|(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|Cargo\.lock|bun\.lockb?)$/i;
+      const diff = (found.diff ?? "").split(/(?=^diff --git )/m).filter((c) => !made.test(/^diff --git a\/(\S+)/.exec(c)?.[1] ?? "")).join("");
+      const lines = diff.split("\n").filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l)).length;
+      // ponytail: 폴더마다 10분에 한 번만. 답이 잦은 세션은 그사이 바뀐 것을 다음 검토가 몰아 읽는다
+      if (!config.check || lines < 15 || Date.now() - (checkedAt.current[cwd] ?? 0) < 600_000) return;
+      checkedAt.current[cwd] = Date.now();
+      const before = old?.brief?.found ?? [];
+      const checked = (await invoke<string | null>("route_ask", { system: CHECK_SYSTEM, prompt: `변경 내용:\n${diff.slice(0, 60_000)}\n`, model: modelFor("check") })) ?? ""; // i18n-ok
       const spots = ((JSON.parse(checked.slice(checked.indexOf("{"), checked.lastIndexOf("}") + 1)) as { found?: { where?: string; level?: string; what?: string }[] }).found ?? [])
         .filter((f) => f.where && f.what)
         .slice(0, 6)
@@ -1333,7 +1341,9 @@ export default function App() {
       // 그사이 변경이 또 달라졌으면 옛 검토를 붙이지 않는다
       if (changesRef.current[cwd]?.briefSig !== briefSig) return;
       save({ ...changesRef.current[cwd], brief: { ...kept, found: spots } });
-      if (spots.length) record("검토", tr`"${nameOf(live.current.open.find((o) => o.sessionId === sessionId)?.key ?? "")}"의 변경에서 ${spots.length}곳을 짚음: ${spots.map((f) => `${f.level} ${f.where}`).join(", ").slice(0, 160)}`, sessionId); // i18n-ok
+      // 지난번에 이미 짚은 곳(같은 자리·같은 수준)은 다시 기록하지 않는다. ⌘E에는 전부 보인다
+      const fresh = spots.filter((f) => !before.some((b) => b.where === f.where && b.level === f.level));
+      if (fresh.length) record("검토", tr`"${nameOf(live.current.open.find((o) => o.sessionId === sessionId)?.key ?? "")}"의 변경에서 ${fresh.length}곳을 짚음: ${fresh.map((f) => `${f.level} ${f.where}`).join(", ").slice(0, 160)}`, sessionId); // i18n-ok
     } catch {
       // 브리핑은 없어도 된다. 변경이 또 달라지면 다시 해 본다
     } finally {
