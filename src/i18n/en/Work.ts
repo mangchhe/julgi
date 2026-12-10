@@ -40,4 +40,9 @@ export default {
   "열려 있거나 최근에 쓴 세션의 레포에서 내가 돌린 CI. 도는 것이 위에 온다": "CI you started in the repos of open or recently used sessions. Running ones come first",
   "내가 돌린 실행이 없다": "No runs started by you",
   "1–9·Tab 묶음 · ↑↓ 고르기": "1–9·Tab group · ↑↓ pick",
+  "{0}일 남음": "{0} days left",
+  "오늘 끝남": "ends today",
+  "{0}일 지남": "{0} days over",
+  "끝남 {0} · 진행 중 {1} · 할 일 {2}": "Done {0} · In progress {1} · To do {2}",
+  "Julgi 세션으로 한 것 {0}": "Done with Julgi sessions {0}",
 } as Record<string, string>;

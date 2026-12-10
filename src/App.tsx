@@ -56,6 +56,7 @@ const TICKET_GROUPS = [
   { id: "doing", title: tr("진행 중"), hint: tr("내게 배정된 진행 중 티켓"), jql: 'assignee = currentUser() AND statusCategory = "In Progress" ORDER BY updated DESC' },
   { id: "todo", title: tr("할 일"), hint: tr("내게 배정된 아직 시작 안 한 티켓"), jql: 'assignee = currentUser() AND statusCategory = "To Do" ORDER BY priority DESC, updated DESC' },
   { id: "sprint", title: tr("이번 스프린트"), hint: tr("열린 스프린트의 내 티켓 (Jira Software)"), jql: "sprint in openSprints() AND assignee = currentUser() ORDER BY updated DESC" },
+  { id: "history", title: tr("내 이력"), hint: tr("최근 30일에 내가 맡았거나 상태를 바꾼 티켓. 끝난 것도 들어 있다"), jql: "(assignee = currentUser() OR assignee was currentUser() OR status changed BY currentUser()) AND updated >= -30d ORDER BY updated DESC" },
   { id: "reported", title: tr("내가 보고한 것"), hint: tr("내가 만든 안 끝난 티켓"), jql: "reporter = currentUser() AND statusCategory != Done ORDER BY updated DESC" },
 ];
 const MIN_PANE_PX = 120;
@@ -4388,6 +4389,7 @@ export default function App() {
         <Work
           groups={workGroups()}
           ticketGroups={config.jiraSite ? TICKET_GROUPS : []}
+          loadSprint={() => invoke<{ name: string; start: string; end: string } | null>("jira_sprint", { conn: jiraConn() })}
           onConnectJira={() => (setSettingsAt("연결"), setOverlay("settings"))} // i18n-ok
           loadTickets={(jql) => invoke<Ticket[]>("jira_search", { conn: jiraConn(), jql, limit: 50 })}
           ticketNews={ticketNewsMap}

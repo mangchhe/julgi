@@ -217,6 +217,29 @@ pub fn jira_mine(conn: Conn) -> Result<Vec<Value>, String> {
     Ok(list.iter().map(|it| row(&conn, it, &me)).collect())
 }
 
+/// 지금 열린 스프린트의 이름과 기간. 스프린트 필드는 사이트마다 id가 달라 필드 목록에서 찾는다.
+/// Cloud는 객체 배열, Server는 "…Sprint@1[name=…,startDate=…,endDate=…,state=ACTIVE]" 글로 준다. 없으면 null
+#[tauri::command(async)]
+pub fn jira_sprint(conn: Conn) -> Result<Value, String> {
+    let fields = call(&conn, "GET", "/field", None)?;
+    let Some(id) = fields.as_array().into_iter().flatten().find(|f| f["schema"]["custom"] == "com.pyxis.greenhopper.jira:gh-sprint").and_then(|f| f["id"].as_str()) else { return Ok(Value::Null) };
+    let body = json!({ "jql": "sprint in openSprints() AND assignee = currentUser()", "maxResults": 1, "fields": [id] });
+    let path = if conn.kind == "server" { "/search" } else { "/search/jql" };
+    let v = call(&conn, "POST", path, Some(&body))?;
+    let list = v.pointer(&format!("/issues/0/fields/{id}")).and_then(|x| x.as_array()).cloned().unwrap_or_default();
+    let pick = |key: &str, text: &str| text.split(&format!("{key}=")).nth(1).map(|r| r.split([',', ']']).next().unwrap_or("").to_owned()).unwrap_or_default();
+    for it in list {
+        let (name, start, end, state) = match &it {
+            Value::String(t) => (pick("name", t), pick("startDate", t), pick("endDate", t), pick("state", t)),
+            o => (s(o, "/name"), s(o, "/startDate"), s(o, "/endDate"), s(o, "/state")),
+        };
+        if state.eq_ignore_ascii_case("active") {
+            return Ok(json!({ "name": name, "start": start, "end": end }));
+        }
+    }
+    Ok(Value::Null)
+}
+
 /// 볼 수 있는 프로젝트 키. 터미널에서 티켓 키를 알아볼 때 쓴다(UTF-8 같은 오탐을 막는다)
 #[tauri::command(async)]
 pub fn jira_projects(conn: Conn) -> Result<Vec<String>, String> {

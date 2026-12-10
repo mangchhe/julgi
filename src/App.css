@@ -1885,3 +1885,12 @@ body.dragging .pane-body { pointer-events: none; }
 /* PR 화면은 창 전체를 덮지 않고 가운데 떠 있는 창이다. 제목줄을 끌어 옮기고 오른쪽 아래 귀퉁이로 크기를 바꾼다 */
 .pr-wrap { inset: auto; top: 8vh; left: 10vw; width: 80vw; height: 80vh; min-width: 520px; min-height: 320px; resize: both; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45); }
 .pr-wrap .pr-title { cursor: move; user-select: none; }
+
+/* 작업 페이지 스프린트·이력 묶음의 요약: 이름과 남은 날, 끝남·진행 중·할 일 막대 */
+.wk-sum { margin: 6px 8px 4px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+.wk-sum b { margin-right: 8px; }
+.wk-sum small { color: var(--muted); }
+.wk-bar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--line); gap: 1px; }
+.wk-bar i { background: color-mix(in srgb, var(--muted) 35%, transparent); }
+.wk-bar i.doing { background: var(--accent); }
+.wk-bar i.done { background: var(--ok); }

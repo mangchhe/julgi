@@ -250,4 +250,6 @@ export default {
   "배포 전": "Before deploy",
   "배포 후": "After deploy",
   "SQL 장부": "SQL ledger",
+  "내 이력": "My history",
+  "최근 30일에 내가 맡았거나 상태를 바꾼 티켓. 끝난 것도 들어 있다": "Tickets I was assigned or moved in the last 30 days, finished ones included",
 } as Record<string, string>;

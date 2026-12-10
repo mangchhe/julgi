@@ -39,6 +39,8 @@ type Props = {
   /** Jira가 연결돼 있으면 티켓 묶음. 고르면 그 JQL로 읽고, 오른쪽에 ticketPane을 편다 */
   ticketGroups?: TicketGroup[];
   loadTickets?: (jql: string) => Promise<Ticket[]>;
+  /** 지금 열린 스프린트의 이름과 기간 (Jira Software가 아니면 null) */
+  loadSprint?: () => Promise<{ name: string; start: string; end: string } | null>;
   /** 티켓에 이어진 세션과 PR, 지금 할 일 */
   ticketWork?: (t: Ticket) => TicketWork;
   ticketPane?: (key: string) => ReactNode;
@@ -86,7 +88,7 @@ const idOf = (t: PrTarget) => `${t.repo}#${t.number}`;
  * 작업 (⌘U). PR을 묶음별로 한 화면에서 둘러본다: 왼쪽 묶음, 가운데 목록, 오른쪽 PR 화면.
  * ⌘J가 "지금 손댈 것"만 모은다면, 여기는 "전부 둘러보기"다. Jira를 붙이면 티켓 묶음이 같은 자리에 들어온다
  */
-export default function Work({ groups, ticketGroups = [], loadTickets, ticketPane, ticketNews = {}, ticketQuiet, ticketWork, bugJobs = [], bugStopped, bugRepos = [], bugRepoOf, onHandBugs, onStopBugs, onClearBugs, runs, runPane, runNews = {}, startRun, onRefreshRuns, deploys, deployPane, deployNews = {}, deployLogin = [], argoHint, startDeploy, onStartTicket, onShowSession, onConnectJira, onClose, onRefresh, onOpenSession, onHand }: Props) {
+export default function Work({ groups, ticketGroups = [], loadTickets, loadSprint, ticketPane, ticketNews = {}, ticketQuiet, ticketWork, bugJobs = [], bugStopped, bugRepos = [], bugRepoOf, onHandBugs, onStopBugs, onClearBugs, runs, runPane, runNews = {}, startRun, onRefreshRuns, deploys, deployPane, deployNews = {}, deployLogin = [], argoHint, startDeploy, onStartTicket, onShowSession, onConnectJira, onClose, onRefresh, onOpenSession, onHand }: Props) {
   const allCount = groups.length + ticketGroups.length;
   // 새 소식이 있는 묶음부터 연다
   // 배포 묶음은 실행 묶음 다음 자리다
@@ -146,6 +148,36 @@ export default function Work({ groups, ticketGroups = [], loadTickets, ticketPan
   const works = useMemo(() => new Map((Array.isArray(tickets) ? tickets : []).map((t) => [t.key, ticketWork?.(t)])), [tickets, ticketWork]);
   const tlist = useMemo(() => (Array.isArray(tickets) ? tickets.map((t, i) => ({ t, i })).sort((a, b) => Number(isBug(b.t)) - Number(isBug(a.t)) || (works.get(a.t.key)?.rank ?? 9) - (works.get(b.t.key)?.rank ?? 9) || a.i - b.i).map((x) => x.t) : []), [tickets, works]);
   const mixed = tlist.some(isBug) && !tlist.every(isBug);
+  // 스프린트·이력 묶음의 맨 위 요약: 스프린트 이름과 남은 날, 상태별 수, Julgi 세션으로 한 것
+  const [sprint, setSprint] = useState<{ name: string; start: string; end: string } | null>(null);
+  useEffect(() => {
+    if (tgroup?.id === "sprint" && loadSprint) void loadSprint().then(setSprint, () => setSprint(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tgroup?.id, ticketLoads]);
+  const cat = (c: string) => tlist.filter((t) => t.statusCategory === c).length;
+  const left = sprint?.end ? Math.ceil((Date.parse(sprint.end) - Date.now()) / 86_400_000) : null;
+  const summary = tgroup && (tgroup.id === "sprint" || tgroup.id === "history") && tlist.length > 0 && (
+    <div className="wk-sum">
+      {tgroup.id === "sprint" && sprint && (
+        <div>
+          <b>{sprint.name}</b>
+          <small>
+            {[sprint.start.slice(5, 10), sprint.end.slice(5, 10)].filter(Boolean).join(" ~ ")}
+            {left !== null && " · " + (left > 0 ? tr`${left}일 남음` : left === 0 ? tr`오늘 끝남` : tr`${-left}일 지남`)}
+          </small>
+        </div>
+      )}
+      <div className="wk-bar">
+        <i style={{ flex: cat("done") }} className="done" />
+        <i style={{ flex: cat("indeterminate") }} className="doing" />
+        <i style={{ flex: cat("new") }} />
+      </div>
+      <small>
+        {tr`끝남 ${cat("done")} · 진행 중 ${cat("indeterminate")} · 할 일 ${cat("new")}`}
+        {" · " + tr`Julgi 세션으로 한 것 ${tlist.filter((t) => works.get(t.key)?.session).length}`}
+      </small>
+    </div>
+  );
   // 버그 한꺼번에 맡기기. 대상: 이어진 세션이 없고, 끝나지 않았고, 아직 맡기지 않은 버그
   const jobOf = (key: string) => bugJobs.find((j) => j.key === key);
   const active = (key: string) => ["queued", "diag", "decide"].includes(jobOf(key)?.state ?? "");
@@ -294,6 +326,7 @@ export default function Work({ groups, ticketGroups = [], loadTickets, ticketPan
         {tgroup && tickets === undefined && <div className="side-none">{tr`읽는 중`}</div>}
         {tgroup && typeof tickets === "string" && <div className="side-none">{tickets}</div>}
         {tgroup && Array.isArray(tickets) && !tickets.length && <div className="side-none">{tr`이 묶음은 비었다`}</div>}
+        {summary}
         {tlist.map((t, i) => (
           <Fragment key={t.key}>
           {/* 버그와 나머지를 나눠 세운다. 둘 다 있을 때만 머리글을 단다 */}
