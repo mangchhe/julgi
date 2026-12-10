@@ -1,4 +1,5 @@
-import FileView, { FileTarget, openOutside } from "./FileView";
+import FileView, { FileTarget, openFile, openOutside } from "./FileView";
+import { SqlEvent, SqlItem, SqlPhase, appendSql, drafts, extract, fold, loadSql, newId, norm, pending, render, sqlBoard } from "./sqlbook";
 import Hint from "./Hint";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -44,7 +45,7 @@ import * as terms from "./terms";
 import { rank } from "./route";
 import { commonModel, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Session, TermState, Thread, waiting, withPrompt } from "./model";
 import { selftest } from "./selftest";
-import { tr } from "./i18n";
+import { getLang, tr } from "./i18n";
 import { Block, codeBlocks } from "./codeblocks";
 import { choicesOf } from "./choices";
 import "./App.css";
@@ -300,6 +301,10 @@ export default function App() {
   const argoSeen = useRef<Record<string, ArgoSeen> | null>(null);
   const refreshArgo = useRef(() => {});
   const argoRef = useRef(argoApps);
+  // SQL 장부: 레포 이름 → 접은 항목들, 그리고 그 판(md)의 경로. 폴더 → 레포 이름은 git에 한 번 묻고 기억한다
+  const sqlRef = useRef<Record<string, { items: SqlItem[]; board: string }>>({});
+  const [, setSqlTick] = useState(0);
+  const sqlKeys = useRef<Record<string, string | null>>({});
   argoRef.current = argoApps;
   useEffect(() => {
     let timer = 0;
@@ -1485,6 +1490,45 @@ export default function App() {
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const sqlKeyOf = async (dir: string) => {
+    if (!(dir in sqlKeys.current)) sqlKeys.current[dir] = await invoke<string | null>("repo_key", { path: dir }).catch(() => null);
+    return sqlKeys.current[dir];
+  };
+  /** 장부에 사건을 하나 덧붙이고(없으면 읽기만) 판을 다시 그린다. 환경 이름은 Argo가 이 레포에 이어 둔 앱들에서 가져온다 */
+  const sqlSave = async (repo: string, e?: SqlEvent) => {
+    if (e) await appendSql(repo, e).catch(() => {});
+    const items = fold(await loadSql(repo));
+    const envs = [...new Set(argoRef.current.filter((a) => a.repo === repo).map((a) => a.env).filter(Boolean))];
+    const board = await invoke<string>("data_write", { name: sqlBoard(repo), text: render(repo, items, envs, getLang() === "ko") }).catch(() => "");
+    sqlRef.current = { ...sqlRef.current, [repo]: { items, board } };
+    setSqlTick((n) => n + 1);
+    return items;
+  };
+  /** 세션이 방금 끝낸 답에서 스키마·데이터를 바꾸는 SQL을 주워 "확인 전"으로 담는다. 같은 SQL은 다시 담지 않는다.
+   *  세션이 julgi sql add로 적는 것을 잊어도 남게 하려는 것이다 */
+  const captureSql = async (dir: string, sessionId: string) => {
+    const reply = await invoke<string | null>("last_reply", { sessionId }).catch(() => null);
+    const found = reply ? extract(reply) : [];
+    if (!found.length) return;
+    const repo = await sqlKeyOf(dir);
+    if (!repo) return;
+    const have = new Set((await sqlSave(repo)).map((i) => norm(i.sql)));
+    const fresh = found.filter((sql) => !have.has(norm(sql)));
+    for (const sql of fresh) await sqlSave(repo, { op: "add", at: Date.now(), id: newId(), sql, note: "", phase: "", by: sessionId, draft: true });
+    if (fresh.length) record("SQL", tr`"${nameOf("c:" + sessionId).slice(0, 40)}"의 답에서 SQL ${fresh.length}개를 장부(${repo})에 담음 · 확인 전`, sessionId); // i18n-ok
+  };
+  // 열린 세션들의 레포 장부를 읽어 둔다(관제 화면·폰·PR 머지 경고가 쓴다). 모인 것이 없는 레포는 건너뛴다
+  useEffect(() => {
+    void (async () => {
+      for (const dir of new Set(open.filter((o) => o.sessionId).map((o) => o.cwd))) {
+        const repo = await sqlKeyOf(dir);
+        if (!repo || repo in sqlRef.current) continue;
+        sqlRef.current[repo] = { items: [], board: "" };
+        if ((await loadSql(repo)).length) await sqlSave(repo);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   /** 세션이 julgi 명령으로 남긴 부탁을 처리한다 */
   const serve = (requests: string[]) => {
     for (const request of requests) {
@@ -1603,6 +1647,17 @@ export default function App() {
         wantHandoff.current.add(key);
       } else if (cmd === "done") {
         if (!mine?.done) finishThread(sessionId);
+      } else if (cmd.startsWith("sql") && target) {
+        // julgi sql: 대상은 "레포|…". 본문은 add일 때 SQL 원문
+        const [repo, a = "", b = ""] = target.split("|");
+        const at = Date.now();
+        // add: 대상 "레포|id|시점", 본문 첫 줄은 설명, 나머지가 SQL
+        const [note = "", ...sqlLines] = rest;
+        if (cmd === "sql" && sqlLines.join("\n").trim()) void sqlSave(repo, { op: "add", at, id: a || newId(), sql: sqlLines.join("\n").trim(), note: note.trim(), phase: (b === "before" || b === "after" ? b : "") as SqlPhase, by: sessionId });
+        else if (cmd === "sqlmark" && a && b) void sqlSave(repo, { op: "mark", at, id: a, env: b, by: sessionId });
+        else if (cmd === "sqlset" && a && (b === "ok" || b === "drop")) void sqlSave(repo, { op: b, at, id: a });
+        else if (cmd === "sqlcut" && a) void sqlSave(repo, { op: "cut", at, ver: a });
+        else if (cmd === "sqlboard") void sqlSave(repo);
       }
     }
   };
@@ -1757,7 +1812,8 @@ export default function App() {
       .slice(0, 20)
       .map((s) => ({ id: s.id, name: s.title.slice(0, 60), repo: s.repo, at: s.mtime * 1000 }));
     const places = [...(base ? [{ repo: tr`기본 폴더 · ${repoOf(base)}`, cwd: base }] : []), ...folders.slice(0, 40).map((f) => ({ repo: f.repo, cwd: f.cwd }))];
-    void invoke("remote_publish", { state: JSON.stringify({ at: Date.now(), theme: terms.colors(), sessions, sleeping, folders: places, acts: acts.slice(-30).reverse().map((a) => ({ at: a.at, kind: tr(a.kind), text: a.text.slice(0, 160) })), usage: config.usage || config.codexUsage ? (usageRef.current ?? []).map((u) => ({ name: u.name, used: u.used })) : [], ruleRuns: acts.filter((a) => a.kind === "대신 답함" && new Date(a.at).toDateString() === new Date().toDateString()).length }) }); // i18n-ok
+    const sql = Object.entries(sqlRef.current).map(([repo, { items }]) => ({ repo, pending: pending(items).length, before: pending(items).filter((i) => i.phase === "before").length, drafts: drafts(items).length }));
+    void invoke("remote_publish", { state: JSON.stringify({ at: Date.now(), theme: terms.colors(), sessions, sleeping, folders: places, sql, acts: acts.slice(-30).reverse().map((a) => ({ at: a.at, kind: tr(a.kind), text: a.text.slice(0, 160) })), usage: config.usage || config.codexUsage ? (usageRef.current ?? []).map((u) => ({ name: u.name, used: u.used })) : [], ruleRuns: acts.filter((a) => a.kind === "대신 답함" && new Date(a.at).toDateString() === new Date().toDateString()).length }) }); // i18n-ok
   };
   /**
    * 작업 보드의 줄. 한 줄기에 열린 세션이 여럿이면 가장 최근 것 하나로 센다.
@@ -1916,6 +1972,11 @@ export default function App() {
     const toneOf = (s: string) => (s === "fail" ? "bad" : s === "run" || s === "queued" ? "wait" : s === "ok" ? "ok" : "");
     if (config.ciWatch) panels.push({ id: "ci", title: "CI", alert: true, rows: [...runs].sort(ciOrder).slice(0, 15).map((r) => ({ id: r.url, mark: ciLabel(r.state), title: r.title || r.name, right: `${repoName(r.repo)} · ${r.branch}`, tone: toneOf(r.state), go: { kind: "run" as const, text: r.url } })) });
     // 배포 묶음은 문제 있는 줄만 색을 입힌다. 멀쩡한 앱이 다 초록이면 정작 볼 줄이 묻힌다
+    // SQL 장부: 운영에 아직 안 돌린 것과 확인 전인 것. 줄을 누르면 그 레포의 장부를 연다
+    const sqlRows = Object.entries(sqlRef.current).flatMap(([repo, { items, board }]) =>
+      [...pending(items), ...drafts(items)].map((i) => ({ id: repo + i.id, mark: i.draft ? tr("확인 전") : i.phase === "before" ? tr("배포 전") : i.phase === "after" ? tr("배포 후") : "SQL", title: i.note || i.sql.split("\n").find((l) => l.trim() && !l.trim().startsWith("--")) || i.sql, right: `${repo} · ${i.ver}`, tone: !i.draft && i.phase === "before" ? "wait" : "", go: { kind: "file" as const, text: board } })),
+    );
+    if (sqlRows.length) panels.push({ id: "sql", title: tr("SQL 장부"), rows: sqlRows });
     if (config.argoWatch && argoApps.length) panels.push({ id: "deploy", title: tr("배포"), alert: true, rows: argoApps.map((a) => ({ id: argoId(a), mark: argoTone(a) === "ok" ? argoMark(a) : `${argoMark(a)} ${a.health || a.sync}`, title: a.name, right: [a.env, deployedRef(a, config.argoTagCommit).tag].filter(Boolean).join(" · "), tone: argoTone(a) === "ok" ? "" : toneOf(argoTone(a)), go: { kind: "deploy" as const, text: argoId(a) } })) });
     return {
       at: Date.now(),
@@ -1947,6 +2008,7 @@ export default function App() {
     };
     // 둘러보는 묶음의 줄: 메인 창을 앞으로 꺼내 그 화면을 연다
     if (d.kind === "ticket" && d.text) return setTicketShown(d.text), front();
+    if (d.kind === "file" && d.text) return openFile({ path: d.text }), front();
     if (d.kind === "pr" && d.text) {
       const pr = prOf(d.text);
       return pr && openPr(pr), front();
@@ -2397,6 +2459,7 @@ export default function App() {
         // 폴더가 방금 바뀌었으면 시작할 때 찍은 것은 옛 폴더의 것이라 쓰지 않는다
         const [was0, sig0, from0] = [dirOf(o), turnSig.current[o.key], turnFrom.current[o.key]];
         void findWorkdir(o).then(() => (dirOf(o) === was0 ? checkChanges(was0, o.sessionId!, sig0, from0) : checkChanges(dirOf(o), o.sessionId!)));
+        void captureSql(dirOf(o), o.sessionId);
       }
     }
     lastStates.current = states;

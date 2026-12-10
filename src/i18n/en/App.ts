@@ -245,4 +245,9 @@ export default {
   "\"{0}\": PR {1} CI가 깨져 고치라고 보냄": "\"{0}\": CI failed on PR {1}, told it to fix",
   "리뷰 요청 · {0}": "Review request · {0}",
   "끝낸 티켓 · 2주": "Finished tickets · 2 weeks",
+  "\"{0}\"의 답에서 SQL {1}개를 장부({2})에 담음 · 확인 전": "Picked {1} SQL statement(s) from the reply of \"{0}\" into the {2} ledger · to confirm",
+  "확인 전": "To confirm",
+  "배포 전": "Before deploy",
+  "배포 후": "After deploy",
+  "SQL 장부": "SQL ledger",
 } as Record<string, string>;

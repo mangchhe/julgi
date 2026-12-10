@@ -10,6 +10,15 @@ fn home() -> PathBuf {
     PathBuf::from(std::env::var("HOME").unwrap_or_default())
 }
 
+/// 레포 이름. 워크트리에서 불러도 본 레포의 이름이 나오게, 공통 .git 폴더의 부모 폴더 이름을 쓴다 (julgi sql 명령도 같은 식으로 센다)
+#[tauri::command]
+pub fn repo_key(path: String) -> Option<String> {
+    let common = git(&path, &["rev-parse", "--path-format=absolute", "--git-common-dir"])?;
+    let common = std::path::Path::new(&common);
+    let root = if common.file_name()? == ".git" { common.parent()? } else { common };
+    Some(root.file_name()?.to_string_lossy().into_owned())
+}
+
 fn git(dir: &str, args: &[&str]) -> Option<String> {
     Command::new("git")
         .arg("-C")

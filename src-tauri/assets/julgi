@@ -193,6 +193,48 @@ case "${1:-}" in
       *) say "쓰는 법: julgi task add|list|result|redo|cancel" "Usage: julgi task add|list|result|redo|cancel" >&2; exit 1 ;;
     esac
     ;;
+  sql)
+    # SQL 장부: 이 레포에서 환경마다 사람이 돌려야 하는 DDL·DML을 릴리스 버전별로 모은다. 쓰기는 inbox를 거쳐 Julgi가 한다
+    common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || { say "git 레포 안에서만 쓴다" "Only works inside a git repo" >&2; exit 1; }
+    repo=$(basename "${common%/.git}")
+    BOARD="$ROOT/sql-$(printf '%s' "$repo" | LC_ALL=C sed 's/[^A-Za-z0-9_.-]/_/g').md"
+    case "${2:-status}" in
+      add)
+        phase=""; shift 2
+        while [ "${1:-}" = "--before" ] || [ "${1:-}" = "--after" ]; do phase="${1#--}"; shift; done
+        [ -n "${1:-}" ] || { say "쓰는 법: julgi sql add [--before|--after] \"무엇을 왜\" < 파일.sql  (SQL은 표준 입력으로)" "Usage: julgi sql add [--before|--after] \"what and why\" < file.sql  (SQL on standard input)" >&2; exit 1; }
+        body=$(cat); [ -n "$body" ] || { say "SQL이 비었다. 표준 입력으로 넘긴다 (heredoc 또는 < 파일)" "Empty SQL. Pass it on standard input (heredoc or < file)" >&2; exit 1; }
+        id="q$(LC_ALL=C tr -dc 'a-z0-9' < /dev/urandom | head -c 5)"
+        printf '%s\n%s\n' "$(printf '%s' "$1" | tr '\n' ' ')" "$body" | ask sql "$repo|$id|$phase"
+        say "장부($repo)의 next에 $id 로 담았다. 환경에 돌린 뒤 julgi sql mark $id <환경> 을 부른다." "Added to the $repo ledger under next as $id. After running it on an environment, call julgi sql mark $id <env>."
+        ;;
+      mark)
+        [ -n "${3:-}" ] && [ -n "${4:-}" ] || { say "쓰는 법: julgi sql mark <id> <환경>   예: julgi sql mark q1a2b dev" "Usage: julgi sql mark <id> <env>   e.g. julgi sql mark q1a2b dev" >&2; exit 1; }
+        printf '' | ask sqlmark "$repo|$3|$4"
+        say "$3 을 $4 에 적용한 것으로 적었다." "Recorded $3 as applied to $4."
+        ;;
+      ok|drop)
+        [ -n "${3:-}" ] || { say "쓰는 법: julgi sql ok|drop <id>" "Usage: julgi sql ok|drop <id>" >&2; exit 1; }
+        printf '' | ask sqlset "$repo|$3|$2"
+        [ "$2" = ok ] && say "$3 을 확인했다(돌릴 것으로 남는다)." "Confirmed $3 (it stays as something to run)." || say "$3 을 장부에서 뺐다." "Dropped $3 from the ledger."
+        ;;
+      cut)
+        [ -n "${3:-}" ] || { say "쓰는 법: julgi sql cut <버전>   next에 모인 것을 그 버전으로 묶는다" "Usage: julgi sql cut <version>   groups what is under next into that version" >&2; exit 1; }
+        printf '' | ask sqlcut "$repo|$3"
+        say "next를 $3 으로 묶었다." "Grouped next into $3."
+        ;;
+      status)
+        printf '' | ask sqlboard "$repo" 2>/dev/null
+        [ -s "$BOARD" ] && cat "$BOARD" || say "(장부($repo)에 아직 모인 SQL이 없다)" "(no SQL in the $repo ledger yet)"
+        ;;
+      bundle)
+        [ -s "$BOARD" ] || { say "(장부($repo)에 아직 모인 SQL이 없다)" "(no SQL in the $repo ledger yet)"; exit 0; }
+        ver="${3:-next}"
+        awk -v v="$ver" '/^## / { on = (index($0, "## " v) == 1) } on' "$BOARD"
+        ;;
+      *) say "쓰는 법: julgi sql add|mark|ok|drop|cut|status|bundle" "Usage: julgi sql add|mark|ok|drop|cut|status|bundle" >&2; exit 1 ;;
+    esac
+    ;;
   whoami)
     need_me
     line=$(mine)
@@ -216,6 +258,9 @@ julgi fix <id> "본문"       틀린 브레인 노트 고치기
 julgi forget <id> "이유"    성립하지 않는 브레인 노트 지우기
 julgi map [글]              레포 지도: 다른 레포가 어디 있고 무엇을 하는지
 julgi task add <레포> "일"  일감을 다른 세션에 맡기기 (끝나면 결과가 이 세션으로 온다)
+julgi sql add [--before|--after] "설명" < x.sql   이 레포의 SQL 장부(next)에 DDL·DML 담기
+julgi sql mark <id> <환경>  그 SQL을 그 환경에 돌렸다고 적기
+julgi sql status            장부: 버전별·환경별 적용 여부와 SQL 원문 (ok/drop/cut/bundle도 있다)
 julgi task list             내가 맡긴 일감들
 julgi task result <id>      끝난 일감의 결과 전체
 julgi task redo <id> "말"   같은 세션에 이어서 시키기
@@ -239,6 +284,9 @@ julgi fix <id> "body"        correct a wrong brain note
 julgi forget <id> "why"      delete a brain note that no longer holds
 julgi map [text]             repo map: where the other repos are and what they do
 julgi task add <repo> "work" hand a task to another session (the result comes back here)
+julgi sql add [--before|--after] "why" < x.sql   put DDL/DML into this repo's SQL ledger (next)
+julgi sql mark <id> <env>   record that the SQL was run on that environment
+julgi sql status            ledger: per version and environment, with the SQL (also ok/drop/cut/bundle)
 julgi task list              tasks I handed out
 julgi task result <id>       full result of a finished task
 julgi task redo <id> "ask"   send follow-up work to the same session

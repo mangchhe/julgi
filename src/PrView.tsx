@@ -1,6 +1,7 @@
 import Hint from "./Hint";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { fold, loadSql, pending } from "./sqlbook";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { langOf, paint, parse, Line } from "./CodeReview";
 import { md } from "./md";
@@ -106,6 +107,14 @@ export default function PrView({ target, onClose, inline = false, autoFocus = tr
   const [method, setMethod] = useState("squash");
   const [dropBranch, setDropBranch] = useState(true);
   const box = useRef<HTMLDivElement>(null);
+  // 머지 전에 볼 것: 이 레포의 SQL 장부에서 운영에 아직 안 돌린 것 (배포 전에 돌릴 것이 몇 개인지)
+  const [sqlWait, setSqlWait] = useState<[number, number]>([0, 0]);
+  useEffect(() => {
+    void loadSql(target.repo.replace(/^.*\//, "")).then((events) => {
+      const wait = pending(fold(events));
+      setSqlWait([wait.length, wait.filter((i) => i.phase === "before").length]);
+    });
+  }, [target.repo]);
   // 떠 있는 창: 제목줄을 끌어 옮긴다. 처음 자리(가운데)에서 얼마나 옮겼는지
   const [pos, setPos] = useState<[number, number]>([0, 0]);
   const drag = (e: React.MouseEvent) => {
@@ -340,6 +349,7 @@ export default function PrView({ target, onClose, inline = false, autoFocus = tr
             <div className="pr-merge">
               {view.mergeable === "CONFLICTING" && <b className="pr-bad">{tr`충돌이 있어 머지할 수 없다. 브랜치를 먼저 맞춘다.`}</b>}
               {checks && checks.fail > 0 && <b className="pr-bad">{tr`CI가 ${checks.fail}개 실패한 상태다.`}</b>}
+              {sqlWait[0] > 0 && <b className="pr-bad">{sqlWait[1] ? tr`운영에 안 돌린 SQL ${sqlWait[0]}개, 그중 배포 전에 돌릴 것 ${sqlWait[1]}개. 관제 화면의 SQL 장부를 먼저 본다.` : tr`운영에 안 돌린 SQL ${sqlWait[0]}개가 장부에 있다.`}</b>}
               <span className="set-seg">
                 {METHODS.map(([value, label]) => (
                   <button key={value} type="button" tabIndex={-1} className={method === value ? "yes" : ""} onClick={() => setMethod(value)}>

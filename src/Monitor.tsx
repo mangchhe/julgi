@@ -55,7 +55,7 @@ export type MonitorState = {
 /** 둘러보는 묶음 하나. alert: 나쁜 줄이 있으면 맨 위 브리핑에도 올린다. 줄의 go: 누르면 메인 창에 시킬 것 */
 export type MonitorPanel = { id: string; title: string; alert?: boolean; folded?: boolean; rows: { id: string; mark: string; title: string; right: string; tone: string; go: MonitorDo }[] };
 /** 관제 창이 메인 창에 시키는 것. 답하기·읽음·던지기는 메인 창이 늘 하던 길로 한다 */
-export type MonitorDo = { kind: "show" | "answer" | "read" | "throw" | "press" | "ticket" | "pr" | "run" | "deploy"; key?: string; text?: string };
+export type MonitorDo = { kind: "show" | "answer" | "read" | "throw" | "press" | "ticket" | "pr" | "run" | "deploy" | "file"; key?: string; text?: string };
 
 const go = (d: MonitorDo) => void emitTo("main", "monitor-do", d);
 const busy = (s: string) => s === "run" || s === "hold";

@@ -294,7 +294,7 @@ const EN = {
   "응, 진행해": "Yes, go ahead", "계속해": "Continue", "아니, 멈춰": "No, stop", "다시 설명해 줘": "Explain again",
   "앞의 {0}줄 더 보기": "Show {0} earlier lines", "읽는 중": "Loading",
   "일하는 중이다. 답이 오면 여기에 뜬다.": "Working. The reply will appear here.",
-  "지금 화면": "On screen now", "웹에서 열기": "Open on the web", "맨 아래로": "Jump to bottom", "터미널": "Terminal", "요약": "Summary", "다시 보기": "Resume", "터미널을 여는 중": "Opening the terminal",
+  "지금 화면": "On screen now", "SQL 장부": "SQL ledger", "{0} · 운영 미적용 {1}건": "{0} · {1} not on production", " (배포 전 {0})": " ({0} before deploy)", " · 확인 전 {0}": " · {0} to confirm", "웹에서 열기": "Open on the web", "맨 아래로": "Jump to bottom", "터미널": "Terminal", "요약": "Summary", "다시 보기": "Resume", "터미널을 여는 중": "Opening the terminal",
   "맥에서 쓰는 중이라 멈췄다.": "Paused: in use on the Mac.", "이 터미널은 끝났다.": "This terminal has ended.", "터미널을 열지 못했다.": "Could not open the terminal.",
   "진행 과정 {0}": "Steps {0}", "골랐다: {0}": "Chose: {0}", "물음이 바뀌었다. 다시 본다": "The question changed. Refreshing", "멈추기": "Stop", "한 번 더 누르면 멈춘다": "Tap again to stop", "멈추라고 했다": "Told it to stop", "변경 보기": "Changes", "변경": "Changes", "파일 {0}": "{0} files", "길어서 앞부분만": "truncated", "… {0}줄 더": "… {0} more lines", "바뀐 것이 없다": "No changes", "변경을 읽지 못했다": "Could not read the changes", "잠든 세션": "Sleeping", "깨우기": "Wake", "깨우는 중. 열리면 바로 보여 준다": "Waking it. It opens here when ready", "깨우지 못했다": "Could not wake it", "모델: Opus": "Model: Opus", "모델: Sonnet": "Model: Sonnet", "모드 바꾸기": "Switch mode", "모드를 바꿨다": "Mode switched", "접기": "Less", "더 ⋯": "More ⋯", "그림을 올리는 중": "Uploading the picture", "그림: {0}": "Picture: {0}", "그림을 붙였다": "Picture attached", "그림을 올리지 못했다": "Could not upload the picture", "진행 중 · {0}": "Working · {0}", "보냈다. 시작을 기다리는 중": "Sent. Waiting for it to start", "생각하는 중": "Thinking", "읽음": "Read", "실행": "Run", "고침": "Edit", "씀": "Write", "찾음": "Search", "맡김": "Agent", "웹": "Web",
   "마지막 답을 읽지 못했다.": "Could not read the last reply.", "읽지 못했다.": "Could not read it.",
@@ -666,6 +666,13 @@ function paintHome() {
     hero.append(meters);
   }
   const nodes = [hero];
+  // SQL 장부: 운영에 아직 안 돌린 SQL이 있는 레포. 배포 전에 돌릴 것이 있으면 그 수도
+  const sql = (state.sql || []).filter((x) => x.pending || x.drafts);
+  if (sql.length) {
+    const card = el("div", "card");
+    for (const x of sql) { const r = el("div", "act"); r.append(el("span", "kind", "SQL"), document.createTextNode(T("{0} · 운영 미적용 {1}건", x.repo, x.pending) + (x.before ? T(" (배포 전 {0})", x.before) : "") + (x.drafts ? T(" · 확인 전 {0}", x.drafts) : ""))); card.append(r); }
+    nodes.push(el("h2", "", T("SQL 장부")), card);
+  }
   nodes.push(...section(T("내 차례"), "mine", waiting, (s) => {
     const b = el("div", "need"); b.setAttribute("role", "button"); b.tabIndex = 0;
     const name = el("div", "name"); name.append(el("b", "", s.name)); name.insertAdjacentHTML("beforeend", CHEV);
