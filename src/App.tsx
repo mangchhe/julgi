@@ -6,7 +6,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Effect, EffectState, getCurrentWindow } from "@tauri-apps/api/window";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
-import type { MonitorDo, MonitorState } from "./Monitor";
+import type { MonitorDo, MonitorPanel, MonitorState } from "./Monitor";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import Help from "./Help";
 import Board, { BoardRow, Lane, Stage } from "./Board";
@@ -35,11 +35,11 @@ import TicketView from "./TicketView";
 import StartTicket, { promptOf } from "./StartTicket";
 import { parse as parseDiff } from "./CodeReview";
 import RunView from "./RunView";
-import DeployView from "./DeployView";
-import { ArgoApp, ArgoRepo, ArgoSeen, argoBad, argoId, argoLineOf, argoNews, linkApp, parseRules, setArgoApps, withEnv } from "./argo";
+import DeployView, { argoTone } from "./DeployView";
+import { ArgoApp, ArgoRepo, ArgoSeen, argoBad, argoId, argoLineOf, argoMark, argoNews, deployedRef, linkApp, parseRules, setArgoApps, withEnv } from "./argo";
 import { CiRun, CiState, ciLabel, ciLive, ciNews, ciOrder } from "./ci";
 import { TicketWork, firstKey, JiraConn, keyOfUrl, setKnownKeys, Ticket, TicketFull, TicketSeen, ticketNews, ticketNewsMeta, TicketNewsMeta, quietNews, BugJob, slugOf } from "./jira";
-import { prNo, isLab, newsOf, openPr, prOf, PrStatus, PrTarget, prUrl, repoName, ReviewAsk } from "./pr";
+import { prNo, isLab, newsOf, openPr, prOf, prParts, PrStatus, PrTarget, prUrl, repoName, ReviewAsk } from "./pr";
 import * as terms from "./terms";
 import { rank } from "./route";
 import { commonModel, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Session, TermState, Thread, waiting, withPrompt } from "./model";
@@ -172,6 +172,7 @@ export default function App() {
   const [ticketShown, setTicketShown] = useState<string | null>(null); // 펴 둔 티켓 화면
   const [startTicket, setStartTicket] = useState<TicketFull | null>(null); // "이 티켓으로 시작" 창
   const [tickets, setTickets] = useState<Ticket[]>([]); // 내게 배정된 안 끝난 티켓
+  const [ticketsDone, setTicketsDone] = useState<Ticket[]>([]); // 최근 2주에 끝난 내 티켓 (관제에 접어 둔다)
   const [ticketNewsMap, setTicketNews] = useState<Record<string, string>>({}); // 티켓 키 → 새 소식
   const [ticketQuiet, setTicketQuiet] = useState(new Set<string>()); // 소식이 봇이나 조용히 받기로 한 사람의 댓글뿐인 티켓
   const quietRef = useRef(new Set<string>());
@@ -1855,6 +1856,7 @@ export default function App() {
         return {
           key: o.key,
           id,
+          dir: dirOf(o),
           name: nameOf(o.key),
           repo: repoOf(o.cwd),
           state: st?.state ?? "",
@@ -1874,12 +1876,12 @@ export default function App() {
           lead: tasks.find((t) => t.session === id && open.some((x) => x.sessionId === t.lead))?.lead,
         };
       });
-    const news = [
+    const news: MonitorState["news"] = [
       ...Object.entries(prNews).map(([key, text]) => ({ key, kind: "PR", title: nameOf(key), text })),
-      ...Object.entries(ticketNewsRef.current).map(([key, text]) => ({ kind: tr("티켓"), title: key, text })),
-      ...Object.entries(runNews).map(([url, text]) => ({ kind: "CI", title: runs.find((r) => r.url === url)?.title || url, text })),
-      ...Object.values(mineNews).map((m) => ({ kind: tr("내 PR"), title: `${repoName(m.repository.nameWithOwner)} #${m.number}`, text: m.news })),
-      ...asks.map((a) => ({ kind: tr("리뷰 요청"), title: `${repoName(a.repository.nameWithOwner)} #${a.number}`, text: a.title })),
+      ...Object.entries(ticketNewsRef.current).map(([key, text]) => ({ kind: tr("티켓"), title: [key, tickets.find((t) => t.key === key)?.title].filter(Boolean).join(" "), text, go: { kind: "ticket" as const, text: key } })),
+      ...Object.entries(runNews).map(([url, text]) => ({ kind: "CI", title: runs.find((r) => r.url === url)?.title || url, text, go: { kind: "run" as const, text: url } })),
+      ...Object.values(mineNews).map((m) => ({ kind: tr("내 PR"), title: `${repoName(m.repository.nameWithOwner)} #${m.number} ${m.title}`, text: m.news, go: { kind: "pr" as const, text: m.url } })),
+      ...asks.map((a) => ({ kind: tr("리뷰 요청"), title: `${repoName(a.repository.nameWithOwner)} #${a.number}`, text: a.title, go: { kind: "pr" as const, text: a.url } })),
     ].slice(0, 20);
     // 울리는 Datadog 모니터는 맨 위에. 누르면 세션에 조사를 맡긴다
     news.unshift(
@@ -1891,8 +1893,33 @@ export default function App() {
       })),
     );
     const openKey = (id?: string) => (id && open.some((o) => o.sessionId === id) ? "c:" + id : undefined);
+    // 둘러볼 묶음들. 연결해 둔 것만 넣는다. 줄을 누르면 메인 창의 그 화면이 열린다
+    const panels: MonitorPanel[] = [];
+    if (config.jiraSite)
+      panels.push({
+        id: "ticket",
+        title: tr("티켓"),
+        // 내가 먼저 볼 것부터(내 할 일 → 도는 중 → 남 기다림 → 시작 안 함)
+        rows: tickets.map((t) => ({ t, w: ticketWork(t) })).sort((a, b) => a.w.rank - b.w.rank).slice(0, 30).map(({ t, w }) => ({ id: t.key, mark: t.key, title: t.title, right: [ticketNewsRef.current[t.key], w.step || t.status].filter(Boolean).join(" · "), tone: ticketNewsRef.current[t.key] || w.rank === 0 ? "wait" : "", go: { kind: "ticket" as const, text: t.key } })),
+      });
+    if (config.jiraSite && ticketsDone.length) panels.push({ id: "ticket-done", title: tr("끝낸 티켓 · 2주"), folded: true, rows: ticketsDone.map((t) => ({ id: t.key, mark: t.key, title: t.title, right: `${t.status} · ${ago(Date.parse(t.updated) / 1000)}`, tone: "", go: { kind: "ticket" as const, text: t.key } })) });
+    if (config.prWatch !== "off" || config.reviewAsks) {
+      const seenPr = new Set<string>();
+      const rows = workGroups().filter((g) => g.id !== "session" || config.prWatch !== "mine").flatMap((g) => g.rows).filter((r) => r.status?.state !== "MERGED" && r.status?.state !== "CLOSED" && !seenPr.has(prUrl(r.target)) && seenPr.add(prUrl(r.target)));
+      const badPr = (s?: PrStatus) => s?.ci === "FAILURE" || s?.ci === "ERROR" || s?.decision === "CHANGES_REQUESTED";
+      panels.push({
+        id: "pr",
+        title: "PR",
+        rows: rows.slice(0, 30).map((r) => ({ id: prUrl(r.target), mark: `${repoName(r.target.repo)} ${prNo(r.target)}`, title: r.title, right: r.ask ? tr`리뷰 요청 · ${r.by}` : [r.news, ...(r.status ? prParts(r.status).map((p) => p[0]) : [])].filter((x, i, all) => x && all.indexOf(x) === i).join(" · "), tone: r.ask || r.news ? (badPr(r.status) ? "bad" : "wait") : badPr(r.status) ? "bad" : r.status?.decision === "APPROVED" ? "ok" : "", go: { kind: "pr" as const, text: prUrl(r.target) } })),
+      });
+    }
+    const toneOf = (s: string) => (s === "fail" ? "bad" : s === "run" || s === "queued" ? "wait" : s === "ok" ? "ok" : "");
+    if (config.ciWatch) panels.push({ id: "ci", title: "CI", alert: true, rows: [...runs].sort(ciOrder).slice(0, 15).map((r) => ({ id: r.url, mark: ciLabel(r.state), title: r.title || r.name, right: `${repoName(r.repo)} · ${r.branch}`, tone: toneOf(r.state), go: { kind: "run" as const, text: r.url } })) });
+    // 배포 묶음은 문제 있는 줄만 색을 입힌다. 멀쩡한 앱이 다 초록이면 정작 볼 줄이 묻힌다
+    if (config.argoWatch && argoApps.length) panels.push({ id: "deploy", title: tr("배포"), alert: true, rows: argoApps.map((a) => ({ id: argoId(a), mark: argoTone(a) === "ok" ? argoMark(a) : `${argoMark(a)} ${a.health || a.sync}`, title: a.name, right: [a.env, deployedRef(a, config.argoTagCommit).tag].filter(Boolean).join(" · "), tone: argoTone(a) === "ok" ? "" : toneOf(argoTone(a)), go: { kind: "deploy" as const, text: argoId(a) } })) });
     return {
       at: Date.now(),
+      panels,
       theme: config.theme,
       sessions,
       usage: config.usage || config.codexUsage ? (usageRef.current ?? []).map((u) => ({ name: u.name, used: u.used })) : [],
@@ -1914,12 +1941,20 @@ export default function App() {
     const key = d.key ?? "";
     const o = open.find((x) => x.key === key);
     if (d.kind === "throw" && d.text) return setThrowing(d.text), setMoving(""), setOverlay("send");
-    if (!o) return;
-    if (d.kind === "show") {
-      show(key);
+    const front = () => {
       const win = getCurrentWindow();
-      return void win.unminimize().then(() => win.show()).then(() => win.setFocus()).catch(() => {});
+      void win.unminimize().then(() => win.show()).then(() => win.setFocus()).catch(() => {});
+    };
+    // 둘러보는 묶음의 줄: 메인 창을 앞으로 꺼내 그 화면을 연다
+    if (d.kind === "ticket" && d.text) return setTicketShown(d.text), front();
+    if (d.kind === "pr" && d.text) {
+      const pr = prOf(d.text);
+      return pr && openPr(pr), front();
     }
+    if (d.kind === "run" && d.text) return setDeployShown(""), setRunShown(d.text), setOverlay("work"), front();
+    if (d.kind === "deploy" && d.text) return setRunShown(""), setDeployShown(d.text), setOverlay("work"), front();
+    if (!o) return;
+    if (d.kind === "show") return show(key), front();
     if (d.kind === "answer" && d.text) {
       deliver(key, d.text);
       return record("답함", tr`관제 창에서 "${nameOf(key)}"에 답함: ${d.text.slice(0, 80)}`, o.sessionId); // i18n-ok
@@ -3213,6 +3248,8 @@ export default function App() {
       const list = await invoke<Ticket[]>("jira_mine", { conn: jiraConn() }).catch(() => null);
       if (!list) return;
       setTickets(list);
+      // ponytail: 끝난 날이 아니라 고친 날로 거른다(resolved는 워크플로에 따라 비어 있다). 오래 전에 끝난 티켓에 코멘트가 달리면 섞여 나온다
+      void invoke<Ticket[]>("jira_search", { conn: jiraConn(), jql: "assignee = currentUser() AND statusCategory = Done AND updated >= -14d ORDER BY updated DESC", limit: 30 }).then(setTicketsDone, () => {});
       void actions.current.checkEnded(new Set(list.map((t) => t.key)));
       const first = Object.keys(jiraSeen.current).length === 0;
       const next: Record<string, TicketSeen> = {};
@@ -3535,7 +3572,8 @@ export default function App() {
           }
           return;
         }
-        const x = e.payload.position.x / window.devicePixelRatio;
+        // macOS에서는 이름만 PhysicalPosition이고 실제로는 화면 점(논리 좌표)으로 온다. 배율로 나누면 레티나에서 절반이 되어 왼쪽 칸에 들어간다
+        const x = e.payload.position.x;
         const at = paneEls.current.findIndex((el) => {
           const rect = el?.getBoundingClientRect();
           return rect && rect.width > 0 && x >= rect.left && x < rect.right;

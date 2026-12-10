@@ -4,7 +4,7 @@ import { emitTo, listen } from "@tauri-apps/api/event";
 import { ProgressLines } from "./Threads";
 import { question } from "./Queue";
 import { applyTheme } from "./themes";
-import { Progress, hueOf } from "./model";
+import { Progress, ago, hueOf } from "./model";
 import { STAGE, type Stage } from "./Board";
 import { tr } from "./i18n";
 import "./App.css";
@@ -13,6 +13,8 @@ import "./App.css";
 export type MonitorCard = {
   key: string;
   id: string;
+  /** 작업 폴더. 고른 세션의 깃 현황을 읽는 데 쓴다 */
+  dir?: string;
   name: string;
   repo: string;
   state: string;
@@ -42,14 +44,18 @@ export type MonitorState = {
   sessions: MonitorCard[];
   usage: { name: string; used: number }[];
   /** ask: 누르면 이 말로 일을 던진다(울리는 Datadog 모니터 조사 같은) */
-  news: { key?: string; kind: string; title: string; text: string; ask?: string }[];
+  news: { key?: string; kind: string; title: string; text: string; ask?: string; go?: MonitorDo }[];
   acts: { at: number; kind: string; text: string; key?: string }[];
   ruleRuns: number;
   today: Record<string, number>;
   started: number;
+  /** 둘러볼 것들: 티켓, PR, CI 실행, 배포. 연결해 둔 것만 온다 */
+  panels: MonitorPanel[];
 };
+/** 둘러보는 묶음 하나. alert: 나쁜 줄이 있으면 맨 위 브리핑에도 올린다. 줄의 go: 누르면 메인 창에 시킬 것 */
+export type MonitorPanel = { id: string; title: string; alert?: boolean; folded?: boolean; rows: { id: string; mark: string; title: string; right: string; tone: string; go: MonitorDo }[] };
 /** 관제 창이 메인 창에 시키는 것. 답하기·읽음·던지기는 메인 창이 늘 하던 길로 한다 */
-export type MonitorDo = { kind: "show" | "answer" | "read" | "throw" | "press"; key?: string; text?: string };
+export type MonitorDo = { kind: "show" | "answer" | "read" | "throw" | "press" | "ticket" | "pr" | "run" | "deploy"; key?: string; text?: string };
 
 const go = (d: MonitorDo) => void emitTo("main", "monitor-do", d);
 const busy = (s: string) => s === "run" || s === "hold";
@@ -61,15 +67,13 @@ const took = (ms: number) => {
 };
 
 /**
- * 관제 창 (⌘⇧M). 다른 모니터에 띄워 두고, 메인 창으로 가지 않고도 일을 던지고, 묻는 말에 답하고, 무엇이 돌아가는지 본다.
- * 맨 위는 지금 챙길 것 몇 줄, 왼쪽은 한 줄이 한 세션인 표(단추로 함대 지도와 바꾼다), 오른쪽은 내 차례·소식·기록이다.
+ * 관제 창 (⌘⇧M). 다른 모니터에 띄워 두고 형편을 파악하는 곳이다: 세션이 어디까지 왔나, 진행할 티켓, 봐야 할 PR과 CI, 배포가 됐나.
+ * 일을 던지는 것은 메인 창의 터미널(⌘L)에서 한다. 여기서는 보고, 묻는 말에 답하고, 눌러서 메인 창의 그 자리로 간다.
+ * 맨 위는 지금 챙길 것 몇 줄, 왼쪽은 세션 표와 둘러볼 묶음들(단추로 함대 지도와 바꾼다), 오른쪽은 내 차례·소식·기록이다.
  * 데이터는 메인 창이 보내 준 것만 쓴다. 모델을 부르지 않고, 내 차례 카드의 마지막 답 하나만 직접 읽는다
  */
 export default function Monitor() {
   const [st, setSt] = useState<MonitorState | null>(null);
-  const [text, setText] = useState("");
-  const [sent, setSent] = useState<{ text: string; at: number } | null>(null);
-  const box = useRef<HTMLTextAreaElement>(null);
   // 지도·브리핑·결재함이 함께 가리키는 함선
   const [picked, setPicked] = useState("");
   // 왼쪽을 표로 볼지 함대 지도로 볼지. 이 창에서만 쓰는 취향이라 여기 적어 둔다
@@ -79,12 +83,7 @@ export default function Monitor() {
     void emitTo("main", "monitor-hello", null);
     const bye = () => void emitTo("main", "monitor-bye", null);
     window.addEventListener("beforeunload", bye);
-    // 창을 보면 바로 칠 수 있게. 다른 칸에서 치는 중이면 두고, "/"는 어디서든 명령 칸으로
-    const focus = () => !(document.activeElement instanceof HTMLTextAreaElement) && box.current?.focus();
-    const slash = (e: KeyboardEvent) => e.key === "/" && !(document.activeElement instanceof HTMLTextAreaElement) && (e.preventDefault(), box.current?.focus());
-    window.addEventListener("focus", focus);
-    window.addEventListener("keydown", slash);
-    return () => (void off.then((f) => f()), window.removeEventListener("beforeunload", bye), window.removeEventListener("focus", focus), window.removeEventListener("keydown", slash));
+    return () => (void off.then((f) => f()), window.removeEventListener("beforeunload", bye));
   }, []);
   useEffect(() => void (st?.theme && applyTheme(st.theme)), [st?.theme]);
   // 시계와 경과 시간이 흐르게
@@ -99,29 +98,24 @@ export default function Monitor() {
   const working = st.sessions.filter((c) => !c.calls && busy(c.state)).sort((a, b) => a.since - b.since);
   const oldest = calls[0];
   // 브리핑: 지금 챙길 것을 급한 순서로 몇 줄. 누르면 그 함선을 고른다. 모델 없이 이미 받은 것으로만 만든다
-  const brief: { text: string; tone: "wait" | "bad" | "run" | ""; key?: string }[] = [];
+  const brief: { text: string; tone: "wait" | "bad" | "run" | ""; key?: string; go?: MonitorDo }[] = [];
   if (oldest) brief.push({ tone: "wait", key: oldest.key, text: calls.length > 1 ? tr`내 차례 ${calls.length}건. 가장 오래된 것은 "${oldest.name}" (${took(now - oldest.since)})` : tr`"${oldest.name}"이 답을 기다린다 (${took(now - oldest.since)})` });
   for (const c of st.sessions.filter((c) => c.stage === "cifail")) brief.push({ tone: "bad", key: c.key, text: tr`"${c.name}" CI가 깨졌다` });
   for (const c of st.sessions.filter((c) => c.stage === "changes")) brief.push({ tone: "bad", key: c.key, text: tr`"${c.name}"에 수정 요청이 왔다` });
   const alarms = st.news.filter((n) => n.kind === "DD");
+  for (const p of st.panels.filter((p) => p.alert)) {
+    const bad = p.rows.filter((r) => r.tone === "bad");
+    if (bad.length) brief.push({ tone: "bad", go: bad[0].go, text: tr`${p.title} 문제 ${bad.length}건: "${bad[0].title}"` });
+  }
   if (alarms.length) brief.push({ tone: "bad", text: tr`Datadog 경보 ${alarms.length}건: "${alarms[0].title}"` });
   for (const u of st.usage.filter((u) => u.used >= 90)) brief.push({ tone: "bad", text: tr`${u.name} 사용량 ${u.used.toFixed(0)}%. 곧 한도다` });
-  if (!brief.length) brief.push({ tone: working.length ? "run" : "", text: working.length ? tr`${working.length}개 일하는 중. 나를 기다리는 것은 없다` : tr`조용하다. 아래에 일을 던지면 된다` });
-  const throwIt = () => {
-    const t = text.trim();
-    if (!t) return;
-    go({ kind: "throw", text: t });
-    setSent({ text: t.split("\n")[0].slice(0, 80), at: Date.now() });
-    setText("");
-  };
-  // 던진 뒤 Julgi가 어디로 보냈는지: 던진 뒤에 생긴 "보냄" 기록
-  const routed = sent && st.acts.find((a) => a.at >= sent.at - 1000 && /^(보냄|Sent)$/.test(a.kind)); // i18n-ok
+  if (!brief.length) brief.push({ tone: working.length ? "run" : "", text: working.length ? tr`${working.length}개 일하는 중. 나를 기다리는 것은 없다` : tr`기다리는 것이 없다` });
   return (
     <div className="mon">
       <header className="mon-top">
         <div className="mon-brief">
-          {brief.slice(0, 3).map((b, i) => (
-            <p key={i} className={b.tone + (b.key ? " link" : "")} onClick={() => b.key && setPicked(b.key)}>
+          {brief.slice(0, 4).map((b, i) => (
+            <p key={i} className={b.tone + (b.key || b.go ? " link" : "")} onClick={() => (b.go ? go(b.go) : b.key && setPicked(b.key))}>
               {b.text}
             </p>
           ))}
@@ -143,28 +137,7 @@ export default function Monitor() {
         </button>
       </header>
 
-      <div className="mon-cmd">
-        <span className="mon-prompt">›</span>
-        <textarea
-          ref={box}
-          rows={1}
-          autoFocus
-          value={text}
-          placeholder={tr`무엇을 할까? Enter면 Julgi가 맞는 세션을 골라 보낸다 · ⇧Enter 줄바꿈 · / 로 여기 오기`}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            // 빈 채로 누른 ↑↓·Enter·Tab은 표를 움직이는 키다(Fleet이 받는다)
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && text.trim()) e.preventDefault(), e.stopPropagation(), throwIt();
-          }}
-        />
-        {sent && (
-          <small className="mon-sent">
-            {routed ? routed.text : tr`보낼 곳을 정하는 중 · "${sent.text}"`}
-          </small>
-        )}
-      </div>
-
-      <Fleet st={st} now={now} view={view} picked={picked} setPicked={setPicked} onSent={(t) => setSent({ text: t.slice(0, 80), at: Date.now() })} />
+      <Fleet st={st} now={now} view={view} picked={picked} setPicked={setPicked} />
     </div>
   );
 }
@@ -190,7 +163,7 @@ const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" 
  * 나를 기다리는 함선은 주황 신호를 보내고, 쉬는 함선은 불을 끄고 떠 있다. 조율 세션이 맡긴 일감은 작은 위성으로 붙는다.
  * 함선을 고르면 오른쪽 지휘 패널에서 답하거나 임무를 본다. 터미널 글·모델·파일 같은 속사정은 보여 주지 않는다
  */
-function Fleet({ st, now, view, picked: pickedKey, setPicked, onSent }: { st: MonitorState; now: number; view: string; picked: string; setPicked: (key: string) => void; onSent: (title: string) => void }) {
+function Fleet({ st, now, view, picked: pickedKey, setPicked }: { st: MonitorState; now: number; view: string; picked: string; setPicked: (key: string) => void }) {
   const [hover, setHover] = useState("");
   const space = view === "map";
   // 표의 줄 순서: 나를 기다림(오래된 것부터) → 일하는 중 → 나머지(최근 것부터)
@@ -254,6 +227,33 @@ function Fleet({ st, now, view, picked: pickedKey, setPicked, onSent }: { st: Mo
     return { p, ships, r, x: (W - inRow * cw) / 2 + ((i % cols) + 0.5) * cw, y: row * ch + top + r + 54 };
   });
   const sel = st.sessions.find((c) => c.key === picked);
+  // 고른 세션의 깃 현황: 커밋 안 한 파일, 최근 커밋, 가장 가까운 태그. 변경 숫자가 바뀌거나 15초마다 다시 읽는다
+  const [git, setGit] = useState<MonitorPanel | null>(null);
+  const dir = sel?.dir ?? "";
+  useEffect(() => {
+    if (!dir || space) return setGit(null);
+    let live = true;
+    void Promise.all([invoke<{ branch: string; files: string[]; commits: string[] } | null>("repo_changes", { path: dir }), invoke<[string, string, string, number, string][]>("repo_commits", { path: dir })]).then(
+      ([ch, log]) => {
+        if (!live || !ch) return;
+        const show: MonitorDo = { kind: "show", key: picked };
+        // ponytail: 태그는 최근 커밋 60개 안에서만 찾는다. 더 멀면 안 보인다. 필요하면 git describe를 Rust에 더한다
+        const tagAt = log.findIndex((c) => /(^|, )tag: /.test(c[4]));
+        const tag = tagAt >= 0 ? (/(?:^|, )tag: ([^,]+)/.exec(log[tagAt][4])?.[1] ?? "") + (tagAt ? ` +${tagAt}` : "") : "";
+        setGit({
+          id: "git",
+          title: [tr("깃"), sel?.repo, ch.branch, ch.commits.length ? tr`앞선 커밋 ${ch.commits.length}` : "", tag].filter(Boolean).join(" · "),
+          rows: [
+            ...ch.files.slice(0, 30).map((f) => ({ id: "f" + f, mark: f.slice(0, 2).trim() || "?", title: f.slice(3), right: tr("커밋 안 함"), tone: "wait", go: show })),
+            ...log.slice(0, 8).map((c, i) => ({ id: c[0], mark: c[0].slice(0, 7), title: c[2], right: [/(?:^|, )tag: ([^,]+)/.exec(c[4])?.[1], ago(c[3])].filter(Boolean).join(" · "), tone: i < ch.commits.length ? "ok" : "", go: show })),
+          ],
+        });
+      },
+      () => live && setGit(null),
+    );
+    return () => void (live = false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dir, space, sel?.changed, Math.floor(now / 15000)]);
   const calls = st.sessions.filter((c) => c.calls).sort((a, b) => a.since - b.since);
   // 결재함의 카드를 고르면(지도·브리핑에서) 그 카드가 보이게 굴린다
   useEffect(() => void document.getElementById("call-" + picked)?.scrollIntoView({ block: "nearest", behavior: "smooth" }), [picked]);
@@ -264,7 +264,30 @@ function Fleet({ st, now, view, picked: pickedKey, setPicked, onSent }: { st: Mo
   };
   return (
     <main className="of">
-      {!space && <List rows={list} now={now} picked={picked} setPicked={setPicked} />}
+      {!space && (
+        <div className="mo-left">
+          <List rows={list} now={now} picked={picked} setPicked={setPicked} />
+          <div className="mq-grid">
+            {[...(git ? [git] : []), ...st.panels].map((p) => (
+              <details key={p.id} className="mq" open={!p.folded}>
+                <summary>
+                  {p.title} <em>{p.rows.length}</em>
+                </summary>
+                <div className="mq-body">
+                  {p.rows.length === 0 && <p className="ml-none">{tr`없음`}</p>}
+                  {p.rows.map((r) => (
+                    <div key={r.id} className="mq-row" onClick={() => go(r.go)} title={r.title + "\n" + tr`누르면 메인 창에서 연다`}>
+                      <span className={"mq-mark t-" + r.tone}>{r.mark}</span>
+                      <span className="mq-title">{r.title}</span>
+                      <span className={"mq-right t-" + r.tone}>{r.right}</span>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            ))}
+          </div>
+        </div>
+      )}
       {space && <div className="of-left">
       <div className="of-space">
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={tr`함대 지도`}>
@@ -420,7 +443,7 @@ function Fleet({ st, now, view, picked: pickedKey, setPicked, onSent }: { st: Mo
             type="button"
             className={"mon-news k-" + n.kind.toLowerCase()}
             title={n.ask ? tr`누르면 세션에 조사를 맡긴다` : undefined}
-            onClick={() => (n.ask ? (go({ kind: "throw", text: n.ask }), onSent(n.title)) : n.key && go({ kind: "show", key: n.key }))}
+            onClick={() => (n.ask ? go({ kind: "throw", text: n.ask }) : n.go ? go(n.go) : n.key && go({ kind: "show", key: n.key }))}
           >
             <em>{n.kind}</em>
             <b>{n.title}</b>
@@ -454,11 +477,12 @@ function List({ rows, now, picked, setPicked }: { rows: MonitorCard[]; now: numb
         <span>{tr`작업`}</span>
         <span>{tr`단계`}</span>
         <span>PR · CI</span>
+        <span>{tr`변경`}</span>
         <span>{tr`상태`}</span>
         <span>{tr`지금`}</span>
       </div>
       <div className="ml-body">
-        {rows.length === 0 && <p className="ml-none">{tr`열린 세션이 없다. 위에 일을 던지면 줄이 생긴다`}</p>}
+        {rows.length === 0 && <p className="ml-none">{tr`열린 세션이 없다. 메인 창에서 ⌘L로 일을 던지면 줄이 생긴다`}</p>}
         {rows.map((c) => (
           <div key={c.key} className={"ml-row" + (c.calls ? " calls" : busy(c.state) ? " run" : "") + (picked === c.key ? " on" : "")} onClick={() => setPicked(c.key)} onDoubleClick={() => go({ kind: "show", key: c.key })} title={c.name}>
             <span className="ml-name">
@@ -468,12 +492,13 @@ function List({ rows, now, picked, setPicked }: { rows: MonitorCard[]; now: numb
             </span>
             <span className={"ml-stage s-" + (c.stage ?? "")}>{c.stage ? STAGE[c.stage] : ""}</span>
             <span className={"t-" + (c.pr?.tone ?? "")}>{c.pr?.label ?? ""}</span>
+            <span className="ml-state">{c.changed}</span>
             <span className="ml-state">{c.since > 0 ? `${c.label} · ${took(now - c.since)}` : c.label}</span>
             <span className="ml-last">{last(c)}</span>
           </div>
         ))}
       </div>
-      <p className="ml-keys">{tr`↑↓ 고르기 · Enter 메인 창에서 열기 · Tab 답하기 · 1–9 고르기 · / 일 던지기 · Esc 글 칸에서 나오기`}</p>
+      <p className="ml-keys">{tr`↑↓ 고르기 · Enter 메인 창에서 열기 · Tab 답하기 · 1–9 고르기 · Esc 글 칸에서 나오기`}</p>
     </div>
   );
 }

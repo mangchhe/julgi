@@ -243,4 +243,6 @@ export default {
   "작업 보드에서 \"{0}\"에 답함: {1}": "Replied to \"{0}\" from the work board: {1}",
   "PR {0}의 CI가 깨졌다. 실패한 체크의 로그를 읽고 원인을 찾아 고친 뒤, 같은 검사를 여기서 돌려 확인하고 이 PR의 브랜치에 올린다. 이 PR과 상관없는 실패(흔들리는 테스트, 바깥 서비스 문제)이거나 고치려면 내가 정할 것이 있으면 손대지 말고 무엇인지 알려 준다. 끝나면 원인과 고친 것을 짧게 적는다.": "CI failed on PR {0}. Read the logs of the failing checks, find the cause and fix it, run the same checks here to confirm, then push to this PR's branch. If the failure is unrelated to this PR (a flaky test, an outside service) or fixing it needs a decision from me, change nothing and tell me what it is. When done, briefly say the cause and what you fixed.",
   "\"{0}\": PR {1} CI가 깨져 고치라고 보냄": "\"{0}\": CI failed on PR {1}, told it to fix",
+  "리뷰 요청 · {0}": "Review request · {0}",
+  "끝낸 티켓 · 2주": "Finished tickets · 2 weeks",
 } as Record<string, string>;

@@ -183,14 +183,31 @@ export function create(spec: TermSpec) {
           if (!e.metaKey) return;
           // 파일이면 기본 앱으로, 폴더면 Finder로 열린다
           // 세션 폴더 기준으로 없으면 위 폴더들에서 찾는다(옆 워크트리의 파일). 끝내 없으면 없다고 알린다
-          const first = resolvePath(path, spec.cwd ?? "", home);
-          void invoke<string | null>("path_find", { first, rel: path.replace(/^\.\//, ""), cwd: spec.cwd ?? "" })
-            .then((found) => {
-              if (!found) throw 0;
+          const find = (p: string) => invoke<string | null>("path_find", { first: resolvePath(p, spec.cwd ?? "", home), rel: p.replace(/^\.\//, ""), cwd: spec.cwd ?? "" }).catch(() => null);
+          // 긴 경로는 Claude Code가 줄을 바꿔 적는다(터미널의 줄 넘김이 아니라 진짜 줄바꿈). 줄 끝에서 끊겼으면 다음 줄 앞 토막을,
+          // 줄 맨 앞에서 시작하면 윗줄 끝 토막을 붙인 것부터 찾아본다. 없으면 보이는 그대로
+          const near = (dy: number) => (term.buffer.active.getLine(y - 1 + dy)?.translateToString(true) ?? "").trim();
+          // 줄 전체가 한 토막이면 그 너머로도 이어진다고 보고 더 붙인다(세 줄 넘게 끊긴 경로)
+          const grow = (dir: 1 | -1, on: boolean) => {
+            let out = "";
+            for (let dy = dir; on && Math.abs(dy) <= 6; dy += dir) {
+              const row = near(dy);
+              const tok = row.match(dir > 0 ? /^[^\s"'`()]+/ : /[^\s"'`()]+$/)?.[0] ?? "";
+              out = dir > 0 ? out + tok : tok + out;
+              if (!tok || tok !== row) break;
+            }
+            return out;
+          };
+          const tail = grow(1, end === text.trimEnd().length).replace(/(:\d+)*\.*$/, "");
+          const head = grow(-1, start === text.search(/\S/));
+          void (async () => {
+            for (const p of [head && tail && head + path + tail, tail && path + tail, head && head + path, path]) {
+              const found = p && (await find(p));
               // Julgi 안에서 펴 본다. 글이 아닌 것(그림, 폴더)은 그 창이 밖의 앱으로 넘긴다
-              openFile({ path: found, line });
-            })
-            .catch(() => handlers.onMiss(path));
+              if (found) return openFile({ path: found, line });
+            }
+            handlers.onMiss(path);
+          })();
         }),
       }));
       const all = [...tickets, ...links];

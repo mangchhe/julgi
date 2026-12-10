@@ -1655,14 +1655,14 @@ body.dragging .pane-body { pointer-events: none; }
 .offer button.link { background: none; border: none; color: var(--accent); text-decoration: underline; cursor: pointer; padding: 0 2px; }
 /* 관제 창 (⌘⇧M): 화면을 꽉 채운다. 위는 지금 챙길 것 몇 줄, 그 아래 명령 칸, 아래는 표(또는 지도)와 내 차례 */
 .mo-wait { display: grid; place-items: center; height: 100vh; color: var(--muted); background: var(--bg); }
-.mon { height: 100vh; display: grid; grid-template-rows: auto auto minmax(0, 1fr); background: radial-gradient(1200px 500px at 50% -10%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%), var(--bg); color: var(--ink); font-size: 13px; overflow: hidden; }
-.mon-top { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 20px; padding: 14px 28px 10px; }
+.mon { height: 100vh; display: grid; grid-template-rows: auto minmax(0, 1fr); background: radial-gradient(1200px 500px at 50% -10%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%), var(--bg); color: var(--ink); font-size: 13px; overflow: hidden; }
+.mon-top { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 20px; padding: 14px 28px 12px; }
 .mon-view { font: inherit; font-size: 12px; color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
 .mon-view:hover { color: var(--ink); border-color: var(--muted); }
 /* 표: 고정폭 글꼴로 빽빽하게. 한 줄이 한 세션 */
 .ml { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--surface) 70%, transparent); font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; overflow: hidden; }
 .ml-body { overflow-y: auto; }
-.ml-row { display: grid; grid-template-columns: minmax(180px, 1.2fr) 84px 150px 180px minmax(0, 2fr); gap: 14px; align-items: center; padding: 0 14px; height: 30px; cursor: pointer; border-left: 2px solid transparent; }
+.ml-row { display: grid; grid-template-columns: minmax(180px, 1.2fr) 84px 150px 130px 180px minmax(0, 2fr); gap: 14px; align-items: center; padding: 0 14px; height: 30px; cursor: pointer; border-left: 2px solid transparent; }
 .ml-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ml-th { height: 28px; cursor: default; color: var(--muted); font-size: 11px; letter-spacing: 0.04em; border-bottom: 1px solid var(--line); }
 .ml-row:not(.ml-th):hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
@@ -1681,6 +1681,21 @@ body.dragging .pane-body { pointer-events: none; }
 .ml-last { color: var(--muted); }
 .ml-none { margin: 0; padding: 24px 14px; color: var(--muted); }
 .ml-keys { margin: 0; padding: 7px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+/* 표 아래의 둘러볼 묶음들: 티켓, PR, CI, 배포 */
+.mo-left { min-height: 0; display: grid; grid-template-rows: fit-content(45%) minmax(0, 1fr); gap: 12px; }
+.mq-grid { min-height: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 12px; }
+.mq { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--surface) 70%, transparent); font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; overflow: hidden; }
+.mq summary { cursor: pointer; margin: 0; padding: 7px 14px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; color: var(--muted); border-bottom: 1px solid var(--line); }
+.mq summary em { font-style: normal; color: var(--ink); margin-left: 4px; }
+.mq-body { overflow-y: auto; }
+.mq-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 0 14px; height: 28px; cursor: pointer; }
+.mq-row:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.mq-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mq-mark { color: color-mix(in srgb, var(--ink) 80%, var(--muted)); max-width: 190px; }
+.mq-right { color: var(--muted); max-width: 240px; }
+.mq .t-bad { color: #e5534b; }
+.mq .t-wait { color: var(--wait); }
+.mq .t-ok { color: var(--ok); }
 .mon-uses { display: flex; gap: 16px; flex-wrap: wrap; }
 .mon-use { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
 .mon-use i { width: 70px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; display: inline-block; }
@@ -1688,11 +1703,6 @@ body.dragging .pane-body { pointer-events: none; }
 .mon-use b { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
 .mon-use.mid u { background: var(--wait); }
 .mon-use.high u { background: #e5534b; }
-.mon-cmd { margin: 0 28px 16px; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px; padding: 12px 16px; background: color-mix(in srgb, var(--surface) 85%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); border-radius: 12px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 6%, transparent), 0 10px 30px rgba(0, 0, 0, 0.25); }
-.mon-cmd:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent), 0 10px 30px rgba(0, 0, 0, 0.25); }
-.mon-prompt { color: var(--accent); font-size: 22px; line-height: 1; }
-.mon-cmd textarea { resize: none; border: none; outline: none; background: none; color: var(--ink); font: inherit; font-size: 16px; line-height: 1.5; padding: 0; }
-.mon-sent { grid-column: 2; color: var(--muted); font-size: 12px; margin-top: 4px; }
 .mon-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 8px; row-gap: 2px; align-items: center; cursor: pointer; }
 .mon-head .dot { margin: 0; grid-row: 1; }
 .mon-head b { grid-column: 2; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
