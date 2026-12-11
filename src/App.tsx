@@ -541,7 +541,7 @@ export default function App() {
   const [exists, setExists] = useState<Record<string, boolean>>({});
   const [base, setBase] = useState(""); // 레포가 드러나지 않는 일을 여는 기본 폴더
   const [moving, setMoving] = useState(""); // 다른 줄기로 옮기려는 말
-  const [throwing, setThrowing] = useState(""); // 내 차례에서 넘긴 말(Datadog 조사 등). 보내기 상자에 채워 둔다
+  const [throwing, setThrowing] = useState(""); // 내 차례에서 넘긴 말(Datadog 조사 등). 보내기 상자가 열리자마자 알아서 보낸다
   useEffect(() => void (overlay !== "send" && setThrowing("")), [overlay]);
   const saving = useRef<Promise<void>>(Promise.resolve()); // 설정 파일 쓰기를 한 줄로 세운다
   const learned = useRef<Record<string, number>>({}); // 줄기 id → 브레인에 담을 때 본 기억의 길이
@@ -1472,10 +1472,26 @@ export default function App() {
    * 열려 있는 세션에 말을 보낸다. Julgi를 다시 켠 뒤 아직 한 번도 안 띄운 세션은 터미널이 없다.
    * 그대로 보내면 글이 사라지니, 그때는 글을 들려서 세션을 띄운다
    */
+  /**
+   * 보낸 말이 정말 들어갔나 본다. 붙여넣은 직후의 Enter를 Claude Code가 가끔 놓쳐서 글이 입력창에 남은 채 서 있었다
+   * (12-06 20:22: 보냄 기록은 있는데 그 세션 대화에는 아무것도 안 적혔고, 30초 뒤 같은 말을 새 세션으로 다시 보냈다).
+   * 5초 안에 세션이 받았다는 표시(UserPromptSubmit → 일하는 중)가 없으면 Enter를 한 번 더 누른다.
+   * 보낼 때 이미 일하는 중이었으면 줄 서 있는 것이라 건드리지 않고, 그새 내가 치기 시작했으면 내 글이 나가지 않게 둔다
+   */
+  const confirmSent = (key: string, message: string) => {
+    const at = Date.now();
+    if (live.current.states[key]?.state === "run") return;
+    setTimeout(() => {
+      const st = live.current.states[key];
+      if ((st && st.since >= at - 500) || !terms.opened(key) || terms.drafting(key)) return;
+      terms.send(key, "\r");
+      record("다시 누름", tr`"${nameOf(key).slice(0, 40)}"에 보낸 말이 5초 동안 안 들어가서 Enter를 다시 눌렀다: ${message.split("\n")[0].slice(0, 60)}`, idOfKey(key)); // i18n-ok
+    }, 5000);
+  };
   const deliver = (key: string, text: string) => {
     const o = live.current.open.find((x) => x.key === key);
     if (!o) return;
-    if (terms.opened(key) || !o.sessionId) return void terms.submitWhenClear(key, text);
+    if (terms.opened(key) || !o.sessionId) return void (terms.submitWhenClear(key, text, () => confirmSent(key, text)) || confirmSent(key, text));
     void invoke<string>("data_write", { name: `outbox/${crypto.randomUUID()}.md`, text }).then((file) => {
       terms.dispose(key);
       terms.create({ key, cwd: o.cwd, command: withPrompt(resumeCommand(o.sessionId!), file) });
@@ -2031,10 +2047,23 @@ export default function App() {
     if (!opts.sent) terms.submit(key, config.handoffPrompt);
 
     const startedAt = Date.now();
-    const stop = (message: string) => {
+    /**
+     * delivered가 아니면 갈아타기가 중간에 멈춘 것이다. 이어서 시킬 말(after)이 있었으면 버리지 않는다:
+     * 전에는 토스트만 띄우고 끝나서 말이 사라졌다(11-28 02:35, 12-06 12:44 둘 다 인계 글이 안 와서 멈추고 보낸 말이 어디에도 안 들어감).
+     * 이전 세션이 아직 떠 있으면 거기에 그대로 보내고, 없으면 기록에 남기고 다시 보내기를 권한다
+     */
+    const stop = (message: string, delivered = false) => {
       clearInterval(timer);
       setHanding((list) => list.filter((k) => k !== key));
       say(message);
+      const after = opts.after;
+      if (delivered || !after) return;
+      if (live.current.open.some((x) => x.key === key) && terms.opened(key)) {
+        terms.submitWhenClear(key, after, () => confirmSent(key, after)) || confirmSent(key, after);
+        return record("확인 필요", tr`"${title.slice(0, 40)}" 갈아타기를 그만둬서(${message}) 보내려던 말을 이전 세션에 그대로 보냈다: ${after.split("\n")[0].slice(0, 60)}`, oldId); // i18n-ok
+      }
+      record("확인 필요", tr`"${title.slice(0, 40)}" 갈아타기를 그만둬서(${message}) 보내려던 말이 아직 안 갔다: ${after.split("\n")[0].slice(0, 60)}`, oldId); // i18n-ok
+      setOffer({ text: tr`"${title.slice(0, 40)}"에 보내려던 말이 갈아타기가 멈춰서 안 갔다: ${after.split("\n")[0].slice(0, 60)}`, yes: tr`다시 보내기`, run: () => (setMoving(after), setThrowing(""), setOverlay("send")) });
     };
     const timer = setInterval(() => {
       const state = live.current.states[key];
@@ -2059,7 +2088,7 @@ export default function App() {
             setOpen((list) => [...list, next]);
             split(next.key);
             record("갈래", tr`${title.slice(0, 40)} · 인계 글만 들고 옆 칸에 갈라 나옴`, id); // i18n-ok
-            return stop(tr("인계 글로 갈라 나왔다. 옆 칸에 다른 일을 시키면 된다."));
+            return stop(tr("인계 글로 갈라 나왔다. 옆 칸에 다른 일을 시키면 된다."), true);
           }
           const todo = opts.after ? `\n---\n\n인계를 읽었으면 바로 이어서 할 일:\n\n${opts.after}\n` : ""; // i18n-ok
           const path = await invoke<string>("handoff_write", { id, text: `# 인계: ${title}\n\n이전 세션(${oldId})에서 넘어왔다. 아래를 읽고 이어서 진행한다.\n\n${reply}\n${todo}` }); // i18n-ok
@@ -2088,7 +2117,7 @@ export default function App() {
           // 넘겨준 이전 세션은 재운다. 열어 두면 같은 이름이 둘이 되고, 기다리는 세션으로 잡혀 칸에 다시 올라온다
           close(key, true);
           record("갈아탐", opts.after ? tr`${title.slice(0, 40)} · 인계 글만 들고 새 세션으로, 이어서 보냄. 이전 세션은 재움` : tr`${title.slice(0, 40)} · 인계 글만 들고 새 세션으로. 이전 세션은 재움`, id); // i18n-ok
-          stop(opts.after ? tr`갈아탄 뒤 보냈다 → ${title}` : tr("갈아탔다. 이전 세션은 재웠고 줄기에 남아 있다."));
+          stop(opts.after ? tr`갈아탄 뒤 보냈다 → ${title}` : tr("갈아탔다. 이전 세션은 재웠고 줄기에 남아 있다."), true);
         })();
       }, 800);
     }, 1000);
@@ -2193,7 +2222,8 @@ export default function App() {
     }
     if (openOne && terms.opened(openOne.key)) {
       // 그 세션에 내가 치다 만 글이 있으면 뒤에 붙지 않게, 그 글을 보내거나 지울 때까지 기다린다
-      const held = terms.submitWhenClear(openOne.key, message, () => say(tr`기다리던 글을 보냈다 → ${item.name}`));
+      const held = terms.submitWhenClear(openOne.key, message, () => (say(tr`기다리던 글을 보냈다 → ${item.name}`), confirmSent(openOne.key, message)));
+      if (!held) confirmSent(openOne.key, message);
       if (held) return say(tr`"${item.name.slice(0, 30)}"에 치던 글이 있어서 기다린다. 그 글을 보내거나 지우면 이어서 보낸다`, 6000);
     } else {
       const sessionId = openOne?.sessionId ?? item.session.id;

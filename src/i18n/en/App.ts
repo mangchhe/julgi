@@ -253,4 +253,9 @@ export default {
   "최근 30일에 내가 맡았거나 상태를 바꾼 티켓. 끝난 것도 들어 있다": "Tickets I was assigned or moved in the last 30 days, finished ones included",
   "\"{0}\" 작업 보드에서 읽음": "Read \"{0}\" from the task board",
   "배포 전 SQL": "SQL before deploy",
+  "\"{0}\"에 보낸 말이 5초 동안 안 들어가서 Enter를 다시 눌렀다: {1}": "The message sent to \"{0}\" did not go in for 5 seconds, so Enter was pressed again: {1}",
+  "\"{0}\" 갈아타기를 그만둬서({1}) 보내려던 말을 이전 세션에 그대로 보냈다: {2}": "Handing off \"{0}\" stopped ({1}), so the message went to the previous session as is: {2}",
+  "\"{0}\" 갈아타기를 그만둬서({1}) 보내려던 말이 아직 안 갔다: {2}": "Handing off \"{0}\" stopped ({1}) and the message has not been sent yet: {2}",
+  "\"{0}\"에 보내려던 말이 갈아타기가 멈춰서 안 갔다: {1}": "The message for \"{0}\" was not sent because the handoff stopped: {1}",
+  "다시 보내기": "Send again",
 } as Record<string, string>;
