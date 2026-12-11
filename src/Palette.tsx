@@ -20,6 +20,19 @@ export type Pick =
 
 type Row = { pick: Pick; title: string; meta: string; isNew?: boolean; isLink?: boolean; session?: Session };
 
+/**
+ * 찾는 말이 링크나 세션 ID면 기록에서 찾을 조각. 아니면 "".
+ * 주소에 UUID가 있으면 그것만 찾는다(아티팩트는 claude.ai/artifact/와 공개 주소가 달라도 UUID는 같다). 없으면 프로토콜과 ?·# 뒤를 떼고 찾는다
+ */
+export const linkNeedle = (query: string) => {
+  const q = query.trim();
+  if (/\s/.test(q) || q.length < 8) return "";
+  const uuid = q.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)?.[0];
+  if (uuid) return uuid.toLowerCase();
+  if (!/^(https?:\/\/|www\.)/i.test(q)) return "";
+  return q.replace(/^https?:\/\//i, "").replace(/[?#].*$/, "").replace(/\/+$/, "");
+};
+
 /** 이 낱말을 치면 세션이 아니라 세션이 남긴 산출물(링크)을 찾는다 */
 const LINK_WORDS: [RegExp, RegExp][] = [
   [/아티팩트|artifact/i, /claude\.ai\/artifact\//],
@@ -86,6 +99,14 @@ export default function Palette({ open, sessions, byId, cwd, repos = [], onPick,
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jiraText, !!jira]);
+  // 링크(아티팩트, PR, 문서 주소)나 세션 ID를 붙여 넣으면 그 글이 나온 세션을 대화 기록 전체에서 찾는다. "이거 어디서 하던 거지?"
+  const needle = linkNeedle(query);
+  const [linkHits, setLinkHits] = useState<{ needle: string; ids: string[] }>({ needle: "", ids: [] });
+  useEffect(() => {
+    if (!needle) return;
+    const timer = setTimeout(() => void invoke<string[]>("sessions_with", { text: needle }).then((ids) => setLinkHits({ needle, ids }), () => {}), 250);
+    return () => clearTimeout(timer);
+  }, [needle]);
   // 리뷰 요청 → 내 PR → 이 레포의 나머지. 같은 PR은 한 번만
   const prs = useMemo(() => {
     const out: PrRow[] = [];
@@ -98,6 +119,15 @@ export default function Palette({ open, sessions, byId, cwd, repos = [], onPick,
 
   // 찾기와 새 세션은 같은 상자다. 하던 세션이 먼저 나오고, 새로 열기는 맨 아래다.
   const rows = useMemo<Row[]>(() => {
+    if (needle) {
+      if (linkHits.needle !== needle) return [{ pick: { kind: "link", url: "" }, title: tr`이 링크가 나온 세션을 찾는 중`, meta: needle, isLink: true }];
+      const found = linkHits.ids.map((id) => sessions.find((s) => s.id === id)).filter((s): s is Session => !!s);
+      if (!found.length) return [{ pick: { kind: "link", url: "" }, title: tr`이 링크가 나온 세션이 없다`, meta: needle, isLink: true }];
+      return found.map((s) => {
+        const o = open.find((x) => x.sessionId === s.id);
+        return { pick: o ? { kind: "open", key: o.key } : { kind: "session", session: s }, title: s.title, meta: [o ? tr`열림` : "", tr`링크가 나온 세션`, s.repo, s.branch, ago(s.mtime)].filter(Boolean).join(" · "), session: s };
+      });
+    }
     // "jira" 또는 "티켓"으로 시작하면 티켓만 찾는다: 키를 쳤으면 그 티켓, 내 티켓(진행 중 → 할 일), Jira 전체 검색 결과
     if (jiraQuery) {
       if (!jira) return [{ pick: { kind: "ticket", key: "" }, title: tr`Jira에 연결돼 있지 않다`, meta: tr`⌘,의 연결에서 연결한다`, isLink: true }];
@@ -217,7 +247,7 @@ export default function Palette({ open, sessions, byId, cwd, repos = [], onPick,
     for (const folder of folders)
       out.push({ pick: { kind: "new", cwd: folder }, title: tr`+ 새 세션 · ${repoOf(folder)}`, meta: folder.replace(/^\/Users\/[^/]+/, "~"), isNew: true });
     return out;
-  }, [query, open, sessions, byId, cwd, prs, tickets, hits, !!jira]);
+  }, [query, open, sessions, byId, cwd, prs, tickets, hits, !!jira, needle, linkHits]);
 
   const at = Math.min(sel, rows.length - 1);
   useEffect(() => {

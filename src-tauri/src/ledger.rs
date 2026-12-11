@@ -540,6 +540,34 @@ pub fn last_reply(session_id: String) -> Option<String> {
     replies_of(&session_id)?.pop()
 }
 
+/// 대화 기록 전체에서 이 글(링크, 아티팩트 주소 같은 것)이 나온 세션 ID들, 최근에 쓴 것부터 20개.
+/// 세션이 기억하는 링크는 마지막 몇 개뿐이라, 오래전에 한 번 나온 아티팩트 링크로는 그것만으로 못 찾는다. 그래서 기록을 직접 훑는다.
+#[tauri::command(async)]
+pub fn sessions_with(text: String) -> Vec<String> {
+    let needle = text.trim().as_bytes().to_vec();
+    if needle.len() < 6 {
+        return Vec::new();
+    }
+    let finder = memchr::memmem::Finder::new(&needle);
+    let mut hits: Vec<(std::time::SystemTime, String)> = fs::read_dir(home().join(".claude/projects"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|project| fs::read_dir(project.path()).ok())
+        .flatten()
+        .flatten()
+        .filter(|f| f.path().extension().is_some_and(|e| e == "jsonl"))
+        .filter_map(|f| {
+            let path = f.path();
+            let bytes = fs::read(&path).ok()?;
+            finder.find(&bytes)?;
+            Some((f.metadata().ok()?.modified().ok()?, path.file_stem()?.to_string_lossy().into_owned()))
+        })
+        .collect();
+    hits.sort_by(|a, b| b.0.cmp(&a.0));
+    hits.into_iter().take(20).map(|(_, id)| id).collect()
+}
+
 /// since(초) 뒤에 적힌 마지막 Claude 답. 그 뒤로 답이 없으면 None.
 /// 갈아타기 도중 Julgi가 다시 켜졌을 때, 인계 부탁에 대한 답이 그새 대화 기록에 남았는지 보는 데 쓴다.
 #[tauri::command(async)]

@@ -2672,7 +2672,7 @@ export default function App() {
     else if (p.kind === "link") {
       const pr = prOf(p.url);
       if (pr) openPr(pr);
-      else void openUrl(p.url);
+      else if (p.url) void openUrl(p.url);
     } else if (p.kind === "ticket") {
       if (!p.key) return;
       setTicketShown(p.key);
