@@ -220,7 +220,7 @@ const SECTIONS: { id: string; title: string; hint: string; needs?: "jira" | "arg
       { kind: "github", label: "GitHub", note: tr("연결하면 PR을 Julgi 안에서 본다. 터미널의 PR 링크를 ⌘ 클릭하거나 ⌘K에서 #번호를 친다. 로그인은 gh(GitHub CLI)가 하고 토큰도 gh가 키체인에 둔다. Julgi는 토큰을 보지 않는다") },
       { kind: "gitlab", label: "GitLab", note: tr("연결하면 MR도 PR과 똑같이 본다(PR 화면, 작업 페이지, 알림). 로그인은 glab(GitLab CLI)이 하고 토큰도 glab이 둔다. 회사 GitLab이면 glab auth login에서 그 호스트를 고른다") },
       { kind: "jira", label: "Jira", note: tr("연결하면 티켓을 Julgi 안에서 보고, 티켓으로 일을 시작하고, 상태를 옮긴다. 토큰은 macOS 키체인에만 둔다(Cloud는 id.atlassian.com에서 만든 API 토큰, Server/DC는 개인 액세스 토큰)") },
-      { kind: "datadog", label: "Datadog", note: tr("울리는 모니터(Alert, Warn)를 알림과 관제 창 소식에 올리고, 누르면 세션에 조사를 맡긴다. 읽기만 한다. API 키와 Application 키(monitors_read 권한)는 macOS 키체인에만 둔다") },
+      { kind: "datadog", label: "Datadog", note: tr("울리는 모니터(Alert, Warn)를 알림과 내 차례(⌘J)에 올리고, 고르면 세션에 조사를 맡긴다. 읽기만 한다. API 키와 Application 키(monitors_read 권한)는 macOS 키체인에만 둔다") },
       { kind: "argo", label: "Argo CD", note: tr("레포에 이어진 앱의 sync와 health를 본다. 읽기만 한다. 로그인은 argocd CLI가 하고(argocd login <서버>) 토큰도 argocd가 갖는다. Julgi는 토큰을 보지 않는다") },
     ],
   },

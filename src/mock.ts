@@ -320,7 +320,7 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
       return args.handler;
     case "plugin:event|emit":
     case "plugin:event|emit_to":
-      // 창이 하나뿐이라 같은 화면 안에서 돌려준다. 관제 창 확인용
+      // 창이 하나뿐이라 같은 화면 안에서 돌려준다.
       for (const id of listeners[args.event as string] ?? []) callbacks.get(id)?.({ event: args.event, payload: args.payload, id });
       (window as unknown as { __emitted: Record<string, unknown> }).__emitted = { ...(window as unknown as { __emitted?: Record<string, unknown> }).__emitted, [args.event as string]: args.payload };
       return null;

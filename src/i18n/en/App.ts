@@ -232,7 +232,6 @@ export default {
   "세션 보기": "View session",
   "관제 창에서 \"{0}\"에 답함: {1}": "Replied to \"{0}\" from the monitor: {1}",
   "\"{0}\" 관제 창에서 읽음": "Marked \"{0}\" read from the monitor",
-  "Julgi 관제": "Julgi Monitor",
   "\"{0}\"은 {1}에서 열려 있어 여기서 열지 않았다": "\"{0}\" is open in {1}, so it was not opened here",
   "\"{0}\"은 {1}에서 열려 있다. 둘이 함께 쓰면 대화가 갈라진다. 저쪽 것을 끄고 여기서 열까? (대화 기록은 그대로 남는다)": "\"{0}\" is open in {1}. Writing from both splits the conversation. Stop it there and open it here? (The conversation is kept)",
   "끄고 여기서 열기": "Stop there, open here",
@@ -252,4 +251,6 @@ export default {
   "SQL 장부": "SQL ledger",
   "내 이력": "My history",
   "최근 30일에 내가 맡았거나 상태를 바꾼 티켓. 끝난 것도 들어 있다": "Tickets I was assigned or moved in the last 30 days, finished ones included",
+  "\"{0}\" 작업 보드에서 읽음": "Read \"{0}\" from the task board",
+  "배포 전 SQL": "SQL before deploy",
 } as Record<string, string>;

@@ -20,4 +20,5 @@ export default {
   "여기서 답하고 Enter · 빈 채로 Enter면 칸으로 연다 · ⌘⌫ 읽음": "Reply here and press Enter · Enter on empty opens it in a pane · ⌘⌫ mark read",
   "응, 그렇게 해": "Yes, go ahead",
   "아니, 하지 마": "No, don't",
+  "나를 기다림": "Waiting on me",
 } as Record<string, string>;

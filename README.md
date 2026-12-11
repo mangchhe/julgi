@@ -115,7 +115,7 @@ The CI runs you started, including a deploy after a merge, are listed in `⌘U` 
 
 If you use Argo CD, the apps that belong to your repos show sync and health, whether your commit is deployed, and the deploy history. Read-only.
 
-If you use Datadog, firing monitors show up as notifications and in the monitor window (`⌘⇧M`); click one and a session investigates it. Read-only, keys in the keychain.
+If you use Datadog, firing monitors show up as notifications and in My turn (`⌘J`); pick one and a session investigates it. Read-only, keys in the keychain.
 
 </td>
 <td><img src="docs/images/run.png" alt="The Work page with my CI runs on the left and the selected pipeline drawn as stages with each job's state and time" /></td>
@@ -212,7 +212,6 @@ Optional, for the integrations: [`gh`](https://cli.github.com) for GitHub, [`gla
 | `⌘E` | Code review of the current session |
 | `⌘U` / `⌘⇧U` | Work page / token usage |
 | `⌘G` | Stems, brain, skills, numbers, map, git |
-| `⌘⇧M` | Monitor window for a second display: throw work, reply, watch every session |
 | `⌘R` | Work board: one row per task with its stage, what waits on you, PR · CI · deploy · ticket; reply or choose right there |
 | `⌘Y` | What Julgi did on its own |
 | `⌘⇧B` | Briefing: what is waiting, news, where work stands |

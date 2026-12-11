@@ -316,7 +316,7 @@ export default {
   "새 칸을 낼 최소 너비": "Minimum width for a new pane",
   "목록에서 세션을 열 때, 칸 하나가 이만큼 넓게 나오면 옆에 새 칸을 낸다. 모자라면 지금 칸의 세션을 바꾼다": "When you open a session from the list, a new pane is added if each pane would still be this wide; otherwise the session in the current pane is replaced",
   "키 만들기 ↗": "Create keys ↗",
-  "울리는 모니터(Alert, Warn)를 알림과 관제 창 소식에 올리고, 누르면 세션에 조사를 맡긴다. 읽기만 한다. API 키와 Application 키(monitors_read 권한)는 macOS 키체인에만 둔다": "Firing monitors (Alert, Warn) show up as notifications and in the monitor window's news; click one to have a session investigate. Read-only. The API key and Application key (monitors_read scope) are kept only in the macOS keychain",
+  "울리는 모니터(Alert, Warn)를 알림과 내 차례(⌘J)에 올리고, 고르면 세션에 조사를 맡긴다. 읽기만 한다. API 키와 Application 키(monitors_read 권한)는 macOS 키체인에만 둔다": "Puts firing monitors (Alert, Warn) in notifications and My turn (⌘J); pick one to have a session investigate. Read-only. The API key and Application key (monitors_read) stay in the macOS keychain only",
   "API 키": "API key",
   "Application 키": "Application key",
   "+ 다른 서버 추가": "+ Add another server",

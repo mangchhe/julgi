@@ -44,7 +44,7 @@ type Props = {
   about?: (message: string) => string;
   /** 글에 티켓 키가 있으면 그 티켓 프로젝트의 일을 주로 하던 폴더. 이어 갈 줄기가 없을 때 새 줄기를 여기에 연다 */
   ticketPlace?: (message: string) => { cwd: string; repo: string; key: string } | undefined;
-  /** 열리자마자 Enter를 누른 것처럼 알아서 보낸다(관제 창에서 던진 말) */
+  /** 열리자마자 Enter를 누른 것처럼 알아서 보낸다(내 차례에서 넘긴 말) */
   go?: boolean;
   onClose: () => void;
 };

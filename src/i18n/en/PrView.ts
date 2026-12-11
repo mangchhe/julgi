@@ -53,6 +53,6 @@ export default {
   "무엇을 고쳐야 하는지 글로 쓴다": "Write what needs to change",
   "↑↓ 파일 · 줄을 누르면 코멘트 · h 대화 · m 머지 · o 웹에서 열기 · r 새로 읽기 · Esc": "↑↓ files · click a line to comment · h conversation · m merge · o open on the web · r reload · Esc",
   "끌어서 옮긴다. 오른쪽 아래 귀퉁이로 크기를 바꾼다": "Drag to move. Resize from the bottom-right corner",
-  "운영에 안 돌린 SQL {0}개, 그중 배포 전에 돌릴 것 {1}개. 관제 화면의 SQL 장부를 먼저 본다.": "{0} SQL statement(s) not run on production, {1} of them before deploy. Check the SQL ledger in the monitor first.",
+  "운영에 안 돌린 SQL {0}개, 그중 배포 전에 돌릴 것 {1}개. julgi sql status로 장부를 먼저 본다.": "{0} SQL not yet run in production, {1} of them before deploy. Check the ledger with julgi sql status first.",
   "운영에 안 돌린 SQL {0}개가 장부에 있다.": "{0} SQL statement(s) in the ledger are not run on production.",
 } as Record<string, string>;

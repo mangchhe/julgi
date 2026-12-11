@@ -5,9 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Effect, EffectState, getCurrentWindow } from "@tauri-apps/api/window";
-import { emitTo, listen } from "@tauri-apps/api/event";
-import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
-import type { MonitorDo, MonitorPanel, MonitorState } from "./Monitor";
+import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import Help from "./Help";
 import Board, { BoardRow, Lane, Stage } from "./Board";
@@ -36,11 +34,11 @@ import TicketView from "./TicketView";
 import StartTicket, { promptOf } from "./StartTicket";
 import { parse as parseDiff } from "./CodeReview";
 import RunView from "./RunView";
-import DeployView, { argoTone } from "./DeployView";
-import { ArgoApp, ArgoRepo, ArgoSeen, argoBad, argoId, argoLineOf, argoMark, argoNews, deployedRef, linkApp, parseRules, setArgoApps, withEnv } from "./argo";
+import DeployView from "./DeployView";
+import { ArgoApp, ArgoRepo, ArgoSeen, argoBad, argoId, argoLineOf, argoNews, linkApp, parseRules, setArgoApps, withEnv } from "./argo";
 import { CiRun, CiState, ciLabel, ciLive, ciNews, ciOrder } from "./ci";
 import { TicketWork, firstKey, JiraConn, keyOfUrl, setKnownKeys, Ticket, TicketFull, TicketSeen, ticketNews, ticketNewsMeta, TicketNewsMeta, quietNews, BugJob, slugOf } from "./jira";
-import { prNo, isLab, newsOf, openPr, prOf, prParts, PrStatus, PrTarget, prUrl, repoName, ReviewAsk } from "./pr";
+import { prNo, isLab, newsOf, openPr, prOf, PrStatus, PrTarget, prUrl, repoName, ReviewAsk } from "./pr";
 import * as terms from "./terms";
 import { rank } from "./route";
 import { commonModel, openGroups, numIn, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Session, TermState, Thread, waiting, withPrompt } from "./model";
@@ -174,7 +172,6 @@ export default function App() {
   const [ticketShown, setTicketShown] = useState<string | null>(null); // 펴 둔 티켓 화면
   const [startTicket, setStartTicket] = useState<TicketFull | null>(null); // "이 티켓으로 시작" 창
   const [tickets, setTickets] = useState<Ticket[]>([]); // 내게 배정된 안 끝난 티켓
-  const [ticketsDone, setTicketsDone] = useState<Ticket[]>([]); // 최근 2주에 끝난 내 티켓 (관제에 접어 둔다)
   const [ticketNewsMap, setTicketNews] = useState<Record<string, string>>({}); // 티켓 키 → 새 소식
   const [ticketQuiet, setTicketQuiet] = useState(new Set<string>()); // 소식이 봇이나 조용히 받기로 한 사람의 댓글뿐인 티켓
   const quietRef = useRef(new Set<string>());
@@ -542,7 +539,7 @@ export default function App() {
   const [exists, setExists] = useState<Record<string, boolean>>({});
   const [base, setBase] = useState(""); // 레포가 드러나지 않는 일을 여는 기본 폴더
   const [moving, setMoving] = useState(""); // 다른 줄기로 옮기려는 말
-  const [throwing, setThrowing] = useState(""); // 관제 창에서 던진 말. 보내기 상자가 열리자마자 알아서 보낸다
+  const [throwing, setThrowing] = useState(""); // 내 차례에서 넘긴 말(Datadog 조사 등). 보내기 상자에 채워 둔다
   useEffect(() => void (overlay !== "send" && setThrowing("")), [overlay]);
   const saving = useRef<Promise<void>>(Promise.resolve()); // 설정 파일 쓰기를 한 줄로 세운다
   const learned = useRef<Record<string, number>>({}); // 줄기 id → 브레인에 담을 때 본 기억의 길이
@@ -627,8 +624,6 @@ export default function App() {
   const warnedAway = useRef<Record<string, number>>({}); // 다른 곳에서 열려 있다고 알린 때
   const seen = useRef<Record<string, number>>({}); // 기다리는 답을 내가 칸에서 본 세션
   const lastStates = useRef<Record<string, TermState>>({});
-  // 세션마다 상태가 바뀐 때(관제 창의 오늘 타임라인). 켜 있는 동안만, 세션마다 마지막 200개
-  const stateLog = useRef<Record<string, { s: string; at: number }[]>>({});
   const previous = useRef<(string | null)[]>([null]); // 칸마다 직전에 보던 것
   const panesEl = useRef<HTMLDivElement>(null);
   const paneEls = useRef<(HTMLDivElement | null)[]>([]);
@@ -1551,7 +1546,7 @@ export default function App() {
     for (const sql of fresh) await sqlSave(repo, { op: "add", at: Date.now(), id: newId(), sql, note: "", phase: "", by: sessionId, draft: true });
     if (fresh.length) record("SQL", tr`"${nameOf("c:" + sessionId).slice(0, 40)}"의 답에서 SQL ${fresh.length}개를 장부(${repo})에 담음 · 확인 전`, sessionId); // i18n-ok
   };
-  // 열린 세션들의 레포 장부를 읽어 둔다(관제 화면·폰·PR 머지 경고가 쓴다). 모인 것이 없는 레포는 건너뛴다
+  // 열린 세션들의 레포 장부를 읽어 둔다(내 차례·폰·PR 머지 경고가 쓴다). 모인 것이 없는 레포는 건너뛴다
   useEffect(() => {
     void (async () => {
       for (const dir of new Set(open.filter((o) => o.sessionId).map((o) => o.cwd))) {
@@ -1928,153 +1923,21 @@ export default function App() {
     const cwd = repo ? folders.find((f) => f.repo === repo)?.cwd : undefined;
     return repo && cwd ? { cwd, repo, key } : undefined;
   };
-  // 관제 창(⌘⇧M): 다른 모니터에 띄워 두는 두 번째 창. 열려 있는 동안 2초마다 지금 상태를 보내고, 거기서 시킨 일을 여기서 한다
-  const monitorOn = useRef(false);
-  const monitorSnap = useRef<() => MonitorState>(() => ({}) as MonitorState);
-  monitorSnap.current = () => {
-    const { open, states, acts, prNews, mineNews, asks, byId } = live.current;
-    const rowOf = new Map(workRows().map((r) => [r.sessionId, r]));
-    // 줄기로 묶인 세션은 보드에 한 줄뿐이다. 같은 줄기의 다른 세션도 그 줄의 단계와 PR을 쓴다
-    const rowFor = (id: string) => rowOf.get(id) ?? rowOf.get(open.find((x) => x.sessionId && rowOf.has(x.sessionId) && threads.some((t) => t.sessions.includes(id) && t.sessions.includes(x.sessionId!)))?.sessionId ?? "");
-    const sessions = open
-      .filter((o) => o.sessionId)
-      .map((o) => {
-        const id = o.sessionId!;
-        const st = states[o.key];
-        const ch = changesRef.current[o.cwd];
-        const thread = threads.find((t) => t.sessions.includes(id));
-        return {
-          key: o.key,
-          id,
-          dir: dirOf(o),
-          name: nameOf(o.key),
-          repo: repoOf(o.cwd),
-          state: st?.state ?? "",
-          label: STATE_LABEL[st?.state ?? ""] ?? tr("열려 있음"),
-          since: st?.since ?? 0,
-          now: st?.state === "run" || st?.state === "hold" ? terms.nowOf(o.key, 28) : "",
-          log: stateLog.current[o.key] ?? [],
-          why: (limits.current[o.key] && tr`한도에 걸림 · ${clock(limits.current[o.key].at)}에 이어 감`) || (triaged.current[id]?.since === st?.since && triaged.current[id]?.why) || "",
-          changed: ch && ch.by === id && ch.files ? tr`파일 ${ch.files} +${ch.adds} −${ch.dels}` : "",
-          model: modelName(byId.get(id)?.model),
-          choices: st?.state === "ask" ? choicesOf(terms.text(o.key, 30)) : [],
-          calls: calls(o.key) || (!!prNews[o.key] && st?.state !== "run"),
-          progress: progress[thread?.id ?? id],
-          memory: memories[id]?.replace(/[#*`>|]/g, " ").replace(/\s+/g, " ").trim().slice(0, 300),
-          stage: rowFor(id)?.stage,
-          pr: rowFor(id)?.pr && { label: rowFor(id)!.pr!.label, tone: rowFor(id)!.pr!.tone },
-          lead: tasks.find((t) => t.session === id && open.some((x) => x.sessionId === t.lead))?.lead,
-        };
-      });
-    const news: MonitorState["news"] = [
-      ...Object.entries(prNews).map(([key, text]) => ({ key, kind: "PR", title: nameOf(key), text })),
-      ...Object.entries(ticketNewsRef.current).map(([key, text]) => ({ kind: tr("티켓"), title: [key, tickets.find((t) => t.key === key)?.title].filter(Boolean).join(" "), text, go: { kind: "ticket" as const, text: key } })),
-      ...Object.entries(runNews).map(([url, text]) => ({ kind: "CI", title: runs.find((r) => r.url === url)?.title || url, text, go: { kind: "run" as const, text: url } })),
-      ...Object.values(mineNews).map((m) => ({ kind: tr("내 PR"), title: `${repoName(m.repository.nameWithOwner)} #${m.number} ${m.title}`, text: m.news, go: { kind: "pr" as const, text: m.url } })),
-      ...asks.map((a) => ({ kind: tr("리뷰 요청"), title: `${repoName(a.repository.nameWithOwner)} #${a.number}`, text: a.title, go: { kind: "pr" as const, text: a.url } })),
-    ].slice(0, 20);
-    // 울리는 Datadog 모니터는 맨 위에. 누르면 세션에 조사를 맡긴다
-    news.unshift(
-      ...ddAlerts.map((a) => ({
-        kind: "DD",
-        title: a.name,
-        text: [a.status, a.tags.slice(0, 3).join(" ")].filter(Boolean).join(" · "),
-        ask: tr`Datadog 모니터가 울린다: "${a.name}" (${a.status}${a.tags.length ? `, ${a.tags.slice(0, 6).join(" ")}` : ""}). ${a.url}\n원인을 조사한다. 로그와 최근 배포·변경을 보고, 고칠 곳이 있으면 수정안을 정리한다. 운영 데이터는 읽기만 한다.`,
-      })),
-    );
-    const openKey = (id?: string) => (id && open.some((o) => o.sessionId === id) ? "c:" + id : undefined);
-    // 둘러볼 묶음들. 연결해 둔 것만 넣는다. 줄을 누르면 메인 창의 그 화면이 열린다
-    const panels: MonitorPanel[] = [];
-    if (config.jiraSite)
-      panels.push({
-        id: "ticket",
-        title: tr("티켓"),
-        // 내가 먼저 볼 것부터(내 할 일 → 도는 중 → 남 기다림 → 시작 안 함)
-        rows: tickets.map((t) => ({ t, w: ticketWork(t) })).sort((a, b) => a.w.rank - b.w.rank).slice(0, 30).map(({ t, w }) => ({ id: t.key, mark: t.key, title: t.title, right: [ticketNewsRef.current[t.key], w.step || t.status].filter(Boolean).join(" · "), tone: ticketNewsRef.current[t.key] || w.rank === 0 ? "wait" : "", go: { kind: "ticket" as const, text: t.key } })),
-      });
-    if (config.jiraSite && ticketsDone.length) panels.push({ id: "ticket-done", title: tr("끝낸 티켓 · 2주"), folded: true, rows: ticketsDone.map((t) => ({ id: t.key, mark: t.key, title: t.title, right: `${t.status} · ${ago(Date.parse(t.updated) / 1000)}`, tone: "", go: { kind: "ticket" as const, text: t.key } })) });
-    if (config.prWatch !== "off" || config.reviewAsks) {
-      const seenPr = new Set<string>();
-      const rows = workGroups().filter((g) => g.id !== "session" || config.prWatch !== "mine").flatMap((g) => g.rows).filter((r) => r.status?.state !== "MERGED" && r.status?.state !== "CLOSED" && !seenPr.has(prUrl(r.target)) && seenPr.add(prUrl(r.target)));
-      const badPr = (s?: PrStatus) => s?.ci === "FAILURE" || s?.ci === "ERROR" || s?.decision === "CHANGES_REQUESTED";
-      panels.push({
-        id: "pr",
-        title: "PR",
-        rows: rows.slice(0, 30).map((r) => ({ id: prUrl(r.target), mark: `${repoName(r.target.repo)} ${prNo(r.target)}`, title: r.title, right: r.ask ? tr`리뷰 요청 · ${r.by}` : [r.news, ...(r.status ? prParts(r.status).map((p) => p[0]) : [])].filter((x, i, all) => x && all.indexOf(x) === i).join(" · "), tone: r.ask || r.news ? (badPr(r.status) ? "bad" : "wait") : badPr(r.status) ? "bad" : r.status?.decision === "APPROVED" ? "ok" : "", go: { kind: "pr" as const, text: prUrl(r.target) } })),
-      });
-    }
-    const toneOf = (s: string) => (s === "fail" ? "bad" : s === "run" || s === "queued" ? "wait" : s === "ok" ? "ok" : "");
-    if (config.ciWatch) panels.push({ id: "ci", title: "CI", alert: true, rows: [...runs].sort(ciOrder).slice(0, 15).map((r) => ({ id: r.url, mark: ciLabel(r.state), title: r.title || r.name, right: `${repoName(r.repo)} · ${r.branch}`, tone: toneOf(r.state), go: { kind: "run" as const, text: r.url } })) });
-    // 배포 묶음은 문제 있는 줄만 색을 입힌다. 멀쩡한 앱이 다 초록이면 정작 볼 줄이 묻힌다
-    // SQL 장부: 운영에 아직 안 돌린 것과 확인 전인 것. 줄을 누르면 그 레포의 장부를 연다
-    const sqlRows = Object.entries(sqlRef.current).flatMap(([repo, { items, board }]) =>
-      [...pending(items), ...drafts(items)].map((i) => ({ id: repo + i.id, mark: i.draft ? tr("확인 전") : i.phase === "before" ? tr("배포 전") : i.phase === "after" ? tr("배포 후") : "SQL", title: i.note || i.sql.split("\n").find((l) => l.trim() && !l.trim().startsWith("--")) || i.sql, right: `${repo} · ${i.ver}`, tone: !i.draft && i.phase === "before" ? "wait" : "", go: { kind: "file" as const, text: board } })),
-    );
-    if (sqlRows.length) panels.push({ id: "sql", title: tr("SQL 장부"), rows: sqlRows });
-    if (config.argoWatch && argoApps.length) panels.push({ id: "deploy", title: tr("배포"), alert: true, rows: argoApps.map((a) => ({ id: argoId(a), mark: argoTone(a) === "ok" ? argoMark(a) : `${argoMark(a)} ${a.health || a.sync}`, title: a.name, right: [a.env, deployedRef(a, config.argoTagCommit).tag].filter(Boolean).join(" · "), tone: argoTone(a) === "ok" ? "" : toneOf(argoTone(a)), go: { kind: "deploy" as const, text: argoId(a) } })) });
-    return {
-      at: Date.now(),
-      panels,
-      theme: config.theme,
-      sessions,
-      usage: config.usage || config.codexUsage ? (usageRef.current ?? []).map((u) => ({ name: u.name, used: u.used })) : [],
-      news,
-      acts: acts.slice(-40).reverse().map((a) => ({ at: a.at, kind: tr(a.kind), text: a.text.slice(0, 160), key: openKey(a.sessionId) })),
-      ruleRuns: acts.filter((a) => a.kind === "대신 답함" && new Date(a.at).toDateString() === new Date().toDateString()).length, // i18n-ok
-      today: Object.fromEntries(["보냄", "답함", "끝냄", "갈래"].map((k) => [k, acts.filter((a) => a.kind === k && new Date(a.at).toDateString() === new Date().toDateString()).length])), // i18n-ok
-      started: startedAt.current,
-    };
-  };
-  const openMonitor = async () => {
-    const had = await WebviewWindow.getByLabel("monitor");
-    if (had) return void (await had.unminimize().catch(() => {}), await had.show().catch(() => {}), await had.setFocus().catch(() => {}));
-    new WebviewWindow("monitor", { url: "index.html?view=monitor", title: tr("Julgi 관제"), width: 1440, height: 900 });
-  };
-  /** 관제 창에서 시킨 것. 답하기·읽음·던지기 모두 이 창에서 늘 하던 길로 한다 */
-  const monitorDo = (d: MonitorDo) => {
+  /** 작업 보드에서 시킨 것: 읽음, 고르기 번호 */
+  const boardDo = (d: { kind: "read" | "press"; key: string; text?: string }) => {
     const { open, states } = live.current;
-    const key = d.key ?? "";
+    const key = d.key;
     const o = open.find((x) => x.key === key);
-    if (d.kind === "throw" && d.text) return setThrowing(d.text), setMoving(""), setOverlay("send");
-    const front = () => {
-      const win = getCurrentWindow();
-      void win.unminimize().then(() => win.show()).then(() => win.setFocus()).catch(() => {});
-    };
-    // 둘러보는 묶음의 줄: 메인 창을 앞으로 꺼내 그 화면을 연다
-    if (d.kind === "ticket" && d.text) return setTicketShown(d.text), front();
-    if (d.kind === "file" && d.text) return openFile({ path: d.text }), front();
-    if (d.kind === "pr" && d.text) {
-      const pr = prOf(d.text);
-      return pr && openPr(pr), front();
-    }
-    if (d.kind === "run" && d.text) return setDeployShown(""), setRunShown(d.text), setOverlay("work"), front();
-    if (d.kind === "deploy" && d.text) return setRunShown(""), setDeployShown(d.text), setOverlay("work"), front();
     if (!o) return;
-    if (d.kind === "show") return show(key), front();
-    if (d.kind === "answer" && d.text) {
-      deliver(key, d.text);
-      return record("답함", tr`관제 창에서 "${nameOf(key)}"에 답함: ${d.text.slice(0, 80)}`, o.sessionId); // i18n-ok
-    }
     if (d.kind === "read") {
       const st = states[key];
       if (st?.state === "wait") sawReply(key, st.since);
       setPrNews(({ [key]: _, ...rest }) => rest);
-      return record("읽음", tr`"${nameOf(key)}" 관제 창에서 읽음`, o.sessionId); // i18n-ok
+      return record("읽음", tr`"${nameOf(key)}" 작업 보드에서 읽음`, o.sessionId); // i18n-ok
     }
     // 고르기 번호는 지금 화면의 고르기에 그 번호가 있을 때만 넣는다. 그새 다른 물음으로 바뀌었으면 넣지 않는다
     if (d.kind === "press" && d.text && choicesOf(terms.text(key, 30)).some((c) => String(c.n) === d.text)) terms.send(key, d.text);
   };
-  useEffect(() => {
-    const push = () => void emitTo("monitor", "monitor-state", monitorSnap.current()).catch(() => {});
-    const offs = [
-      listen("monitor-hello", () => ((monitorOn.current = true), push())),
-      listen("monitor-bye", () => (monitorOn.current = false)),
-      listen<MonitorDo>("monitor-do", (e) => actions.current.monitorDo(e.payload)),
-    ];
-    const timer = setInterval(() => monitorOn.current && push(), 2000);
-    return () => (clearInterval(timer), offs.forEach((off) => void off.then((f) => f())));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   const setConfig = (key: keyof typeof config, value: string | number | boolean) => {
     Object.assign(config, { [key]: value });
     if (key === "remote") applyRemote();
@@ -2454,7 +2317,6 @@ export default function App() {
     if (!p.marks.length || now - p.marks[p.marks.length - 1][0] >= 60_000) p.marks = [...p.marks, [now, p.here] as [number, number]].filter(([when]) => now - when < 7 * 86_400_000);
     for (const o of open) {
       const was = lastStates.current[o.key]?.state;
-      if (was !== states[o.key]?.state) stateLog.current[o.key] = [...(stateLog.current[o.key] ?? []), { s: states[o.key]?.state ?? "", at: now }].slice(-200);
       const is = states[o.key]?.state;
       // 끝낸 줄기의 칸은 답하는 중이 아니면 닫는다(julgi done을 부른 세션은 그 답이 끝난 뒤에). 내가 일부러 연 것은 두고,
       // 그 칸에서 다시 일을 시켰으면(답하기 시작했으면) 줄기를 살린다
@@ -3186,8 +3048,8 @@ export default function App() {
     setCopies(blocks);
     setOverlay("copy");
   };
-  const actions = useRef({ copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, monitorDo, openMonitor });
-  actions.current = { copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, monitorDo, openMonitor };
+  const actions = useRef({ copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded });
+  actions.current = { copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded };
 
   /** 세션이 남긴 링크 가운데 마지막 PR */
   const prOfSession = (id?: string) => {
@@ -3347,8 +3209,6 @@ export default function App() {
       const list = await invoke<Ticket[]>("jira_mine", { conn: jiraConn() }).catch(() => null);
       if (!list) return;
       setTickets(list);
-      // ponytail: 끝난 날이 아니라 고친 날로 거른다(resolved는 워크플로에 따라 비어 있다). 오래 전에 끝난 티켓에 코멘트가 달리면 섞여 나온다
-      void invoke<Ticket[]>("jira_search", { conn: jiraConn(), jql: "assignee = currentUser() AND statusCategory = Done AND updated >= -14d ORDER BY updated DESC", limit: 30 }).then(setTicketsDone, () => {});
       void actions.current.checkEnded(new Set(list.map((t) => t.key)));
       const first = Object.keys(jiraSeen.current).length === 0;
       const next: Record<string, TicketSeen> = {};
@@ -3563,7 +3423,6 @@ export default function App() {
       else if (cmd && e.code === "Comma") (setSettingsAt(undefined), setOverlay(overlay === "settings" ? null : "settings"));
       else if (cmd && e.code === "KeyG") setOverlay(overlay === "threads" ? null : "threads");
       else if (cmd && e.code === "KeyR") setOverlay(overlay === "board" ? null : "board");
-      else if (cmd && e.shiftKey && e.code === "KeyM") void a.openMonitor();
       else if (cmd && e.shiftKey && e.code === "KeyU") setOverlay(overlay === "usage" ? null : "usage");
       else if (cmd && e.shiftKey && e.code === "KeyC" && !overlay) void a.copyCode(key);
       else if (cmd && e.code === "KeyU") (setRunShown(""), setDeployShown(""), setOverlay(overlay === "work" ? null : "work"));
@@ -4242,9 +4101,19 @@ export default function App() {
             ...runs.filter((r) => runNews[r.url]).map((r) => ({ url: r.url, title: r.title || r.name, where: `${r.repo.replace(/^.*\//, "")} · ${r.name} · ${r.branch}`, news: runNews[r.url] })),
             // 나빠진 배포도 같은 자리에 온다. 주소 자리에 "argo:앱"을 넣어 구분한다
             ...argoApps.filter((a) => argoNewsMap[argoId(a)]).map((a) => ({ url: "argo:" + argoId(a), title: `${a.repo} · ${a.env}`, where: a.name, news: argoNewsMap[argoId(a)] })),
+            // 울리는 Datadog 모니터: 고르면 조사를 맡길 말을 보내기 상자에 채운다
+            ...ddAlerts.map((a) => ({ url: "dd:" + a.id, title: a.name, where: ["Datadog", a.tags.slice(0, 3).join(" ")].filter(Boolean).join(" · "), news: a.status })),
+            // 운영에 안 돌린 배포 전 SQL: 고르면 그 레포의 장부를 연다
+            ...Object.entries(sqlRef.current).flatMap(([repo, { items, board }]) => pending(items).filter((i) => i.phase === "before").map((i) => ({ url: "sql:" + board + "#" + i.id, title: i.note || i.sql.split("\n").find((l) => l.trim() && !l.trim().startsWith("--")) || i.sql, where: `${repo} · ${i.ver}`, news: tr("배포 전 SQL") }))),
           ]}
           onRun={(url) => {
             if (url.startsWith("argo:")) return setRunShown(""), setDeployShown(url.slice(5)), setOverlay("work");
+            if (url.startsWith("sql:")) return setOverlay(null), openFile({ path: url.slice(4).replace(/#[^#]*$/, "") });
+            if (url.startsWith("dd:")) {
+              const a = ddAlerts.find((x) => "dd:" + x.id === url);
+              if (!a) return;
+              return setThrowing(tr`Datadog 모니터가 울린다: "${a.name}" (${a.status}${a.tags.length ? `, ${a.tags.slice(0, 6).join(" ")}` : ""}). ${a.url}\n원인을 조사한다. 로그와 최근 배포·변경을 보고, 고칠 곳이 있으면 수정안을 정리한다. 운영 데이터는 읽기만 한다.`), setMoving(""), setOverlay("send");
+            }
             setRunNews(({ [url]: _, ...rest }) => rest);
             setDeployShown("");
             setRunShown(url);
@@ -4323,8 +4192,8 @@ export default function App() {
             deliver(key, text);
             record("답함", tr`작업 보드에서 "${nameOf(key)}"에 답함: ${text.slice(0, 80)}`, idOfKey(key)); // i18n-ok
           }}
-          onRead={(key) => monitorDo({ kind: "read", key })}
-          onPress={(key, n) => monitorDo({ kind: "press", key, text: String(n) })}
+          onRead={(key) => boardDo({ kind: "read", key })}
+          onPress={(key, n) => boardDo({ kind: "press", key, text: String(n) })}
           onPr={(pr) => openPr(pr)}
           onTicket={(key) => setTicketShown(key)}
           onClose={() => setOverlay((o) => (o === "board" ? null : o))}
