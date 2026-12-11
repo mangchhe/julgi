@@ -72,6 +72,9 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
   const openIds = new Set(open.map((o) => o.sessionId));
   const cutoff = Date.now() / 1000 - config.recentDays * 86400;
   const [scriptsOpen, setScriptsOpen] = useState(false);
+  // 잠든 세션들은 접어 둔다. 일은 ⌘L로 보내면 Julgi가 맞는 세션을 찾아 깨우니, 평소엔 볼 일이 없다. 연 상태는 기억한다
+  const [sleepOpen, setSleepOpen] = useState(() => localStorage.getItem("julgi.sleepOpen") === "1");
+  const toggleSleep = () => setSleepOpen((v) => (localStorage.setItem("julgi.sleepOpen", v ? "0" : "1"), !v));
   const scripted = scripts.filter((s) => s.mtime >= cutoff && !openIds.has(s.id));
 
   // 잠든 것: 줄기는 맨 위에 따로, 나머지는 작업이 있으면 작업으로, 없으면 프로젝트로 묶는다. 묶음은 최근에 쓴 순서.
@@ -308,7 +311,21 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
 
         {loading && <div className="side-none">{tr`대화 기록을 읽는 중`}</div>}
         {!loading && groups.size === 0 && <div className="side-none">{tr`최근 세션이 없다`}</div>}
-        {[...groups].map(([group, list]) => (
+        {!loading && groups.size > 0 && (() => {
+          const all = [...groups.values()].flat();
+          const news = all.filter((x) => sleepNews[x.session.id]).length;
+          return (
+            <div className="grp repo fold" onClick={toggleSleep} title={tr`칸에 올라와 있지 않은 최근 세션과 줄기. 일은 ⌘L로 보내면 맞는 세션을 찾아 깨운다`}>
+              <span>
+                {sleepOpen ? "▾" : "▸"} {tr`잠든 것`}
+                {!sleepOpen && news > 0 && <b className="loud"> · {tr`PR 소식 ${news}`}</b>}
+              </span>
+              <span className="n">{all.length}</span>
+            </div>
+          );
+        })()}
+        {/* 접혀 있어도 PR에 소식이 있는 세션은 보인다. 내가 손댈 일이다 */}
+        {(sleepOpen ? [...groups] : [...groups].map(([g, list]) => [g, list.filter((x) => sleepNews[x.session.id])] as [string, Item[]]).filter(([, l]) => l.length)).map(([group, list]) => (
           <div key={group}>
             <div className={"grp" + (group === THREADS ? "" : " repo")}>
               <span>
