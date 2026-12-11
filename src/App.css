@@ -1894,3 +1894,9 @@ body.dragging .pane-body { pointer-events: none; }
 .wk-bar i { background: color-mix(in srgb, var(--muted) 35%, transparent); }
 .wk-bar i.doing { background: var(--accent); }
 .wk-bar i.done { background: var(--ok); }
+
+/* 열린 세션의 레포 머리줄: 누르면 그 레포로 들어간다. 지금 칸에 떠 있는 레포는 강조색 */
+.grp.repo.go { cursor: pointer; border-radius: 6px; }
+.grp.repo.go:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.grp.repo.go.on { color: var(--accent); }
+.grp-key { font: 10px ui-monospace, Menlo, monospace; color: var(--muted); opacity: 0.7; margin-right: 5px; }

@@ -484,3 +484,24 @@ export type Account = { email: string; plan: string; more: string };
 export const accountLine = (a?: Account | null) => (a ? [a.email, a.plan, a.more].filter(Boolean).join(" · ") : "");
 /** 대화를 그대로 복제한 새 세션(id)으로 띄운다. 원래 세션(from)은 그대로 남는다 */
 export const forkCommand = (from: string, id: string) => `${newCommand(id)} --resume ${from} --fork-session`;
+
+/**
+ * 열린 세션의 묶음(레포)과 번호. 묶음은 처음 연 순서, 묶음 안은 연 순서다. 일감을 맡은 세션은 맡긴 세션 아래에 들어 번호가 없다.
+ * ⌃1–⌃9가 묶음을 고르고, ⌘1–⌘9가 지금 묶음 안의 세션을 고른다. 왼쪽 목록과 칸 머리의 번호도 이것을 따른다
+ */
+export function openGroups(open: Open[], tasks: Job[], repoOf: (o: Open) => string) {
+  const groups: { repo: string; keys: string[] }[] = [];
+  for (const o of open) {
+    if (tasks.some((t) => t.session && t.session === o.sessionId && open.some((l) => l.sessionId === t.lead))) continue;
+    const repo = repoOf(o);
+    let g = groups.find((x) => x.repo === repo);
+    if (!g) groups.push((g = { repo, keys: [] }));
+    g.keys.push(o.key);
+  }
+  return groups;
+}
+/** 묶음 안의 번호. 1부터, 없으면 0 */
+export const numIn = (groups: { keys: string[] }[], key: string | null) => {
+  for (const g of groups) if (key && g.keys.includes(key)) return g.keys.indexOf(key) + 1;
+  return 0;
+};

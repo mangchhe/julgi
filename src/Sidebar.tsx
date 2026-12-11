@@ -5,7 +5,7 @@ import BotFace, { faceOf, tintOf } from "./BotFace";
 import type { Bot } from "./bots.ts";
 import { Rule } from "./triageAsk.ts";
 import { tr } from "./i18n";
-import { hueOf, commonModel, modelName, Change, Job, ago, config, elsewhere, hot, Item, kilo, Open, Session, STATE_LABEL, TermState, Thread, waiting } from "./model";
+import { hueOf, commonModel, openGroups, numIn, modelName, Change, Job, ago, config, elsewhere, hot, Item, kilo, Open, Session, STATE_LABEL, TermState, Thread, waiting } from "./model";
 
 /** 이름을 붙였거나 세션이 이어진 줄기는 폴더와 상관없이 이 묶음으로 맨 위에 모은다 */
 const THREADS = "줄기"; // 묶음의 열쇠다. 보여 줄 때만 옮긴다 i18n-ok
@@ -30,6 +30,10 @@ type Props = {
   shown: (string | null)[];
   /** 목록을 접는다 (⌘B) */
   onShow: (key: string) => void;
+  /** 세션의 레포 이름. 열린 목록을 이것으로 묶는다 */
+  repoOf: (o: Open) => string;
+  /** 레포 머리줄을 눌렀다: 칸에 그 레포의 세션만 띄운다 */
+  onRepo: (repo: string) => void;
   onClose: (key: string) => void;
   onOpenSession: (s: Session) => void;
   /** 찾기 상자를 연다 (⌘K) */
@@ -64,7 +68,7 @@ type Props = {
   onHistory: () => void;
 };
 
-export default function Sidebar({ open, items, threads, byId, states, tasks, changes, pinned, dead, loading, current, shown, onShow, onClose, onOpenSession, onSearch, prOf, prNews, sleepNews, ticketOf, work, onWork, scripts, turn, rules, ruleRuns, crewRows, onCrew, faceBy, onQueue, onRules, onSettings, onHistory }: Props) {
+export default function Sidebar({ open, items, threads, byId, states, tasks, changes, pinned, dead, loading, current, shown, repoOf, onRepo, onShow, onClose, onOpenSession, onSearch, prOf, prNews, sleepNews, ticketOf, work, onWork, scripts, turn, rules, ruleRuns, crewRows, onCrew, faceBy, onQueue, onRules, onSettings, onHistory }: Props) {
   const openIds = new Set(open.map((o) => o.sessionId));
   const cutoff = Date.now() / 1000 - config.recentDays * 86400;
   const [scriptsOpen, setScriptsOpen] = useState(false);
@@ -97,15 +101,24 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
   // 번호는 연 순서대로 세션에 붙는다. 칸에 띄워도 바뀌지 않는다(칸 머리에 같은 번호가 보인다)
   const tops = open.filter((o) => !jobOf.has(o.sessionId ?? "")).map((o, i) => ({ o, i, rank: rankOf(o.key) }));
   const counts = [0, 1].map((rank) => tops.filter((r) => r.rank === rank).length);
-  const ranked: { o: Open; i: number; rank: number; job?: Job; head: boolean }[] = [];
+  // 레포별로 묶는다. 레포 순서는 처음 연 순서라 상태가 바뀌어도 줄이 뛰지 않는다. 찾을 때 프로젝트부터 떠올리기 때문이다
+  const repoOfTop = repoOf;
+  const repoShown = shown.map((k) => open.find((o) => o.key === k)).filter((o): o is Open => !!o).map(repoOf);
+  const repoOrder = [...new Set(tops.map((t) => repoOfTop(t.o)))];
+  tops.sort((a, b) => repoOrder.indexOf(repoOfTop(a.o)) - repoOrder.indexOf(repoOfTop(b.o)));
+  const ranked: { o: Open; i: number; rank: number; job?: Job; head: boolean; repo?: { name: string; n: number; mine: number } }[] = [];
   tops.forEach((top, n) => {
-    ranked.push({ ...top, head: n === 0 });
+    const name = repoOfTop(top.o);
+    const same = tops.filter((t) => repoOfTop(t.o) === name);
+    ranked.push({ ...top, head: n === 0, repo: n === 0 || repoOfTop(tops[n - 1].o) !== name ? { name, n: same.length, mine: same.filter((t) => t.rank === 0).length } : undefined });
     open.forEach((o, i) => {
       const job = jobOf.get(o.sessionId ?? "");
       if (job && job.lead === top.o.sessionId) ranked.push({ o, i, rank: top.rank, job, head: false });
     });
   });
 
+  // 번호는 묶음(레포) 안에서 센다: ⌘1–9가 지금 묶음의 세션, ⌃1–9가 묶음
+  const numbered = openGroups(open, tasks, repoOf);
   const common = commonModel(open.map((o) => (o.sessionId ? byId.get(o.sessionId)?.model : undefined)));
   return (
     <aside className="side">
@@ -159,7 +172,7 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
             <div className="side-none">{tr`열린 세션이 없다`}</div>
           </>
         )}
-        {ranked.map(({ o, i, job, head }) => {
+        {ranked.map(({ o, job, head, repo }) => {
           const s = o.sessionId ? byId.get(o.sessionId) : undefined;
           const st = dead.includes(o.key) ? { state: "dead", since: 0 } : states[o.key];
           const pane = shown.indexOf(o.key);
@@ -175,12 +188,22 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
                   <span className="n">{tops.length}</span>
                 </div>
               )}
+              {repo && repoOrder.length > 1 && (
+                <div className={"grp repo go" + (repoShown.includes(repo.name) ? " on" : "")} onClick={() => onRepo(repo.name)} title={tr`이 레포의 세션만 칸에 띄운다`}>
+                  <span>
+                    {repoOrder.indexOf(repo.name) < 9 && <kbd className="grp-key">⌃{repoOrder.indexOf(repo.name) + 1}</kbd>}
+                    {repo.name || tr`기타`}
+                    {repo.mine > 0 && <em className="g0"> · {tr`내 차례`} {repo.mine}</em>}
+                  </span>
+                  <span className="n">{repo.n}</span>
+                </div>
+              )}
             <div
               className={"row" + (job ? " child" : "") + (o.key === current ? " on" : pane >= 0 ? " vis" : "")}
               title={job ? job.ask.split("\n")[0] : (threadOf(o.sessionId)?.name ?? s?.title ?? o.label)}
               onClick={() => onShow(o.key)}
             >
-              <span className="slot">{job ? "└" : i < 9 ? i + 1 : ""}</span>
+              <span className="slot">{job ? "└" : numIn(numbered, o.key) < 10 ? numIn(numbered, o.key) || "" : ""}</span>
               <span className={"dot " + (st?.state ?? "")} />
               <div className="row-body">
                 <div className="row-head">

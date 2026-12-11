@@ -43,7 +43,7 @@ import { TicketWork, firstKey, JiraConn, keyOfUrl, setKnownKeys, Ticket, TicketF
 import { prNo, isLab, newsOf, openPr, prOf, prParts, PrStatus, PrTarget, prUrl, repoName, ReviewAsk } from "./pr";
 import * as terms from "./terms";
 import { rank } from "./route";
-import { commonModel, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Session, TermState, Thread, waiting, withPrompt } from "./model";
+import { commonModel, openGroups, numIn, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Session, TermState, Thread, waiting, withPrompt } from "./model";
 import { selftest } from "./selftest";
 import { getLang, tr } from "./i18n";
 import { Block, codeBlocks } from "./codeblocks";
@@ -681,10 +681,43 @@ export default function App() {
 
   /** 세션을 화면에 띄운다. 보고 있는 세션을 덮지 않는다: 빈 칸 → 자리가 있으면 새 칸 → 그래도 없으면 지금 칸. here면 지금 칸에 */
   /** add: 내가 골라서 보려는 것(⌘1–9, 왼쪽 목록)이다. 너비가 모자라도 보던 칸을 바꾸지 않고 옆에 칸을 낸다 */
-  const show = (key: string, here = false, add = false) => {
+  /** 세션의 레포. 장부에 아직 없는 새 세션은 같은 폴더의 다른 세션에서, 그것도 없으면 경로에서 이름을 얻는다 */
+  const repoOfOpen = (o?: { cwd: string; sessionId?: string }) => {
+    if (!o) return "";
+    const { byId } = live.current;
+    return (o.sessionId && byId.get(o.sessionId)?.repo) || [...byId.values()].find((x) => x.cwd === o.cwd)?.repo || repoOf(o.cwd);
+  };
+  const repoOfKey = (key: string | null, cwd?: string) => repoOfOpen(live.current.open.find((o) => o.key === key) ?? (cwd ? { cwd } : undefined));
+  /** 지금 칸에 떠 있는 레포. 빈 칸뿐이면 "" */
+  const repoNow = () => repoOfKey(live.current.panes.find(Boolean) ?? null);
+  const repoPanes = useRef<Record<string, string[]>>({}); // 레포마다 마지막에 보던 칸
+  /**
+   * 프로젝트로 들어간다: 칸에는 그 레포의 세션만 남는다. 다른 레포의 세션은 열린 채 목록에 있다.
+   * 전에 그 레포에서 보던 칸이 있으면 그대로 되살리고, 없으면 내 차례인 것부터 둘까지 띄운다
+   */
+  const enterRepo = (repo: string, key?: string) => {
+    const { panes, open, states } = live.current;
+    const now = repoNow();
+    const showing = panes.filter((k): k is string => !!k && repoOfKey(k) === now);
+    if (showing.length) repoPanes.current[now] = showing;
+    const mine = open.filter((o) => repoOfOpen(o) === repo).map((o) => o.key);
+    let next = (repoPanes.current[repo] ?? []).filter((k) => mine.includes(k));
+    if (!next.length) next = [...mine].sort((a, b) => Number(waiting(states[b])) - Number(waiting(states[a]))).slice(0, 2);
+    if (key && !next.includes(key)) next = [key, ...next].slice(0, 2);
+    if (!next.length) return;
+    previous.current = next.map(() => null);
+    setPanes(next);
+    setWidths(next.map(() => 1));
+    setZoom(false);
+    setFocus(Math.max(0, key ? next.indexOf(key) : next.findIndex((k) => waiting(states[k]))));
+  };
+  const show = (key: string, here = false, add = false, cwd?: string) => {
     const { panes, focus, zoom } = live.current;
     const at = panes.indexOf(key);
     if (at >= 0) return setFocus(at);
+    // 다른 레포의 세션을 고르면 칸에 끼워 넣지 않고 그 레포로 넘어간다. 여러 레포가 좁은 칸으로 섞여 있으면 어느 것도 읽기 어렵다
+    const repo = repoOfKey(key, cwd);
+    if (!here && panes.some((k) => k && repoOfKey(k) !== repo)) return enterRepo(repo, key);
     const empty = panes[focus] ? panes.indexOf(null) : focus;
     if (!here && empty >= 0) return setPanes(panes.map((k, i) => (i === empty ? key : k))), setFocus(empty);
     // 칸이 하나면 펴기(zoom)는 눈에 안 보이니 나누기를 막지 않는다
@@ -695,7 +728,7 @@ export default function App() {
   const openTerm = (o: Open, command?: string, here = false, add = false) => {
     terms.create({ key: o.key, cwd: o.cwd, command });
     setOpen((list) => (list.some((x) => x.key === o.key) ? list : [...list, o]));
-    show(o.key, here, add);
+    show(o.key, here, add, o.cwd);
   };
   /** add: 왼쪽 목록처럼 사람이 골라서 여는 것. 보던 칸을 덮지 않고 옆에 칸을 낸다(show의 add) */
   const openSession = (s: Session, add = false) => {
@@ -1677,7 +1710,7 @@ export default function App() {
     // 세션을 닫은 칸: 내 차례인 세션이 가려져 있으면 그것을 올리고, 없으면 빈 칸을 남기지 않고 칸째 없앤다
     // 셸은 보던 것 옆에 칸을 내서 연 것이라, 닫으면 칸째 없애서 열기 전 화면으로 돌아간다
     const shell = key.startsWith("s:");
-    const next = keepPane || at < 0 || shell ? undefined : open.find((o) => o.key !== key && waiting(states[o.key]) && !panes.includes(o.key));
+    const next = keepPane || at < 0 || shell ? undefined : open.find((o) => o.key !== key && waiting(states[o.key]) && !panes.includes(o.key) && repoOfOpen(o) === repoOfKey(key));
     // 재울 때처럼 한 틱에 여러 번 부르면 live.current는 다음 렌더까지 그대로라, 고친 값을 바로 적어 둬야 앞 호출의 결과를 덮어쓰지 않는다
     const cur = live.current;
     cur.open = open.filter((o) => o.key !== key);
@@ -2465,7 +2498,9 @@ export default function App() {
     }
     lastStates.current = states;
     if (config.autoFill && !overlay) {
-      const hidden = open.filter((o) => waiting(states[o.key]) && !panes.includes(o.key)).sort((a, b) => states[a.key].since - states[b.key].since);
+      // 보고 있는 레포의 것만 올린다. 다른 레포가 부르면 목록과 상태줄에만 보이고 ⌘⇧J로 넘어간다
+      const here = repoNow();
+      const hidden = open.filter((o) => waiting(states[o.key]) && !panes.includes(o.key) && (!here || repoOfOpen(o) === here)).sort((a, b) => states[a.key].since - states[b.key].since);
       // 빈 칸에만 올린다. 보고 있는 칸을 바꿔 끼우거나 칸을 늘리지 않는다. 나머지는 왼쪽 목록과 ⌘J에서 내가 골라 연다
       const at = panes.indexOf(null);
       if (hidden.length && at >= 0) {
@@ -3560,9 +3595,17 @@ export default function App() {
         if (key && live.current.reviewing.includes(key)) return;
         setFocus((focus + (e.code === "BracketLeft" ? -1 : 1) + panes.length) % panes.length);
       }
-      else if (cmd && !e.shiftKey && e.code.startsWith("Digit") && e.code !== "Digit0") {
-        const target = tops[Number(e.code.slice(5)) - 1];
-        if (target) a.show(target.key, false, true);
+      // ⌘1–9: 지금 묶음(레포) 안의 세션 · ⌃1–9: 묶음을 골라 그 레포의 세션들을 칸에 띄운다
+      else if ((cmd || (e.ctrlKey && !e.metaKey && !e.altKey)) && !e.shiftKey && /^Digit[1-9]$/.test(e.code)) {
+        const groups = openGroups(open, tasksRef.current, repoOfOpen);
+        const n = Number(e.code.slice(5)) - 1;
+        if (e.ctrlKey) {
+          if (groups[n]) enterRepo(groups[n].repo);
+        } else {
+          const here = repoOfKey(key) || repoNow();
+          const target = (groups.find((g) => g.repo === here) ?? groups[0])?.keys[n];
+          if (target) a.show(target, false, true);
+        }
       } else if (e.ctrlKey && e.key === "Tab") {
         const back = previous.current[focus];
         if (back) a.show(back);
@@ -3986,6 +4029,8 @@ export default function App() {
           dead={dead}
           current={current}
           shown={panes}
+          repoOf={repoOfOpen}
+          onRepo={(repo) => enterRepo(repo)}
           loading={!ledger}
           scripts={config.scriptShow === "group" ? sessions.filter((s) => s.script) : []}
           onShow={(key) => {
@@ -4038,12 +4083,12 @@ export default function App() {
         ref={panesEl}
         style={zoom ? undefined : { gridTemplateColumns: widths.map((w) => `minmax(0, ${w}fr)`).join(" ") }}
       >
-        {panes.map((pk, i) => {
+        {(() => { const groups = openGroups(open, tasks, repoOfOpen); return panes.map((pk, i) => {
           const o = open.find((x) => x.key === pk);
           // 열림에 없는 키를 가리키는 칸은 빈 칸으로 그린다 (사용자 이름만 뜬 빈 터미널이 되지 않게)
           const key = o ? pk : null;
-          // 왼쪽 목록과 ⌘1–9의 번호. 일감을 맡은 세션은 번호가 없다
-          const num = open.filter((x) => !tasks.some((t) => t.session === x.sessionId && open.some((l) => l.sessionId === t.lead))).findIndex((x) => x.key === key) + 1;
+          // 왼쪽 목록과 ⌘1–9의 번호: 묶음(레포) 안에서 센다. 일감을 맡은 세션은 번호가 없다
+          const num = numIn(groups, key);
           return (
             <div key={i} className={"pane-slot" + (zoom && focus !== i ? " hide" : "")} ref={(el) => void (paneEls.current[i] = el)}>
               {i > 0 && !zoom && <div className="grip" onMouseDown={(e) => drag(i, e)} onDoubleClick={() => setWidths(widths.map(() => 1))} />}
@@ -4132,7 +4177,7 @@ export default function App() {
               />
             </div>
           );
-        })}
+        }); })()}
       </div>
       {overlay === "palette" && (
         <Palette open={open} sessions={sessions} byId={byId} cwd={cwdOf(current)} repos={mapState.current.repos} onPick={pick} onAttach={attach} onJoin={join} onClose={() => setOverlay(null)} asks={asks} mine={minePrs} jira={config.jiraSite ? jiraConn() : null} tickets={tickets} />
