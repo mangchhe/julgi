@@ -39,3 +39,25 @@ const done = fold([{ op: "add", at: 1, id: "a", sql: "x", note: "", phase: "" },
 assert.equal(pending(done).length, 0);
 assert.match(render("repo", items, ["dev", "prod"], true), /운영 미적용 1건 \(배포 전에 돌릴 것 1건\) · 확인 전 1건/);
 console.log("sqlbook ok");
+
+// 되돌리기와 환경별 묶음 순서: 배포 전 → 시점 없음 → 배포 후, 같은 시점은 담은 순서. 확인 전·버린 것·이미 돌린 것은 뺀다
+{
+  const { todoFor, bundleFor, envsOf } = await import("../src/sqlbook.ts");
+  const xs = fold([
+    { op: "add", at: 1, id: "late", sql: "UPDATE a", note: "", phase: "after" },
+    { op: "add", at: 2, id: "b1", sql: "ALTER b1", note: "첫째", phase: "before" },
+    { op: "add", at: 3, id: "mid", sql: "ALTER m", note: "", phase: "" },
+    { op: "add", at: 4, id: "b2", sql: "ALTER b2;", note: "", phase: "before" },
+    { op: "add", at: 5, id: "dr", sql: "ALTER d", note: "", phase: "before", draft: true },
+    { op: "add", at: 6, id: "gone", sql: "ALTER g", note: "", phase: "before" },
+    { op: "drop", at: 7, id: "gone" },
+    { op: "mark", at: 8, id: "b2", env: "stage" },
+    { op: "mark", at: 9, id: "b1", env: "stage" },
+    { op: "unmark", at: 10, id: "b1", env: "stage" },
+  ]);
+  assert.deepEqual(todoFor(xs, "stage").map((i) => i.id), ["b1", "mid", "late"]);
+  assert.deepEqual(todoFor(xs, "prod").map((i) => i.id), ["b1", "b2", "mid", "late"]);
+  assert.ok(bundleFor(xs, "stage").startsWith("-- b1 · 첫째 (before) [next]\nALTER b1;"));
+  assert.deepEqual(envsOf(xs, "int, stage, prod", ["dev"]), ["int", "stage", "prod", "dev"]);
+  console.log("sql bundle ok");
+}

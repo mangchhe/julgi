@@ -213,6 +213,11 @@ case "${1:-}" in
         printf '' | ask sqlmark "$repo|$3|$4"
         say "$3 을 $4 에 적용한 것으로 적었다." "Recorded $3 as applied to $4."
         ;;
+      unmark)
+        [ -n "${3:-}" ] && [ -n "${4:-}" ] || { say "쓰는 법: julgi sql unmark <id> <환경>   잘못 적은 적용 표시를 지운다" "Usage: julgi sql unmark <id> <env>   removes a wrongly recorded apply" >&2; exit 1; }
+        printf '' | ask sqlunmark "$repo|$3|$4"
+        say "$3 의 $4 적용 표시를 지웠다." "Removed the $4 apply mark from $3."
+        ;;
       ok|drop)
         [ -n "${3:-}" ] || { say "쓰는 법: julgi sql ok|drop <id>" "Usage: julgi sql ok|drop <id>" >&2; exit 1; }
         printf '' | ask sqlset "$repo|$3|$2"
@@ -232,7 +237,7 @@ case "${1:-}" in
         ver="${3:-next}"
         awk -v v="$ver" '/^## / { on = (index($0, "## " v) == 1) } on' "$BOARD"
         ;;
-      *) say "쓰는 법: julgi sql add|mark|ok|drop|cut|status|bundle" "Usage: julgi sql add|mark|ok|drop|cut|status|bundle" >&2; exit 1 ;;
+      *) say "쓰는 법: julgi sql add|mark|unmark|ok|drop|cut|status|bundle" "Usage: julgi sql add|mark|unmark|ok|drop|cut|status|bundle" >&2; exit 1 ;;
     esac
     ;;
   whoami)

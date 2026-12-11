@@ -262,6 +262,7 @@ const SECTIONS: { id: string; title: string; hint: string; needs?: "jira" | "arg
     hint: "Argo CD",
     needs: "argo",
     rows: [
+      { kind: "text", key: "sqlEnvs", label: tr("SQL 장부의 환경"), note: tr("SQL을 사람이 환경마다 돌리는 레포의 장부(⌘U → CI·배포 → SQL)에서 칸으로 쓸 환경 이름. 돌릴 차례대로 쉼표로 적는다. Argo CD가 그 레포에 이어 둔 환경은 뒤에 붙는다"), hint: "int, stage, prod" },
       { kind: "toggle", key: "argoWatch", label: tr("Argo CD 배포 상태 보기"), note: tr("열려 있거나 최근에 쓴 세션의 레포에 이어진 앱을 ⌘U의 \"배포\"에 모으고, 나빠지면 알린다") },
       { under: () => config.argoWatch, kind: "text", key: "argoApps", label: tr("레포 → Argo CD 앱"), note: tr("앱을 레포에 직접 잇는다. 적어 두면 소스나 이미지 이름으로 잇는 기본 판정보다 먼저다. 앱 이름 패턴에 *를 쓰거나 /정규식/으로 적고, 쉼표로 여럿을 적는다"), hint: "acme-api=acme-api-*, acme-shop=/^shop-(dev|prod)$/" },
       { under: () => config.argoWatch, kind: "text", key: "argoEnvLabel", label: tr("환경 이름으로 쓸 라벨"), note: tr("비우면 앱의 env, environment 라벨, 없으면 네임스페이스, 그것도 없으면 클러스터 이름을 쓴다"), hint: "tier" },

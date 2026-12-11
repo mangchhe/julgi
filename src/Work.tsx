@@ -29,7 +29,7 @@ export type WorkRow = {
 };
 export type WorkGroup = { id: string; title: string; hint: string; rows: WorkRow[] };
 /** 왼쪽 목록의 한 쪽. keyHint: 바로 가는 키(⌘G 등). count: 옆에 붙는 수. hot: 나를 부르는 것이 있다 */
-export type WorkPage = { id: string; section: "top" | "julgi"; title: string; hint: string; keyHint?: string; count?: number; hot?: boolean };
+export type WorkPage = { id: string; section: "top" | "ci" | "julgi"; title: string; hint: string; keyHint?: string; count?: number; hot?: boolean };
 
 /** 티켓 묶음: JQL 하나 */
 /** Jira의 종류 이름으로 버그인지 본다. 이름은 Jira 언어를 따른다 */
@@ -280,6 +280,7 @@ export default function Work({ pages = [], page = null, onPage, pageNode, groups
       return { id: g.id, section: tr`티켓`, title: g.title, hint: g.jql, count: Array.isArray(list) ? list.length : "", hot: Array.isArray(list) && list.some((t) => ticketNews[t.key] && !ticketQuiet?.has(t.key)), on: !page && groups.length + n === groupAt, go: () => toGroup(groups.length + n) };
     }),
     ...(runs ? [{ id: "runs", section: tr`CI·배포`, title: tr`실행`, hint: tr`내가 돌린 CI 실행. 머지 뒤의 배포처럼 PR 없이 도는 것도 여기 온다`, count: runs.filter((r) => ciLive(r.state)).length || "", hot: runs.some((r) => runNews[r.url]), on: !page && runsOn, go: () => toGroup(allCount) }] : []),
+    ...pages.filter((p) => p.section === "ci").map((p) => ({ id: p.id, section: tr`CI·배포`, title: p.title, hint: p.hint, count: p.count, hot: p.hot, on: page === p.id, go: () => onPage?.(p.id) })),
     ...(deploys ? [{ id: "deploys", section: tr`CI·배포`, title: tr`배포`, hint: tr`레포에 이어진 Argo CD 앱의 sync와 health`, count: deploys.length || "", hot: deploys.some((a) => deployNews[argoId(a)]) || deployLogin.length > 0, on: !page && deploysOn, go: () => toGroup(deployAt) }] : []),
     ...pages.filter((p) => p.section === "julgi").map((p) => ({ id: p.id, section: "Julgi", title: p.title, hint: p.hint, count: p.count, hot: p.hot, on: page === p.id, go: () => onPage?.(p.id) })),
   ];

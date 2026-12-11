@@ -111,7 +111,7 @@ Tokens by day, model, project and session, counted from Claude Code's own transc
 
 ### CI and deploys
 
-The CI runs you started, including a deploy after a merge, are listed in `⌘U` with each job's state and time; GitLab pipelines are drawn stage by stage. A failed job shows the end of its log and one button hands it to a session.
+The CI runs you started, including a deploy after a merge, are listed in `⌘U` with each job's state and time; GitLab pipelines are drawn stage by stage. A failed job shows the end of its log and one button hands it to a session. The SQL chip next to them is the SQL ledger: per repo and release, which DDL/DML ran on which environment (columns from Settings, e.g. `int, stage, prod`). Press a cell twice to record a run (twice on ✓ to undo), confirm or drop SQL picked up from replies, cut `next` into a version, and copy everything still to run on one environment as a single block, before-deploy first. Julgi never runs the SQL; the merge box's warning opens this list.
 
 If you use Argo CD, the apps that belong to your repos show sync and health, whether your commit is deployed, and the deploy history. Read-only.
 

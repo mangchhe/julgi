@@ -2,7 +2,7 @@
  * SQL 장부: 세션에서 쓴 DDL·DML을 레포마다 모아, 릴리스 버전별로 어느 환경에 적용했는지 남긴다.
  * 마이그레이션 도구 없이 SQL을 환경마다 사람이 실행하는 레포를 위한 것이다. Julgi는 기록만 하고 SQL을 실행하지 않는다.
  *
- * 저장: ~/.julgi/sql-<레포>.jsonl 에 사건을 한 줄씩 덧붙인다(add, mark, ok, drop, cut). 지금 상태는 읽을 때 접어서 만든다.
+ * 저장: ~/.julgi/sql-<레포>.jsonl 에 사건을 한 줄씩 덧붙인다(add, mark, unmark, ok, drop, cut). 지금 상태는 읽을 때 접어서 만든다.
  * 쓰는 쪽은 앱 하나뿐이다(세션의 julgi sql 명령도 inbox를 거쳐 앱이 쓴다). 그래서 여러 세션이 동시에 써도 엉키지 않는다.
  * 사람과 세션이 읽을 판은 ~/.julgi/sql-<레포>.md 로 다시 그려 둔다(julgi sql status 가 이것을 읽는다).
  */
@@ -11,7 +11,7 @@ import { invoke } from "@tauri-apps/api/core";
 export type SqlPhase = "before" | "after" | "";
 export type SqlEvent =
   | { op: "add"; at: number; id: string; sql: string; note: string; phase: SqlPhase; by?: string; draft?: boolean }
-  | { op: "mark"; at: number; id: string; env: string; by?: string }
+  | { op: "mark" | "unmark"; at: number; id: string; env: string; by?: string }
   | { op: "ok" | "drop"; at: number; id: string }
   | { op: "cut"; at: number; ver: string };
 export type SqlItem = { id: string; sql: string; note: string; phase: SqlPhase; ver: string; at: number; by?: string; draft: boolean; dropped: boolean; applied: Record<string, number> };
@@ -37,6 +37,7 @@ export function fold(events: SqlEvent[]): SqlItem[] {
       const item = byId.get(e.id);
       if (!item) continue;
       if (e.op === "mark") (item.applied[e.env] = e.at), (item.draft = false);
+      else if (e.op === "unmark") delete item.applied[e.env];
       else if (e.op === "ok") item.draft = false;
       else item.dropped = true;
     }
@@ -84,6 +85,24 @@ export function extract(reply: string): string[] {
   }
   return out;
 }
+
+/** 환경 차례: 설정에 적은 것 먼저(그 순서), 그다음 이 레포에 이어진 Argo 앱의 환경, 그다음 장부에만 적힌 환경 */
+export const envsOf = (items: SqlItem[], configured: string, linked: string[] = []) =>
+  [...new Set([...configured.split(",").map((e) => e.trim()), ...linked, ...items.flatMap((i) => Object.keys(i.applied))].filter(Boolean))];
+
+const PHASE_ORDER: Record<SqlPhase, number> = { before: 0, "": 1, after: 2 };
+/** 그 환경에 아직 안 돌린 것(확인 전·버린 것 빼고), 돌릴 차례대로: 배포 전 → 시점 없음 → 배포 후, 같은 시점은 담은 순서 */
+export const todoFor = (items: SqlItem[], env: string) =>
+  items
+    .filter((i) => !i.dropped && !i.draft && !i.applied[env])
+    .map((i, n) => [i, n] as const)
+    .sort(([a, x], [b, y]) => PHASE_ORDER[a.phase] - PHASE_ORDER[b.phase] || a.at - b.at || x - y)
+    .map(([i]) => i);
+/** 한 덩어리로 복사할 SQL. 줄마다 어떤 것인지 주석을 단다 */
+export const bundleFor = (items: SqlItem[], env: string) =>
+  todoFor(items, env)
+    .map((i) => `-- ${i.id}${i.note ? ` · ${i.note}` : ""}${i.phase ? ` (${i.phase})` : ""} [${i.ver}]\n${i.sql.trim().replace(/;?\s*$/, ";")}`)
+    .join("\n\n");
 
 export const newId = () => "q" + Math.random().toString(36).slice(2, 7);
 

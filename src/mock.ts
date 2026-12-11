@@ -5,6 +5,18 @@ type Callback = (payload: unknown) => void;
 const callbacks = new Map<number, Callback>();
 let nextCallback = 1;
 const flags = new URLSearchParams(location.search);
+// ?sql: acme-api의 SQL 장부. 화면에서 남긴 사건은 여기에 이어 붙는다
+const sqlMock: string[] = [
+  { op: "add", at: Date.now() - 9 * 86400e3, id: "q1old", sql: "ALTER TABLE coupon ADD COLUMN expires_at DATETIME NULL;", note: "쿠폰 만료일", phase: "before" },
+  { op: "cut", at: Date.now() - 8 * 86400e3, ver: "v1.4.0" },
+  { op: "mark", at: Date.now() - 8 * 86400e3, id: "q1old", env: "int" },
+  { op: "mark", at: Date.now() - 7 * 86400e3, id: "q1old", env: "stage" },
+  { op: "mark", at: Date.now() - 6 * 86400e3, id: "q1old", env: "prod" },
+  { op: "add", at: Date.now() - 3 * 86400e3, id: "q2abc", sql: "ALTER TABLE refund\n  ADD COLUMN rounded_amount DECIMAL(12, 0) NOT NULL DEFAULT 0;\nCREATE INDEX idx_refund_order ON refund (order_id);", note: "환불 반올림 금액 열", phase: "before", by: "00000000-0000-4000-8000-000000000000" },
+  { op: "mark", at: Date.now() - 2 * 86400e3, id: "q2abc", env: "int" },
+  { op: "add", at: Date.now() - 86400e3, id: "q3def", sql: "UPDATE refund SET rounded_amount = ROUND(amount) WHERE rounded_amount = 0;", note: "기존 환불 보정", phase: "after", by: "00000000-0000-4000-8000-000000000000" },
+  { op: "add", at: Date.now() - 3600e3, id: "q4ghi", sql: "DELETE FROM coupon_log WHERE created_at < '2025-01-01';", note: "", phase: "", draft: true, by: "00000001-0000-4000-8000-000000000000" },
+].map((e) => JSON.stringify(e));
 
 const SCREEN = [
   "\x1b[2m$ claude --resume 7f3c…\x1b[0m",
@@ -107,7 +119,13 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
       return "/Users/me";
     case "default_dir":
       return "/Users/me/julgi";
+    case "repo_key":
+      return flags.has("sql") ? (String(args.path).split("/").filter(Boolean).pop() ?? null) : null;
+    case "data_append":
+      if (flags.has("sql") && String(args.name).startsWith("sql-")) sqlMock.push(String(args.line));
+      return null;
     case "data_read": {
+      if (flags.has("sql") && String(args.name) === "sql-acme-api.jsonl") return sqlMock.join("\n");
       // 봇 설정 화면을 보려고 넣는 가짜 봇: 켜진 것 하나, 최근에 한 일 둘
       if (args.name === "bots/list.json" && flags.has("crew"))
         return JSON.stringify([{ id: "triage", name: "Scout", on: true, role: "Read a newly assigned ticket, find the related code, and write up the cause and a fix. Do not change code.", cwd: "~/work/acme-api", wakes: [{ source: "ticket", when: "assigned mention" }, { source: "time", when: "weekdays 09:00" }], cap: 5, runs: [{ at: BOOT - 3 * 3600_000, session: "s1", why: "ABC-123 Login fails after password reset" }, { at: BOOT - 20 * 60_000, session: "s2", why: "Scheduled time weekdays 09:00" }], seen: [] }, { id: "review", name: "Review buddy", art: "check", on: true, role: "Read a pull request when a review is requested and list what to check.", cwd: "", wakes: [{ source: "review", when: "" }], cap: 5, runs: [], seen: [] }, { id: "digest", name: "Standup", art: "sleepy", on: false, role: "Write the morning digest.", cwd: "", wakes: [{ source: "time", when: "weekdays 09:00" }], cap: 1, runs: [], seen: [] }]);

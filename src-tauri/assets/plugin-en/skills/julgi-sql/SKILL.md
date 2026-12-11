@@ -26,7 +26,7 @@ SQL
 ~/.julgi/bin/julgi sql mark q1a2b dev
 ```
 
-This skill does not run SQL. Follow the repo's own database procedure (run after the user confirms) and mark only what was actually run.
+This skill does not run SQL. Follow the repo's own database procedure (run after the user confirms) and mark only what was actually run. If a mark was wrong, remove it with `julgi sql unmark <id> <env>`. The user sees and marks the same ledger in ⌘U → CI & deploys → SQL.
 
 ## Read
 

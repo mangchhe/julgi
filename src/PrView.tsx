@@ -349,7 +349,14 @@ export default function PrView({ target, onClose, inline = false, autoFocus = tr
             <div className="pr-merge">
               {view.mergeable === "CONFLICTING" && <b className="pr-bad">{tr`충돌이 있어 머지할 수 없다. 브랜치를 먼저 맞춘다.`}</b>}
               {checks && checks.fail > 0 && <b className="pr-bad">{tr`CI가 ${checks.fail}개 실패한 상태다.`}</b>}
-              {sqlWait[0] > 0 && <b className="pr-bad">{sqlWait[1] ? tr`운영에 안 돌린 SQL ${sqlWait[0]}개, 그중 배포 전에 돌릴 것 ${sqlWait[1]}개. julgi sql status로 장부를 먼저 본다.` : tr`운영에 안 돌린 SQL ${sqlWait[0]}개가 장부에 있다.`}</b>}
+              {sqlWait[0] > 0 && (
+                <b className="pr-bad">
+                  {sqlWait[1] ? tr`운영에 안 돌린 SQL ${sqlWait[0]}개, 그중 배포 전에 돌릴 것 ${sqlWait[1]}개.` : tr`운영에 안 돌린 SQL ${sqlWait[0]}개가 장부에 있다.`}{" "}
+                  <a className="link" onClick={() => window.dispatchEvent(new CustomEvent<string>("julgi:sql", { detail: target.repo.replace(/^.*\//, "") }))}>
+                    {tr`장부 보기`}
+                  </a>
+                </b>
+              )}
               <span className="set-seg">
                 {METHODS.map(([value, label]) => (
                   <button key={value} type="button" tabIndex={-1} className={method === value ? "yes" : ""} onClick={() => setMethod(value)}>

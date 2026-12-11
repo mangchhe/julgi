@@ -270,4 +270,12 @@ export default {
   " 보내려던 말: \"{0}\"": " Message to send: \"{0}\"",
   "다시 하기": "Try again",
   "원래 세션에 그대로 보내기": "Send to the original session as is",
+  "SQL 장부: 레포마다 어느 환경에 어떤 DDL·DML을 돌렸는지 보고 표시한다": "SQL ledger: per repo, which DDL/DML ran on which environment, and mark it",
+  "{0}를 {1}에 적용했다고 적음": "Recorded {0} as applied to {1}",
+  "{0}의 {1} 적용 표시를 되돌림": "Undid the {1} apply mark on {0}",
+  "next를 {0}로 묶음": "Grouped next into {0}",
+  "{0}를 next에 담음": "Added {0} to next",
+  "{0}를 확인함": "Confirmed {0}",
+  "{0}를 버림": "Dropped {0}",
+  "복사했다 · {0}": "Copied · {0}",
 } as Record<string, string>;

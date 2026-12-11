@@ -1,5 +1,6 @@
-import FileView, { FileTarget, openFile, openOutside } from "./FileView";
-import { SqlEvent, SqlItem, SqlPhase, appendSql, drafts, extract, fold, loadSql, newId, norm, pending, render, sqlBoard } from "./sqlbook";
+import FileView, { FileTarget, openOutside } from "./FileView";
+import { SqlEvent, SqlItem, SqlPhase, appendSql, drafts, envsOf, extract, fold, isProd, loadSql, newId, norm, pending, render, sqlBoard } from "./sqlbook";
+import SqlView, { SqlFilter } from "./SqlView";
 import Hint from "./Hint";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -111,7 +112,10 @@ export default function App() {
   const [dead, setDead] = useState<string[]>([]);
   const [overlay, setOverlay] = useState<"palette" | "send" | "help" | "history" | "settings" | "queue" | "quit" | "close" | "work" | "usage" | "morning" | "copy" | null>(null);
   // 작업 페이지에서 보는 쪽: list PR·티켓·CI·배포(⌘U), board 세션마다 한 줄(⌘R), stems 줄기(⌘G), 나머지는 Julgi 쪽(브레인·스킬·통계·지도·깃)
-  const [workTab, setWorkTab] = useState<"list" | "board" | ThreadsTab>("list");
+  const [workTab, setWorkTab] = useState<"list" | "board" | "sql" | ThreadsTab>("list");
+  // SQL 장부 화면에서 보는 레포와 거르기
+  const [sqlRepo, setSqlRepo] = useState("");
+  const [sqlFilter, setSqlFilter] = useState<SqlFilter>("all");
   const [awaySince, setAwaySince] = useState(0); // 브리핑이 "그동안"의 기준으로 삼는 때
   const [threads, setThreads] = useState<Thread[]>([]);
   const [tasks, setTasks] = useState<Job[]>([]); // 조율 세션이 맡긴 일감들
@@ -1549,6 +1553,24 @@ export default function App() {
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  /** 장부의 환경 칸: 설정의 차례 → 이 레포에 이어진 Argo 환경 → 장부에만 적힌 것 */
+  const sqlEnvsOf = (repo: string, items: SqlItem[]) => envsOf(items, config.sqlEnvs, argoRef.current.filter((a) => a.repo === repo).map((a) => a.env));
+  /**
+   * SQL 장부 화면을 연다(⌘U → CI·배포 → SQL). 레포를 안 주면 지금 칸 세션의 레포, 그 레포에 장부가 없으면 장부가 있는 첫 레포.
+   * PR 머지 경고와 내 차례의 "배포 전 SQL"에서 운영 미적용 거르기로 바로 연다
+   */
+  const openSql = async (repo?: string, filter: SqlFilter = "all") => {
+    const { panes, focus, open } = live.current;
+    const o = open.find((x) => x.key === panes[focus]);
+    const here = repo ?? (o ? await sqlKeyOf(o.cwd) : null) ?? "";
+    const has = Object.keys(sqlRef.current).filter((r) => sqlRef.current[r].items.length);
+    const pick = here && (has.includes(here) || repo) ? here : (has[0] ?? here);
+    if (pick && !sqlRef.current[pick]?.items.length) await sqlSave(pick);
+    setSqlRepo(pick);
+    setSqlFilter(filter);
+    setWorkTab("sql");
+    setOverlay("work");
+  };
   const sqlKeyOf = async (dir: string) => {
     if (!(dir in sqlKeys.current)) sqlKeys.current[dir] = await invoke<string | null>("repo_key", { path: dir }).catch(() => null);
     return sqlKeys.current[dir];
@@ -1557,7 +1579,7 @@ export default function App() {
   const sqlSave = async (repo: string, e?: SqlEvent) => {
     if (e) await appendSql(repo, e).catch(() => {});
     const items = fold(await loadSql(repo));
-    const envs = [...new Set(argoRef.current.filter((a) => a.repo === repo).map((a) => a.env).filter(Boolean))];
+    const envs = sqlEnvsOf(repo, items);
     const board = await invoke<string>("data_write", { name: sqlBoard(repo), text: render(repo, items, envs, getLang() === "ko") }).catch(() => "");
     sqlRef.current = { ...sqlRef.current, [repo]: { items, board } };
     setSqlTick((n) => n + 1);
@@ -1714,6 +1736,7 @@ export default function App() {
         const [note = "", ...sqlLines] = rest;
         if (cmd === "sql" && sqlLines.join("\n").trim()) void sqlSave(repo, { op: "add", at, id: a || newId(), sql: sqlLines.join("\n").trim(), note: note.trim(), phase: (b === "before" || b === "after" ? b : "") as SqlPhase, by: sessionId });
         else if (cmd === "sqlmark" && a && b) void sqlSave(repo, { op: "mark", at, id: a, env: b, by: sessionId });
+        else if (cmd === "sqlunmark" && a && b) void sqlSave(repo, { op: "unmark", at, id: a, env: b, by: sessionId });
         else if (cmd === "sqlset" && a && (b === "ok" || b === "drop")) void sqlSave(repo, { op: b, at, id: a });
         else if (cmd === "sqlcut" && a) void sqlSave(repo, { op: "cut", at, ver: a });
         else if (cmd === "sqlboard") void sqlSave(repo);
@@ -3155,8 +3178,8 @@ export default function App() {
     setCopies(blocks);
     setOverlay("copy");
   };
-  const actions = useRef({ copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, resumeHandoffs });
-  actions.current = { copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, resumeHandoffs };
+  const actions = useRef({ copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, resumeHandoffs, openSql });
+  actions.current = { copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, resumeHandoffs, openSql };
 
   /** 세션이 남긴 링크 가운데 마지막 PR */
   const prOfSession = (id?: string) => {
@@ -3371,7 +3394,16 @@ export default function App() {
       setTicketNews(({ [key]: _, ...rest }) => rest);
     };
     window.addEventListener("julgi:ticket", onTicket);
+    // PR 머지 경고의 "장부 보기": 그 레포의 장부를 운영 미적용 거르기로 연다
+    const onSql = (e: Event) => {
+      const repo = (e as CustomEvent<string>).detail;
+      setPrShown(null);
+      const prod = sqlEnvsOf(repo, sqlRef.current[repo]?.items ?? []).find(isProd);
+      void actions.current.openSql(repo, prod ? `env:${prod}` : "all");
+    };
+    window.addEventListener("julgi:sql", onSql);
     return () => {
+      window.removeEventListener("julgi:sql", onSql);
       clearTimeout(timer);
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("julgi:ticket", onTicket);
@@ -4221,7 +4253,11 @@ export default function App() {
           ]}
           onRun={(url) => {
             if (url.startsWith("argo:")) return setRunShown(""), setDeployShown(url.slice(5)), (setWorkTab("list"), setOverlay("work"));
-            if (url.startsWith("sql:")) return setOverlay(null), openFile({ path: url.slice(4).replace(/#[^#]*$/, "") });
+            if (url.startsWith("sql:")) {
+              const repo = Object.entries(sqlRef.current).find(([, v]) => v.board && url.slice(4).startsWith(v.board))?.[0];
+              const prod = repo ? sqlEnvsOf(repo, sqlRef.current[repo].items).find(isProd) : undefined;
+              return void openSql(repo, prod ? `env:${prod}` : "all");
+            }
             if (url.startsWith("dd:")) {
               const a = ddAlerts.find((x) => "dd:" + x.id === url);
               if (!a) return;
@@ -4359,6 +4395,9 @@ export default function App() {
           pages={[
             { id: "stems", section: "top", title: tr("줄기"), hint: tr("일마다 어떤 세션들로 이어져 왔고 어디까지 했는지 (⌘G)"), keyHint: "⌘G", count: threads.filter((t) => !t.done).length },
             { id: "board", section: "top", title: tr("세션"), hint: tr("열린 세션마다 한 줄: 단계, 나한테 걸린 것, PR·CI·배포·티켓 (⌘R)"), keyHint: "⌘R", count: workRows().filter((r) => r.calls).length, hot: workRows().some((r) => r.calls) },
+            ...(Object.values(sqlRef.current).some((v) => v.items.length) || sqlRepo
+              ? [{ id: "sql", section: "ci" as const, title: "SQL", hint: tr("SQL 장부: 레포마다 어느 환경에 어떤 DDL·DML을 돌렸는지 보고 표시한다"), count: Object.values(sqlRef.current).reduce((n, v) => n + pending(v.items).length, 0), hot: Object.values(sqlRef.current).some((v) => drafts(v.items).length > 0) }]
+              : []),
             { id: "brain", section: "julgi", title: tr("브레인"), hint: tr("세션들이 남긴 노트. 새 일을 시작할 때 꺼내 붙인다"), count: notes.length },
             { id: "skills", section: "julgi", title: tr("스킬"), hint: tr("스킬마다 최근 30일에 얼마나 쓰였나") },
             { id: "nums", section: "julgi", title: tr("통계"), hint: tr("매일과 매주 점검하고 판마다 기록을 남긴다") },
@@ -4368,7 +4407,36 @@ export default function App() {
           page={workTab === "list" ? null : workTab}
           onPage={(id) => setWorkTab((id ?? "list") as typeof workTab)}
           pageNode={
-            workTab === "board" ? (
+            workTab === "sql" ? (() => {
+              // 레포를 안 고르고 들어왔으면(탭·칩으로) 장부가 있는 첫 레포
+              const repo = sqlRepo || Object.keys(sqlRef.current).find((r) => sqlRef.current[r].items.length) || "";
+              return (
+              <SqlView
+                repos={[...new Set([...Object.keys(sqlRef.current).filter((r) => sqlRef.current[r].items.length), repo].filter(Boolean))]}
+                repo={repo}
+                onRepo={(r) => void openSql(r, sqlFilter.startsWith("env:") || sqlFilter === "draft" ? sqlFilter : "all")}
+                items={sqlRef.current[repo]?.items ?? []}
+                envs={sqlEnvsOf(repo, sqlRef.current[repo]?.items ?? [])}
+                filter={sqlFilter}
+                onFilter={setSqlFilter}
+                onEvent={(e) => {
+                  void sqlSave(repo, e);
+                  const what = e.op === "mark" ? tr`${e.id}를 ${e.env}에 적용했다고 적음` : e.op === "unmark" ? tr`${e.id}의 ${e.env} 적용 표시를 되돌림` : e.op === "cut" ? tr`next를 ${e.ver}로 묶음` : e.op === "add" ? tr`${e.id}를 next에 담음` : e.op === "ok" ? tr`${e.id}를 확인함` : tr`${e.id}를 버림`;
+                  record("SQL", `${repo} · ${what}`); // i18n-ok
+                  say(what);
+                }}
+                onSession={(id) => {
+                  setOverlay(null);
+                  const o = open.find((x) => x.sessionId === id);
+                  const s = byId.get(id);
+                  if (o) show(o.key);
+                  else if (s) openSession(s);
+                }}
+                nameOf={(id) => nameOf("c:" + id)}
+                onCopy={(text, what) => void navigator.clipboard.writeText(text).then(() => say(tr`복사했다 · ${what}`), () => say(tr`복사하지 못했다`))}
+              />
+              );
+            })() : workTab === "board" ? (
               <Board
                 rows={workRows()}
                 onOpen={show}
