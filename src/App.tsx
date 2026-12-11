@@ -37,7 +37,7 @@ import RunView from "./RunView";
 import DeployView from "./DeployView";
 import { ArgoApp, ArgoRepo, ArgoSeen, argoBad, argoId, argoLineOf, argoNews, linkApp, parseRules, setArgoApps, withEnv } from "./argo";
 import { CiRun, CiState, ciLabel, ciLive, ciNews, ciOrder } from "./ci";
-import { TicketWork, firstKey, JiraConn, keyOfUrl, setKnownKeys, Ticket, TicketFull, TicketSeen, ticketNews, ticketNewsMeta, TicketNewsMeta, quietNews, BugJob, slugOf } from "./jira";
+import { TicketWork, firstKey, onlyKey, JiraConn, setKnownKeys, Ticket, TicketFull, TicketSeen, ticketNews, ticketNewsMeta, TicketNewsMeta, quietNews, BugJob, slugOf } from "./jira";
 import { prNo, isLab, newsOf, openPr, prOf, PrStatus, PrTarget, prUrl, repoName, ReviewAsk } from "./pr";
 import * as terms from "./terms";
 import { rank } from "./route";
@@ -223,6 +223,7 @@ export default function App() {
   const [ticketDone, setTicketDone] = useState<Record<string, string>>({}); // 끝난(완료·거부) 티켓 키 → 상태 이름. 한 번 알린 것은 다시 알리지 않는다
   const doneRef = useRef<Record<string, string>>({});
   const heldStatus = useRef<Record<string, { status: string; category: string }>>({}); // 내 목록에 없는 티켓의 지금 상태
+  const seenOpen = useRef(new Set<string>()); // 이번에 켜 있는 동안 안 끝난 상태로 본 티켓. 끝났다는 알림은 이것들에만 띄운다
   // 한꺼번에 맡긴 버그들. 다시 켜도 이어지게 bugs.json에 둔다
   const [bugJobs, setBugJobsState] = useState<BugJob[]>([]);
   const [bugStopped, setBugStopped] = useState(false);
@@ -256,7 +257,7 @@ export default function App() {
   const keptOpen = useRef(new Set<string>()); // 끝낸 줄기인데 내가 일부러 연 칸. Julgi가 저절로 닫지 않는다
   const refreshTickets = useRef((_keys = false) => {});
   // 화면 아래에 뜨는 한 번 묻기 (예: PR이 올라왔으니 티켓을 In Review로 옮길까?)
-  const [offer, setOffer] = useState<{ text: string; yes: string; run: () => void; /** 무엇에 대한 것인지 눌러 볼 곳 */ links?: { label: string; go: () => void }[] } | null>(null);
+  const [offer, setOffer] = useState<{ text: string; yes: string; run: () => void; /** "아니"를 눌렀을 때 */ no?: () => void; /** 무엇에 대한 것인지 눌러 볼 곳 */ links?: { label: string; go: () => void }[] } | null>(null);
   // 나한테 온 리뷰 요청. ⌘J 대기열의 아래 묶음이 된다
   const [asks, setAsks] = useState<ReviewAsk[]>([]);
   // 세션과 이어지지 않은 내 PR 가운데 봐야 할 일이 생긴 것: "소유자/레포#번호" → { PR, 까닭 }. ⌘J의 "내 PR"이 된다
@@ -2034,7 +2035,19 @@ export default function App() {
     record("갈래", tr`${o.label.slice(0, 40)} · 대화를 그대로 들고 옆 칸에 갈라 나옴`, id); // i18n-ok
     say(tr("갈라 나왔다. 옆 칸에 다른 일을 시키면 된다. 원래 세션은 그대로다."));
   };
-  const handoff = (key: string, opts: { open?: Open; after?: string; sent?: boolean; keep?: boolean } = {}) => {
+  /**
+   * 갈아타기 대기 상태는 파일(handoffs.json)에도 남긴다. 인계 답을 기다리는 사이 Julgi가 다시 켜지면(업데이트 설치 등)
+   * 메모리에만 있던 대기가 사라져, 이전 세션은 부탁만 받은 채 서 있고 새 세션도 원래 보내려던 말도 없어졌다
+   */
+  type Pending = { key: string; oldId: string; cwd: string; title: string; after?: string; keep?: boolean; at: number };
+  const pendingHandoffs = useRef<Pending[]>([]);
+  const savePending = (list: Pending[]) => {
+    pendingHandoffs.current = list;
+    void invoke("data_write", { name: "handoffs.json", text: JSON.stringify(list) });
+  };
+  /** 다시 켰을 때 끊겨 있던 갈아타기가 남은 칸. 칸 머리에 표시한다 */
+  const [stalled, setStalled] = useState<string[]>([]);
+  const handoff = (key: string, opts: { open?: Open; after?: string; sent?: boolean; keep?: boolean; reply?: string; since?: number } = {}) => {
     // after: 갈아탄 새 세션에 이어서 시킬 말. sent: 인계 부탁을 이미 보냈다(잠든 세션을 깨우며 넣은 경우)
     // keep: 갈래. 이전 세션을 두고 옆 칸에 띄운다. 새 세션은 인계를 읽고 내 지시를 기다린다
     const o = opts.open ?? live.current.open.find((x) => x.key === key);
@@ -2046,7 +2059,8 @@ export default function App() {
     setHanding((list) => [...list, key]);
     if (!opts.sent) terms.submit(key, config.handoffPrompt);
 
-    const startedAt = Date.now();
+    const startedAt = opts.since ?? Date.now();
+    savePending([...pendingHandoffs.current.filter((p) => p.key !== key), { key, oldId, cwd: o.cwd, title, after: opts.after, keep: opts.keep, at: startedAt }]);
     /**
      * delivered가 아니면 갈아타기가 중간에 멈춘 것이다. 이어서 시킬 말(after)이 있었으면 버리지 않는다:
      * 전에는 토스트만 띄우고 끝나서 말이 사라졌다(11-28 02:35, 12-06 12:44 둘 다 인계 글이 안 와서 멈추고 보낸 말이 어디에도 안 들어감).
@@ -2055,6 +2069,8 @@ export default function App() {
     const stop = (message: string, delivered = false) => {
       clearInterval(timer);
       setHanding((list) => list.filter((k) => k !== key));
+      savePending(pendingHandoffs.current.filter((p) => p.key !== key));
+      setStalled((list) => list.filter((k) => k !== key));
       say(message);
       const after = opts.after;
       if (delivered || !after) return;
@@ -2076,9 +2092,11 @@ export default function App() {
       }
       clearInterval(timer);
       // 답변이 대화 기록에 적힐 틈을 준다
-      setTimeout(() => {
+      setTimeout(() => void invoke<string | null>("last_reply", { sessionId: oldId }).then(proceed), 800);
+    }, 1000);
+    // 인계 답을 받아 새 세션을 연다. 다시 켠 뒤 이어 갈 때는 대화 기록에서 찾은 답(opts.reply)으로 바로 온다
+    const proceed = (reply: string | null) =>
         void (async () => {
-          const reply = await invoke<string | null>("last_reply", { sessionId: oldId });
           if (!reply) return stop(tr("인계 글을 읽지 못해 갈아타기를 그만뒀다."));
           const id = crypto.randomUUID();
           if (opts.keep) {
@@ -2119,8 +2137,42 @@ export default function App() {
           record("갈아탐", opts.after ? tr`${title.slice(0, 40)} · 인계 글만 들고 새 세션으로, 이어서 보냄. 이전 세션은 재움` : tr`${title.slice(0, 40)} · 인계 글만 들고 새 세션으로. 이전 세션은 재움`, id); // i18n-ok
           stop(opts.after ? tr`갈아탄 뒤 보냈다 → ${title}` : tr("갈아탔다. 이전 세션은 재웠고 줄기에 남아 있다."), true);
         })();
-      }, 800);
-    }, 1000);
+    if (opts.reply) return void (clearInterval(timer), proceed(opts.reply));
+  };
+  /**
+   * 켤 때 끊긴 갈아타기를 살핀다. 인계 답이 그새 대화 기록에 남았으면 이어서 새 세션을 열고,
+   * 없으면 다시 하기 / 원래 세션에 그대로 보내기 / 버리기를 묻는다
+   */
+  const resumeHandoffs = async () => {
+    const text = await invoke<string | null>("data_read", { name: "handoffs.json" }).catch(() => null);
+    const list: Pending[] = text ? JSON.parse(text) : [];
+    if (!list.length) return;
+    pendingHandoffs.current = list;
+    for (const p of list) {
+      const open: Open = live.current.open.find((x) => x.key === p.key) ?? { key: p.key, label: p.title, cwd: p.cwd, sessionId: p.oldId };
+      const reply = await invoke<string | null>("reply_after", { sessionId: p.oldId, since: Math.floor(p.at / 1000) }).catch(() => null);
+      if (reply) {
+        record("갈아탐", tr`"${p.title.slice(0, 40)}" 갈아타기가 Julgi를 다시 켜는 바람에 끊겼는데, 인계 답이 기록에 있어서 이어 갔다`, p.oldId); // i18n-ok
+        handoff(p.key, { open, after: p.after, keep: p.keep, sent: true, reply, since: p.at });
+        continue;
+      }
+      setStalled((s) => [...new Set([...s, p.key])]);
+      record("확인 필요", tr`"${p.title.slice(0, 40)}" 갈아타기가 Julgi를 다시 켜는 바람에 끊겼다${p.after ? tr` · 보내려던 말: ${p.after.split("\n")[0].slice(0, 60)}` : ""}`, p.oldId); // i18n-ok
+      const drop = () => (savePending(pendingHandoffs.current.filter((x) => x.key !== p.key)), setStalled((s) => s.filter((k) => k !== p.key)));
+      const relaunch = async (prompt: string) => {
+        if (!live.current.open.some((x) => x.key === p.key)) setOpen((l) => [...l, open]);
+        terms.dispose(p.key);
+        terms.create({ key: p.key, cwd: p.cwd, command: withPrompt(resumeCommand(p.oldId), await invoke<string>("data_write", { name: `outbox/${crypto.randomUUID()}.md`, text: prompt })) });
+        terms.wake(p.key);
+      };
+      setOffer({
+        text: tr`"${p.title.slice(0, 40)}" 갈아타기가 Julgi를 다시 켜는 바람에 끊겼다.${p.after ? tr` 보내려던 말: "${p.after.split("\n")[0].slice(0, 50)}"` : ""} 다시 할까? (아니면 버린다)`,
+        yes: tr`다시 하기`,
+        links: p.after ? [{ label: tr`원래 세션에 그대로 보내기`, go: () => void (drop(), relaunch(p.after!), setOffer(null)) }] : [],
+        run: () => void (drop(), relaunch(config.handoffPrompt).then(() => handoff(p.key, { open, after: p.after, keep: p.keep, sent: true }))),
+        no: drop,
+      });
+    }
   };
   /** 화면 밖에서 띄운 세션이 일을 시작하지 못하면(폴더를 믿느냐는 물음 등) 알아챌 길이 없으니, 조용하면 꺼내 보인다 */
   const watch = (key: string, label: string, ms = 12_000) =>
@@ -2189,7 +2241,7 @@ export default function App() {
       terms.create({ key, cwd: target.cwd, command: withPrompt(newCommand(id), await outbox(text)) });
       setOpen((list) => [...list, { key, label: message.split("\n")[0].slice(0, 40), cwd: target.cwd, sessionId: id }]);
       // 글에 티켓 키가 있으면 이 세션을 그 티켓에 잇는다. 안 이으면 티켓이 "시작 안 함"으로 남아 세션을 또 만들게 된다
-      const ticket = config.jiraSite ? firstKey(message) : undefined;
+      const ticket = config.jiraSite ? onlyKey(message) : undefined;
       if (ticket) {
         const links = { ...live.current.ticketLinks, [id]: ticket };
         setTicketLinks(links);
@@ -2691,7 +2743,9 @@ export default function App() {
   const ticketOfSession = (id?: string) => {
     if (!id || !config.jiraSite) return undefined;
     const s = live.current.byId.get(id);
-    return live.current.ticketLinks[id] ?? (s && firstKey(s.branch)) ?? s?.links.map(keyOfUrl).find(Boolean);
+    // 근거는 셋뿐이다: 직접 이은 것(티켓에서 시작, ⌘L로 보낸 내 글, julgi 명령), 브랜치 이름, 내가 처음 쓴 말.
+    // 세션의 링크 목록은 도구 출력까지 모은 것이라 쓰지 않는다: 티켓 수백 건을 나열한 세션이 지나가듯 나온 끝난 티켓에 이어져 "세션 끝낼까?"가 떴다
+    return live.current.ticketLinks[id] ?? (s && firstKey(s.branch)) ?? (s?.said ? onlyKey(s.said) : undefined);
   };
   const ticketNotice = (t: Ticket, news: string, hush = false) => {
     record("티켓", `${t.key} ${news}: ${t.title.slice(0, 60)}`); // i18n-ok
@@ -2779,6 +2833,8 @@ export default function App() {
    */
   const checkEnded = async (alive: Set<string>) => {
     const { open, threads } = live.current;
+    // 내 안 끝난 티켓 목록에 있던 것은 안 끝난 상태로 본 것이다
+    for (const key of alive) seenOpen.current.add(key);
     const held = new Map<string, string>(); // 티켓 키 → 세션 ID
     for (const o of open) {
       const key = ticketOfSession(o.sessionId);
@@ -2790,6 +2846,7 @@ export default function App() {
     // 내 티켓 목록(안 끝난 것, 내게 배정된 것)에 없는 티켓들의 지금 상태를 받는다. 끝난 것도, 남에게 배정된 것도 여기서 알게 된다
     const found = await invoke<Ticket[]>("jira_search", { conn: jiraConn(), jql: `key in (${[...held.keys()].join(", ")})`, limit: 50 }).catch(() => []);
     for (const t of found) heldStatus.current[t.key] = { status: t.status, category: t.statusCategory };
+    for (const t of found) if (t.statusCategory !== "done") seenOpen.current.add(t.key);
     const ended = found.filter((t) => t.statusCategory === "done");
     if (!ended.length) return writeSessionTickets();
     const next = { ...doneRef.current };
@@ -2797,6 +2854,8 @@ export default function App() {
       const sessionId = held.get(t.key);
       if (!sessionId) continue;
       next[t.key] = t.status;
+      // 끝나는 것을 본 티켓만 알린다. 처음 볼 때 이미 끝나 있었으면(세션을 열기 전에 끝난 옛 티켓) 적어만 두고 묻지 않는다
+      if (!seenOpen.current.has(t.key)) continue;
       record("티켓", tr`${t.key}이 끝났다 (${t.status}). 이어진 세션이 열려 있다`, sessionId); // i18n-ok
       if (config.notify && !document.hasFocus()) void invoke("notify", { title: tr`${t.key} · 티켓 끝남 · ${t.status}`, body: t.title.slice(0, 80) });
       setOffer({
@@ -3082,8 +3141,8 @@ export default function App() {
     setCopies(blocks);
     setOverlay("copy");
   };
-  const actions = useRef({ copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded });
-  actions.current = { copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded };
+  const actions = useRef({ copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, resumeHandoffs });
+  actions.current = { copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, resumeHandoffs };
 
   /** 세션이 남긴 링크 가운데 마지막 PR */
   const prOfSession = (id?: string) => {
@@ -3841,6 +3900,8 @@ export default function App() {
       .then(() => Promise.all([invoke<string | null>("layout_load"), invoke<string | null>("data_read", { name: "threads.json" }).catch(() => null)]))
       .then(([json, threadText]) => {
       setRestored(true);
+      // 칸과 열린 세션을 되살린 뒤에 끊긴 갈아타기를 살핀다
+      setTimeout(() => void actions.current.resumeHandoffs(), 3000);
       if (!json) return;
       let saved: Layout;
       try {
@@ -4042,6 +4103,7 @@ export default function App() {
                   return tk && ticketDone[tk] && !threadOf(o?.sessionId)?.done ? tr`티켓 끝남 · ${ticketDone[tk]}` : undefined;
                 })()}
                 pinned={!!key && pinned.includes(key)}
+                stalled={!!key && stalled.includes(key)}
                 rested={key && rested.includes(key) ? { hours: config.sleepHours, sleep: () => sleepPane(key, o?.sessionId) } : undefined}
                 change={o && changes[dirOf(o)]?.by === o.sessionId ? changes[dirOf(o)] : undefined}
                 review={
@@ -4455,15 +4517,16 @@ export default function App() {
       {offer && (
         <div className="offer">
           <span>{offer.text}</span>
+          {/* 버튼은 포커스를 가져가지 않는다. 칸에 치다가 누른 Enter가 "세션 끝내기"로 들어가면 안 된다 */}
           {offer.links?.map((l) => (
-            <button key={l.label} type="button" className="link" onClick={l.go}>
+            <button key={l.label} type="button" className="link" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={l.go}>
               {l.label}
             </button>
           ))}
-          <button type="button" className="primary" onClick={() => (offer.run(), setOffer(null))}>
+          <button type="button" className="primary" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={() => (offer.run(), setOffer(null))}>
             {offer.yes}
           </button>
-          <button type="button" onClick={() => setOffer(null)}>
+          <button type="button" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={() => (offer.no?.(), setOffer(null))}>
             {tr`아니`}
           </button>
         </div>

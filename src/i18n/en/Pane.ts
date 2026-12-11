@@ -20,4 +20,6 @@ export default {
   "지금: {0}": "Now: {0}",
   "Julgi 앞에 있던 시간으로 {0}시간 넘게 손대지 않았다. 다 끝난 일이면 재워서 칸을 비운다 (⌘K로 다시 연다)": "Untouched for over {0}h of your time at Julgi. If it is done, put it to sleep to free the pane (⌘K opens it again)",
   "{0}시간 쉼": "Idle {0}h",
+  "인계 글을 부탁한 사이 Julgi가 다시 켜져서 갈아타기가 끊겼다. 아래 알림에서 다시 하거나 원래 세션에 그대로 보내거나 버린다": "Julgi restarted while waiting for the handoff note, so the handoff was cut off. Retry it, send to the original session as is, or drop it from the notice below",
+  "갈아타기 끊김": "Handoff cut off",
 } as Record<string, string>;

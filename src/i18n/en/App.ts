@@ -263,4 +263,11 @@ export default {
   "스킬마다 최근 30일에 얼마나 쓰였나": "How much each skill was used in the last 30 days",
   "레포끼리 어떻게 이어져 있나. 세션이 다른 레포를 찾을 때 본다": "How repos connect; sessions read it to find another repo",
   "레포마다 어느 브랜치에 있고 무엇이 안 올라갔나": "Which branch each repo is on and what is not pushed",
+  "\"{0}\" 갈아타기가 Julgi를 다시 켜는 바람에 끊겼는데, 인계 답이 기록에 있어서 이어 갔다": "The handoff of \"{0}\" was cut off when Julgi restarted, but the handoff reply was in the transcript, so it carried on",
+  "\"{0}\" 갈아타기가 Julgi를 다시 켜는 바람에 끊겼다{1}": "The handoff of \"{0}\" was cut off when Julgi restarted{1}",
+  " · 보내려던 말: {0}": " · message to send: {0}",
+  "\"{0}\" 갈아타기가 Julgi를 다시 켜는 바람에 끊겼다.{1} 다시 할까? (아니면 버린다)": "The handoff of \"{0}\" was cut off when Julgi restarted.{1} Try again? (No drops it)",
+  " 보내려던 말: \"{0}\"": " Message to send: \"{0}\"",
+  "다시 하기": "Try again",
+  "원래 세션에 그대로 보내기": "Send to the original session as is",
 } as Record<string, string>;

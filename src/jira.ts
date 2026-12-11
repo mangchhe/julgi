@@ -36,6 +36,11 @@ export function findKeys(text: string): { start: number; end: number; key: strin
   return out;
 }
 export const firstKey = (text: string) => findKeys(text)[0]?.key;
+/** 글에 티켓 키가 딱 하나일 때만 그 키. 여러 개면 어느 일인지 모르니 잇지 않는다 */
+export const onlyKey = (text: string) => {
+  const keys = [...new Set(findKeys(text).map((k) => k.key))];
+  return keys.length === 1 ? keys[0] : undefined;
+};
 
 /** https://사이트/browse/ABC-123 → ABC-123 */
 export const keyOfUrl = (url: string) => url.match(/\/browse\/([A-Z][A-Z0-9_]+-\d+)(?:[?#/]|$)/)?.[1];

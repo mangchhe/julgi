@@ -540,6 +540,25 @@ pub fn last_reply(session_id: String) -> Option<String> {
     replies_of(&session_id)?.pop()
 }
 
+/// since(초) 뒤에 적힌 마지막 Claude 답. 그 뒤로 답이 없으면 None.
+/// 갈아타기 도중 Julgi가 다시 켜졌을 때, 인계 부탁에 대한 답이 그새 대화 기록에 남았는지 보는 데 쓴다.
+#[tauri::command(async)]
+pub fn reply_after(session_id: String, since: u64) -> Option<String> {
+    let projects = home().join(".claude/projects");
+    let path = fs::read_dir(projects).ok()?.flatten().map(|project| project.path().join(format!("{session_id}.jsonl"))).find(|path| path.is_file())?;
+    let size = fs::metadata(&path).ok()?.len();
+    let tail = read_range(&path, size.saturating_sub(TAIL_BYTES), TAIL_BYTES)?;
+    tail.lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|v| v["type"] == "assistant" && v["isSidechain"] != true)
+        .filter(|v| v["timestamp"].as_str().and_then(iso_secs).is_some_and(|at| at >= since))
+        .filter_map(|v| {
+            let text: Vec<String> = v["message"]["content"].as_array().into_iter().flatten().filter_map(|part| part["text"].as_str().map(str::to_owned)).collect();
+            (!text.is_empty()).then(|| text.join("\n"))
+        })
+        .last()
+}
+
 /// 세션의 최근 Claude 답변 글들, 최근 것이 앞. 코드 블록을 복사하는 데 쓴다.
 #[tauri::command(async)]
 pub fn recent_replies(session_id: String) -> Vec<String> {
