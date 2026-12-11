@@ -61,7 +61,7 @@ export default {
   "잠든 것": "Asleep",
   "PR 소식 {0}": "{0} PR updates",
   "칸에도 없고 쉬고 있는 세션. 일은 ⌘L로 보내면 맞는 세션을 찾아 깨운다": "Resting sessions not in any pane. Send work with ⌘L and Julgi wakes the right one",
-  "쉬는 세션 {0}개": "{0} resting sessions",
+  "10번부터 쉬는 세션 {0}개": "{0} resting sessions from #10",
   "새 일로 보냄": "Sent as new work",
   "이어 보냄": "Sent to this session",
   "✓ 결과": "✓ Result",

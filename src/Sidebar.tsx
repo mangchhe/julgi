@@ -8,8 +8,6 @@ import { tr } from "./i18n";
 import { hueOf, commonModel, openGroups, rankBy, numIn, modelName, Change, Job, ago, config, elsewhere, hot, Item, kilo, Open, Sent, Session, STATE_LABEL, TermState, Thread } from "./model";
 
 /** 이름을 붙였거나 세션이 이어진 줄기는 폴더와 상관없이 이 묶음으로 맨 위에 모은다 */
-/** 묶음에 쉬는 세션이 이보다 많으면 접는다 */
-const IDLE_FOLD = 3;
 const THREADS = "줄기"; // 묶음의 열쇠다. 보여 줄 때만 옮긴다 i18n-ok
 
 const PER_GROUP = 6;
@@ -81,7 +79,7 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
   // 잠든 세션들은 접어 둔다. 일은 ⌘L로 보내면 Julgi가 맞는 세션을 찾아 깨우니, 평소엔 볼 일이 없다. 연 상태는 기억한다
   const [sleepOpen, setSleepOpen] = useState(() => localStorage.getItem("julgi.sleepOpen") === "1");
   const toggleSleep = () => setSleepOpen((v) => (localStorage.setItem("julgi.sleepOpen", v ? "0" : "1"), !v));
-  // 쉬는 세션이 많으면 묶음마다 접어 둔다. 연 상태는 기억한다
+  // ⌃1–9로 못 가는 10번부터의 쉬는 세션은 접어 둔다. 연 상태는 기억한다
   const [idleOpen, setIdleOpen] = useState(() => localStorage.getItem("julgi.idleOpen") === "1");
   const toggleIdle = () => setIdleOpen((v) => (localStorage.setItem("julgi.idleOpen", v ? "0" : "1"), !v));
   const hovering = useRef(false);
@@ -142,14 +140,14 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
   const order = keep ? frozen.current : live;
   frozen.current = order;
   tops.sort((a, b) => repoOrder.indexOf(repoOfTop(a.o)) - repoOrder.indexOf(repoOfTop(b.o)) || order.indexOf(a.o.key) - order.indexOf(b.o.key));
-  // 접을 쉬는 세션: 쉬는 중이고 어느 칸(덮어 둔 칸 포함)에도 없고 지금 보는 것도 아닌 것. 묶음에 IDLE_FOLD개 넘게 있을 때만 접는다
+  // 접을 세션: 번호가 9를 넘고(⌃1–9로 못 감), 쉬는 중이고, 어느 칸(덮어 둔 칸 포함)에도 없고, 지금 보는 것도 보낸 일도 아닌 것
   const restful = (k: string) => rankOf(k) === 2 && !board.includes(k) && k !== current && !sent[k.slice(2)];
   const ranked: { o: Open; i: number; rank: number; job?: Job; head: boolean; repo?: { name: string; n: number; mine: number }; rest?: boolean; fold?: number }[] = [];
   tops.forEach((top, n) => {
     const name = repoOfTop(top.o);
     const same = tops.filter((t) => repoOfTop(t.o) === name);
-    const resting = same.filter((t) => restful(t.o.key));
-    const rest = resting.length > IDLE_FOLD && restful(top.o.key);
+    const resting = same.filter((t) => numIn(numbered, t.o.key) > 9 && restful(t.o.key));
+    const rest = resting.includes(top);
     ranked.push({ ...top, head: n === 0, rest, fold: rest && resting[0] === top ? resting.length : undefined, repo: n === 0 || repoOfTop(tops[n - 1].o) !== name ? { name, n: same.length, mine: same.filter((t) => t.rank === 0).length } : undefined });
     open.forEach((o, i) => {
       const job = jobOf.get(o.sessionId ?? "");
@@ -245,7 +243,7 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
               {fold !== undefined && (
                 <div className="grp repo fold idle-fold" onClick={toggleIdle} title={tr`칸에도 없고 쉬고 있는 세션. 일은 ⌘L로 보내면 맞는 세션을 찾아 깨운다`}>
                   <span>
-                    {idleOpen ? "▾" : "▸"} {tr`쉬는 세션 ${fold}개`}
+                    {idleOpen ? "▾" : "▸"} {tr`10번부터 쉬는 세션 ${fold}개`}
                   </span>
                 </div>
               )}
