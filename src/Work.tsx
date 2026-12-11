@@ -306,6 +306,15 @@ export default function Work({ pages = [], page = null, onPage, pageNode, groups
   // Tab·⇧Tab은 탭과 칩을 차례로 다 돈다(Julgi 쪽은 빼고)
   const walk = nav.filter((n) => n.section !== "Julgi");
   // 목록을 바꾸는 키는 창 전체에서 받는다. 작업 보드·줄기·PR 화면 안에 포커스가 있어도 먹어야 한다
+  // 글 칸에 포커스가 있으면 맨 숫자는 글자로 들어가니, 탭에 ⌥1처럼 조합키 쪽을 보여 준다
+  const [typingNow, setTypingNow] = useState(false);
+  useEffect(() => {
+    const check = () => setTypingNow(!!(document.activeElement as HTMLElement | null)?.closest("input, textarea, [contenteditable=true]"));
+    const later = () => setTimeout(check);
+    window.addEventListener("focusin", check);
+    window.addEventListener("focusout", later);
+    return () => (window.removeEventListener("focusin", check), window.removeEventListener("focusout", later));
+  }, []);
   const navRef = useRef({ walk, tabs, page, openTab });
   navRef.current = { walk, tabs, page, openTab };
   useEffect(() => {
@@ -313,8 +322,16 @@ export default function Work({ pages = [], page = null, onPage, pageNode, groups
       const t = e.target as HTMLElement | null;
       // Tab은 글 칸에서도 목록을 돈다(답장 칸에 탭 문자는 쓸 일이 없다). 숫자는 글 칸이면 그대로 글자다
       const typing = !!t?.closest("input, textarea, [contenteditable=true]");
-      if (e.metaKey || e.ctrlKey || e.isComposing || (typing && e.key !== "Tab")) return;
       const { walk, tabs, page, openTab } = navRef.current;
+      // ⌥1–5는 글 칸에서도 탭을 바꾼다. 맥에서 ⌥+숫자는 ¡™£ 같은 글자라 e.key가 아니라 자판 자리(e.code)로 받고 글자는 막는다.
+      // 한글 입력 중(조합 중)이어도 먹게 isComposing보다 먼저 본다
+      if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && /^Digit[1-5]$/.test(e.code)) {
+        const tab = tabs[Number(e.code.slice(5)) - 1];
+        e.preventDefault();
+        e.stopPropagation();
+        return void (tab && openTab(tab));
+      }
+      if (e.metaKey || e.ctrlKey || e.isComposing || (typing && e.key !== "Tab")) return;
       const at = walk.findIndex((n) => n.on);
       // 작업 보드에서는 숫자가 세션이 묻는 고르기 번호다
       if (!e.altKey && !e.shiftKey && /^Digit[1-9]$/.test(e.code) && page !== "board") {
@@ -341,7 +358,7 @@ export default function Work({ pages = [], page = null, onPage, pageNode, groups
           const hot = t.items.some((n) => n.hot);
           return (
             <button key={t.id} type="button" tabIndex={-1} className={"wk-tab" + (t === tabNow ? " on" : "") + (hot ? " hot" : "") + (!t.items.length ? " off" : "")} onMouseDown={(e) => e.preventDefault()} onClick={() => openTab(t)} title={one?.hint ?? (!t.items.length ? tr`Jira 연결하기` : "")}>
-              <kbd>{i + 1}</kbd>
+              <kbd>{typingNow ? "⌥" : ""}{i + 1}</kbd>
               {t.title}
               {one?.count ? <b>{one.count}</b> : hot ? <i className="wk-dot" /> : null}
             </button>

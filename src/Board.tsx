@@ -87,7 +87,9 @@ export default function Board({ rows, onOpen, onAnswer, onRead, onPress, onPr, o
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [row?.key, row?.calls]);
-  useEffect(() => void (row?.calls && row.state !== "ask" ? input.current : box.current)?.focus(), [row?.key]);
+  // 고를 때 답장 칸으로 포커스를 옮기지 않는다. 칸에 들어가 있으면 숫자(작업 페이지의 탭 키, 고르기 번호)가 글자로 들어간다.
+  // 답은 r로 칸에 들어가서 쓰고, Esc로 목록에 나온다
+  useEffect(() => void box.current?.focus(), [row?.key]);
   // 연결이 없는 칸은 숨긴다
   const show = { pr: list.some((r) => r.pr), deploy: list.some((r) => r.deploy), ticket: list.some((r) => r.ticket) };
   const q = row ? asked[row.key] : undefined;
@@ -100,7 +102,9 @@ export default function Board({ rows, onOpen, onAnswer, onRead, onPress, onPr, o
   };
   const onKey = (e: React.KeyboardEvent) => {
     if (e.nativeEvent.isComposing) return;
-    if (e.key === "Escape") return onClose();
+    const inInput = e.target === input.current;
+    if (e.key === "Escape") return inInput ? (e.preventDefault(), box.current?.focus()) : onClose();
+    if (!inInput && e.key === "r" && !e.metaKey && !e.ctrlKey && !e.altKey && row?.calls) return e.preventDefault(), input.current?.focus();
     if (e.key === "ArrowDown" || e.key === "ArrowUp") return e.preventDefault(), setAt((pos + (e.key === "ArrowDown" ? 1 : list.length - 1)) % Math.max(1, list.length)), setText("");
     if (!row) return;
     if (e.key === "Enter" && !e.shiftKey) {
@@ -214,7 +218,7 @@ export default function Board({ rows, onOpen, onAnswer, onRead, onPress, onPr, o
               </div>
             </>
           )}
-          <Hint text={embedded ? tr`↑↓ 고르기 · Enter 칸으로 (글이 있으면 답 보내기) · 1–9 고르기 · ⌘⌫ 읽음 · Tab 다음 탭 · Esc 닫기` : tr`↑↓ 고르기 · Enter 칸으로 (글이 있으면 답 보내기) · 1–9 고르기 · ⌘⌫ 읽음 · ⌘R 또는 Esc 닫기`} />
+          <Hint text={embedded ? tr`↑↓ 고르기 · r 답장 칸으로 (Esc로 나옴) · Enter 칸으로 (글이 있으면 답 보내기) · 1–9 고르기 · ⌘⌫ 읽음 · ⌥1–5 탭 · Esc 닫기` : tr`↑↓ 고르기 · Enter 칸으로 (글이 있으면 답 보내기) · 1–9 고르기 · ⌘⌫ 읽음 · ⌘R 또는 Esc 닫기`} />
         </div>
       </div>
   );

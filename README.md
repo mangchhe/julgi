@@ -211,7 +211,8 @@ Optional, for the integrations: [`gh`](https://cli.github.com) for GitHub, [`gla
 | `⌘K` | Find a session, or type `pr` / `jira` to pick a PR or ticket |
 | `⌘E` | Code review of the current session |
 | `⌘U` / `⌘⇧U` | Work page / token usage |
-| `⌘G` | The threads view of the work page; brain, skills, numbers, map and git sit in the same left list |
+| `⌘G` | The threads tab of the work page; brain, skills, numbers, map and git are links at its top right |
+| `1`–`5` / `⌥1`–`⌥5` | Inside the work page: threads, sessions, PRs, tickets, CI & deploys (`⌥` while typing in a box); `Tab` / `⇧Tab` pick the group inside a tab |
 | `⌘R` | The session tab of the work page: one row per task with its stage, what waits on you, PR · CI · deploy · ticket; reply or choose right there. Tab switches to PRs and tickets |
 | `⌘Y` | What Julgi did on its own |
 | `⌘⇧B` | Briefing: what is waiting, news, where work stands |
