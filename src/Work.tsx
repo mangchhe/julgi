@@ -333,7 +333,7 @@ export default function Work({ pages = [], page = null, onPage, pageNode, groups
       }
       if (e.metaKey || e.ctrlKey || e.isComposing || (typing && e.key !== "Tab")) return;
       const at = walk.findIndex((n) => n.on);
-      // 작업 보드에서는 숫자가 세션이 묻는 고르기 번호다
+      // 세션 보드에서는 숫자가 먼저 고른 세션이 묻는 고르기 번호다. 보드가 쓰지 않은 숫자만 아래(onLate)에서 탭으로 받는다
       if (!e.altKey && !e.shiftKey && /^Digit[1-9]$/.test(e.code) && page !== "board") {
         const tab = tabs[Number(e.code.slice(5)) - 1];
         if (!tab) return;
@@ -346,8 +346,17 @@ export default function Work({ pages = [], page = null, onPage, pageNode, groups
       e.stopPropagation();
       walk[(at + (e.shiftKey ? walk.length - 1 : 1) + walk.length) % walk.length].go();
     };
+    // 세션 보드: 보드가 고르기 번호로 쓴 숫자는 preventDefault로 표시돼 온다. 안 쓴 숫자(묻는 게 없거나 그 번호가 없을 때)는 탭을 바꾼다
+    const onLate = (e: KeyboardEvent) => {
+      const { tabs, page, openTab } = navRef.current;
+      if (page !== "board" || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing || !/^Digit[1-5]$/.test(e.code)) return;
+      if ((e.target as HTMLElement | null)?.closest("input, textarea, [contenteditable=true]")) return;
+      const tab = tabs[Number(e.code.slice(5)) - 1];
+      if (tab) (e.preventDefault(), openTab(tab));
+    };
     window.addEventListener("keydown", onWin, true);
-    return () => window.removeEventListener("keydown", onWin, true);
+    window.addEventListener("keydown", onLate);
+    return () => (window.removeEventListener("keydown", onWin, true), window.removeEventListener("keydown", onLate));
   }, []);
   return (
     <div className="wk" ref={box} tabIndex={-1} onKeyDown={onKey}>
