@@ -68,7 +68,7 @@ export default {
   "요약이 아직 없다": "No summary yet",
   "다시 {0}번": "redo ×{0}",
   "지금": "Now",
-  "↑↓ 줄기 고르기 · ←→ 줄기 안의 세션 고르기 · Enter 그 세션으로 · ⌘1–⌘4 또는 Tab으로 탭 바꾸기 · Esc": "↑↓ select stem · ←→ select session in the stem · Enter go to that session · ⌘1–⌘4 or Tab switch tabs · Esc",
+  "↑↓ 줄기 고르기 · ←→ 줄기 안의 세션 고르기 · Enter 그 세션으로 · ⌘1–⌘6 또는 Tab으로 탭 바꾸기 · Esc": "↑↓ select stem · ←→ select session in the stem · Enter go to that session · ⌘1–⌘6 or Tab switch tabs · Esc",
   "↑↓ 노트 고르기 · ⌫ 지우기 · Tab 스킬 · Esc": "↑↓ select note · ⌫ delete · Tab skills · Esc",
   "보기만 한다. 브랜치를 바꾸거나 올리는 것은 세션에게 시킨다 · ⌘1–⌘6 · Esc": "View only. Ask a session to switch branches or push · ⌘1–⌘6 · Esc",
   "레포를 넣고 빼는 것은 ⌘, 설정의 \"레포가 모여 있는 폴더\" · ⌘1–⌘5 · Esc": "Add or remove repos under ⌘, Settings → \"Folder that holds your repos\" · ⌘1–⌘5 · Esc",
