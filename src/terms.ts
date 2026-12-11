@@ -46,6 +46,8 @@ type Entry = {
   /** 프로그램이 마지막으로 화면에 뭔가 쓴 때 */
   outAt: number;
   observer: ResizeObserver;
+  /** 크기가 바뀌었는데 그때 안 보여서(칸이 숨었거나 아직 자리를 못 잡음) 못 맞췄다. 보이게 되면 맞춘다 */
+  stale?: boolean;
 };
 
 const pool = new Map<string, Entry>();
@@ -220,7 +222,9 @@ export function create(spec: TermSpec) {
   el.className = "term";
   const entry: Entry = { spec, id: nextId++, term, fit, search, el, opened: false, startedAt: 0, typedAt: 0, keyAt: 0, draft: 0, outAt: Date.now(), observer: new ResizeObserver(() => {}) };
   entry.observer = new ResizeObserver(() => {
-    if (entry.opened && visible(entry)) refit(entry);
+    if (!entry.opened) return;
+    if (visible(entry)) refit(entry);
+    else entry.stale = true;
   });
   pool.set(spec.key, entry);
 }
@@ -331,6 +335,26 @@ export function attach(key: string, container: HTMLElement) {
     refit(entry);
     entry.term.refresh(0, entry.term.rows - 1);
   }
+  // 칸 배치(레포 넘어가기, 상자 닫기, 칸 수·너비 바뀜)가 끝난 뒤에 한 번 더 잰다. 붙이는 순간에는 칸이 아직 자리를 못 잡았을 수 있다
+  requestAnimationFrame(() => requestAnimationFrame(() => entry.el.parentElement === container && visible(entry) && refit(entry)));
+}
+
+/**
+ * 칸에 떠 있는 터미널 가운데 크기가 칸과 안 맞는 것을 맞춘다. 칸 배치가 바뀐 뒤와 1.5초 틱의 안전망으로 부른다.
+ * 맞춘 것을 "키 전→후" 글로 돌려준다(기록에 남겨 왜 어긋났는지 볼 수 있게)
+ */
+export function refitShown(): string[] {
+  const fixed: string[] = [];
+  for (const [key, entry] of pool) {
+    if (!entry.opened || entry.held || entry.el.parentElement === lot || !entry.el.isConnected || !visible(entry)) continue;
+    const want = entry.fit.proposeDimensions();
+    if (!want || !want.cols || !want.rows || (want.cols === entry.term.cols && want.rows === entry.term.rows && !entry.stale)) continue;
+    const was = `${entry.term.cols}x${entry.term.rows}`;
+    entry.stale = false;
+    refit(entry);
+    if (was !== `${entry.term.cols}x${entry.term.rows}`) fixed.push(`${key} ${was}→${entry.term.cols}x${entry.term.rows} (${entry.el.clientWidth}x${entry.el.clientHeight}px)`);
+  }
+  return fixed;
 }
 
 export function focus(key: string) {

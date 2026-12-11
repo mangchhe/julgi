@@ -669,6 +669,11 @@ export default function App() {
   // 키 처리와 이벤트 콜백은 한 번만 걸고, 최신 상태는 여기서 읽는다
   const live = useRef({ open, panes, widths, focus, states, overlay, sessions, home, base, fontSize, handing, byId, threads, memories, pinned, items, folders, names, zoom, notes, skills, reviews, acts, skillUses, closing, dead, mapText, skillCands, reviewing, prNews, asks, mineNews, prShown, sleepNews, ticketShown, ticketLinks, tickets, rested });
   live.current = { open, panes, widths, focus, states, overlay, sessions, home, base, fontSize, handing, byId, threads, memories, pinned, items, folders, names, zoom, notes, skills, reviews, acts, skillUses, closing, dead, mapText, skillCands, reviewing, prNews, asks, mineNews, prShown, sleepNews, ticketShown, ticketLinks, tickets, rested };
+  // 칸 배치가 바뀌면(레포 넘어가기, 칸 수·너비, 펴기, 상자 닫기, 목록 접기) 배치가 끝난 뒤 보이는 터미널을 칸 크기에 다시 맞춘다
+  useEffect(() => {
+    const id = requestAnimationFrame(() => requestAnimationFrame(() => void terms.refitShown()));
+    return () => cancelAnimationFrame(id);
+  }, [panes, widths, zoom, overlay, sidebar]);
 
   const say = (message: string, ms = 3500) => {
     setToast(message);
@@ -732,7 +737,16 @@ export default function App() {
     const mine = open.filter((o) => repoOfOpen(o) === repo).map((o) => o.key);
     let next = (repoPanes.current[repo] ?? []).filter((k) => mine.includes(k));
     if (!next.length) next = [...mine].sort((a, b) => Number(waiting(states[b])) - Number(waiting(states[a]))).slice(0, 2);
-    if (key && !next.includes(key)) next = [key, ...next].slice(0, 2);
+    // 고른 세션을 맨 앞에 끼우지 않는다. 칸은 연 순서로 서서, 그 레포에서 보던 1·2번은 넘어온 뒤에도 1·2번이다.
+    // 새로 보낸 세션은 끝 번호로 옆에 선다. 칸이 넘치면(넓으면 셋, 아니면 둘) 고른 것 말고 가장 뒤의 것을 뺀다
+    if (key && !next.includes(key)) {
+      next = [...next, key];
+      const room = (panesEl.current?.clientWidth ?? 0) / 3 >= config.splitPx ? 3 : 2;
+      const drop = next.length > room ? [...next].reverse().find((k) => k !== key) : undefined;
+      next = next.filter((k) => k !== drop);
+    }
+    const rank = (k: string) => open.findIndex((o) => o.key === k);
+    next.sort((a, b) => (rank(a) < 0 ? Infinity : rank(a)) - (rank(b) < 0 ? Infinity : rank(b)));
     if (!next.length) return;
     previous.current = next.map(() => null);
     setPanes(next);
@@ -2507,6 +2521,8 @@ export default function App() {
       }
     }
     lastStates.current = states;
+    // 안전망: 칸 크기와 안 맞는 터미널이 있으면 맞추고 기록한다. 위의 맞추기가 놓친 경우라 무엇이 어긋났는지 남긴다
+    for (const line of terms.refitShown()) record("칸", tr`터미널 크기를 칸에 다시 맞춤: ${line}`); // i18n-ok
     // 보낸 일의 결과가 나온 뒤 그 칸을 보고 있으면 "보냄" 표시를 내린다. 일하는 중에 본 것은 안 친다
     const looked = !overlay && document.hasFocus() ? idOfKey(panes[live.current.focus] ?? "") : undefined;
     const lookedState = looked ? states["c:" + looked]?.state : undefined;
