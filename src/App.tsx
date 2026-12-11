@@ -92,7 +92,7 @@ const configLoaded = (() => {
   const promise = new Promise<void>((resolve) => (done = resolve));
   return { promise, done };
 })();
-type Layout = { open: Open[]; panes: (string | null)[]; widths?: number[]; pinned?: string[]; focus: number; fontSize: number; sidebar: boolean };
+type Layout = { open: Open[]; panes: (string | null)[]; widths?: number[]; pinned?: string[]; focus: number; fontSize: number; sidebar: boolean; /** 레포마다 마지막에 보던 칸(덮어 둔 요리대) */ boards?: Record<string, string[]> };
 
 /** 세션 목록이 달라졌는지 가리는 표시: 세션마다 바뀌면 달라지는 값들과 일감 목록 */
 const ledgerSig = (l: Ledger) => l.sessions.map((x) => `${x.id}:${x.mtime}:${x.size}:${x.tokens}:${x.model}:${x.title}:${x.branch}`).join("|") + "#" + JSON.stringify(l.works);
@@ -689,6 +689,17 @@ export default function App() {
   /** 지금 칸에 떠 있는 레포. 빈 칸뿐이면 "" */
   const repoNow = () => repoOfKey(live.current.panes.find(Boolean) ?? null);
   const repoPanes = useRef<Record<string, string[]>>({}); // 레포마다 마지막에 보던 칸
+  /**
+   * 요리대에 올라 있는 세션: 지금 칸에 뜬 것과, 다른 레포로 넘어가며 덮어 둔 그 레포의 칸.
+   * 레포(워크스페이스)를 바꿨다고 그 레포의 요리대가 치워지면 안 된다. 자동 재움은 이 밖의 세션만 한다.
+   * 지금 레포의 덮어 둔 칸은 세지 않는다: 지금 칸이 그 레포의 요리대이고, ⌘W로 내린 것은 내린 것이다
+   */
+  const onBoard = (k: string) => {
+    const { panes } = live.current;
+    if (panes.includes(k)) return true;
+    const now = repoNow();
+    return Object.entries(repoPanes.current).some(([repo, keys]) => repo !== now && keys.includes(k));
+  };
   /**
    * 프로젝트로 들어간다: 칸에는 그 레포의 세션만 남는다. 다른 레포의 세션은 열린 채 목록에 있다.
    * 전에 그 레포에서 보던 칸이 있으면 그대로 되살리고, 없으면 내 차례인 것부터 둘까지 띄운다
@@ -2592,11 +2603,13 @@ export default function App() {
     const total = Object.values(mem.rows).reduce((sum, [rss]) => sum + rss, 0) / 1_048_576;
     if (config.memoryLimitGb > 0 && total > config.memoryLimitGb && mem.at > mem.sleptAt && now - startedAt.current > 120_000) {
       const idle = (o: Open) => Math.min(terms.idle(o.key), now - (shownAt.current[o.key] ?? 0));
-      const pick = open
+      const can = open
         .filter((o) => o.key.startsWith("c:") && !panes.includes(o.key) && !handing.includes(o.key) && !pinned.includes(o.key))
         // 답까지 본 세션이거나, 켠 뒤로 한 번도 안 띄운 세션만
         .filter((o) => (states[o.key] ? states[o.key].state === "told" || (states[o.key].state === "wait" && seen.current[o.key] === states[o.key].since) : true) && idle(o) > 600_000)
-        .sort((a, b) => idle(b) - idle(a))[0];
+        .sort((a, b) => idle(b) - idle(a));
+      // 덮어 둔 다른 레포의 요리대는 맨 나중이다. 그것밖에 없을 때만 고른다(메모리 한도는 지켜야 한다)
+      const pick = can.find((o) => !onBoard(o.key)) ?? can[0];
       if (pick) {
         mem.sleptAt = now;
         record("재움", tr`"${nameOf(pick.key)}" · 세션들의 메모리가 ${total.toFixed(1)}GB로 한도 ${config.memoryLimitGb}GB를 넘어서 (이 세션 ${((mem.rows[pick.key]?.[0] ?? 0) / 1024).toFixed(0)}MB)`, pick.sessionId); // i18n-ok
@@ -2618,7 +2631,8 @@ export default function App() {
         const looked = hereSince(shownAt.current[o.key] ?? 0) > limit && hereSince(now - terms.idle(o.key)) > limit;
         // 보고만 한 세션은 내가 답을 봤는지와 상관없이 쉰 시간만 본다
         // 칸에 떠 있는 세션은 지금 손에 잡고 있는 일이다. 재우지 않고 칸 머리에 "쉼"만 표시한다(아래)
-        if (panes.includes(o.key)) continue;
+        // 다른 레포로 넘어가며 덮어 둔 요리대도 같다. 그 레포로 돌아오면 그대로 있어야 한다
+        if (onBoard(o.key)) continue;
         const rested = looked && (never || (st?.state === "told" && hereSince(st.since) > limit) || (st?.state === "wait" && seen.current[o.key] === st.since && hereSince(st.since) > limit));
         // 고정한 세션은 재우지 않는다. 며칠씩 이어 가는 주 세션을 그렇게 둔다
         if (rested && o.key.startsWith("c:") && !handing.includes(o.key) && !pinned.includes(o.key)) {
@@ -3931,13 +3945,14 @@ export default function App() {
       setFocus(Math.min(saved.focus ?? 0, shown.length - 1));
       setPinned((saved.pinned ?? []).filter((k) => keys.has(k)));
       setSidebar(saved.sidebar ?? true);
+      repoPanes.current = Object.fromEntries(Object.entries(saved.boards ?? {}).map(([repo, ks]) => [repo, ks.filter((k) => keys.has(k))]).filter(([, ks]) => ks.length));
       if (saved.fontSize) resize(saved.fontSize);
     });
   }, [ledger, restored]);
 
   useEffect(() => {
     if (!restored) return;
-    const layout: Layout = { open, panes, widths, pinned, focus, fontSize, sidebar };
+    const layout: Layout = { open, panes, widths, pinned, focus, fontSize, sidebar, boards: repoPanes.current };
     const timer = setTimeout(() => void invoke("layout_save", { json: JSON.stringify(layout) }), 400);
     return () => clearTimeout(timer);
   }, [restored, open, panes, widths, pinned, focus, fontSize, sidebar]);
