@@ -1752,3 +1752,9 @@ body.dragging .pane-body { pointer-events: none; }
 .th-about { font-size: 13.5px; line-height: 1.55; color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
 .th-row { padding: 12px 10px; }
 .wk-nav { overflow-y: auto; }
+/* 작업 페이지 왼쪽 목록: 숫자 칸을 늘 같은 폭으로 둬서 이름이 한 줄로 맞는다. 빈 묶음은 흐리게, Julgi 쪽은 접어 둔다 */
+.wk-grp kbd.blank { visibility: hidden; }
+.wk-grp.empty:not(.on) { opacity: 0.45; }
+.wk-fold { display: block; width: 100%; text-align: left; background: none; border: 0; cursor: pointer; font: inherit; }
+.wk-fold:hover { color: var(--ink); }
+.wk-sec { text-transform: none; }

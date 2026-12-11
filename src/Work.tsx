@@ -118,7 +118,6 @@ export default function Work({ pages = [], page = null, onPage, pageNode, groups
   }, [startDeploy]);
   // 실행 묶음은 맨 끝 자리다 (PR 묶음들, 티켓 묶음들 다음)
   const runsOn = !!runs && groupAt === allCount;
-  const navCount = allCount + (runs ? 1 : 0) + (deploys ? 1 : 0);
   const [runAt, setRunAt] = useState(startRun ?? "");
   const run = runsOn ? (runs!.find((r) => r.url === runAt) ?? runs![0]) : undefined;
   // 곧 볼 실행의 job을 미리 받아 둔다: 고른 것의 위아래 둘씩. 실행 묶음을 열기 전에도 맨 위 것은 받아 둔다
@@ -228,13 +227,8 @@ export default function Work({ pages = [], page = null, onPage, pageNode, groups
   const enterPr = () => (document.querySelector<HTMLElement>(".pr-inline .rv") ?? null)?.focus();
 
   const onKey = (e: React.KeyboardEvent) => {
-    // 세션 탭의 키는 작업 보드가 받는다. Tab만 PR·티켓 쪽으로 넘어온다
-    if (page) {
-      if (e.key === "Tab") (onPage?.(null), e.preventDefault());
-      return;
-    }
-    // 묶음 끝에서 Tab을 한 번 더 누르면 맨 위 쪽(줄기)으로
-    if (e.key === "Tab" && pages.length && (e.shiftKey ? groupAt === 0 : groupAt === navCount - 1)) return e.preventDefault(), onPage?.(pages[0].id);
+    // 줄기·세션·Julgi 쪽의 키는 그 화면이 받는다. 목록을 바꾸는 키(Tab, 숫자)는 위의 창 전체 처리가 받는다
+    if (page) return;
     // 오른쪽 PR 화면 안의 키는 그 화면이 받는다. Esc만 목록으로 돌아오게 PrView가 onClose를 부른다
     if ((e.target as Element).closest(".pr-inline")) return;
     if (deploysOn && ["ArrowDown", "ArrowUp", "j", "k", "r"].includes(e.key)) {
@@ -257,14 +251,12 @@ export default function Work({ pages = [], page = null, onPage, pageNode, groups
     if (e.key === "Escape") onClose();
     else if (e.key === "ArrowDown" || e.key === "j") pick(Math.min(count - 1, at + 1));
     else if (e.key === "ArrowUp" || e.key === "k") pick(Math.max(0, at - 1));
-    else if (e.key === "Tab") switchGroup((groupAt + (e.shiftKey ? navCount - 1 : 1)) % navCount);
     else if (e.key === "Enter" && e.metaKey && row?.ask) onHand(row.ask);
     else if (e.key === "Enter" && e.metaKey && ticket) onStartTicket?.(ticket.key);
     else if (e.key === "Enter" || e.key === "ArrowRight") enterPr();
     else if (e.key === "s" && row?.sessionId) onOpenSession(row.sessionId);
     else if (e.key === "s" && ticket && works.get(ticket.key)?.session) onShowSession?.(works.get(ticket.key)!.session!);
-    // 숫자: 왼쪽 묶음으로 바로. o: 브라우저에서 열기
-    else if (/^[1-9]$/.test(e.key) && !e.metaKey && Number(e.key) <= navCount) switchGroup(Number(e.key) - 1);
+    // o: 브라우저에서 열기
     else if (e.key === "o" && ticket) void openUrl(ticket.url);
     else if (e.key === "o" && row) void openUrl(prUrl(row.target));
     else if (e.key === "r") (tgroup ? setTicketLoads((n) => n + 1) : onRefresh());
@@ -273,80 +265,94 @@ export default function Work({ pages = [], page = null, onPage, pageNode, groups
     e.stopPropagation();
   };
 
-  const pageButton = (p: WorkPage) => (
-    <button key={p.id} type="button" tabIndex={-1} className={"wk-grp" + (page === p.id ? " on" : "") + (p.hot ? " hot" : "")} onClick={() => onPage?.(p.id)} title={p.hint}>
-      <span>
-        {p.title}
-        {p.keyHint && <kbd className="wk-key">{p.keyHint}</kbd>}
-      </span>
-      <b>{p.count || ""}</b>
-    </button>
-  );
+  /**
+   * 왼쪽 목록 전체를 한 줄로 세운다: 지금(줄기·세션) → PR → 티켓 → CI·배포 → Julgi.
+   * 숫자 1–9는 자주 여는 아홉 곳에 고정으로 붙는다(줄기, 세션, 내 PR, 리뷰 요청, 세션 PR, 진행 중, 이번 스프린트, 실행, 배포).
+   * Tab·⇧Tab은 목록 전체를 차례로 돈다. 어디에 포커스가 있든(작업 보드, 줄기, PR 화면) 먹는다. 글을 치는 칸에서만 빼고
+   */
+  type Nav = { id: string; section: string; title: string; hint: string; count?: number | string; hot?: boolean; on: boolean; go: () => void };
+  const toGroup = (n: number) => (onPage?.(null), switchGroup(n));
+  const nav: Nav[] = [
+    ...pages.filter((p) => p.section === "top").map((p) => ({ id: p.id, section: tr`지금`, title: p.title, hint: p.hint, count: p.count, hot: p.hot, on: page === p.id, go: () => onPage?.(p.id) })),
+    ...groups.map((g, n) => ({ id: g.id, section: "PR", title: g.title, hint: g.hint, count: g.rows.length, hot: g.rows.some((r) => r.news), on: !page && n === groupAt, go: () => toGroup(n) })),
+    ...ticketGroups.map((g, n) => {
+      const list = ticketRows[g.id];
+      return { id: g.id, section: tr`티켓`, title: g.title, hint: g.jql, count: Array.isArray(list) ? list.length : "", hot: Array.isArray(list) && list.some((t) => ticketNews[t.key] && !ticketQuiet?.has(t.key)), on: !page && groups.length + n === groupAt, go: () => toGroup(groups.length + n) };
+    }),
+    ...(runs ? [{ id: "runs", section: tr`CI·배포`, title: tr`실행`, hint: tr`내가 돌린 CI 실행. 머지 뒤의 배포처럼 PR 없이 도는 것도 여기 온다`, count: runs.filter((r) => ciLive(r.state)).length || "", hot: runs.some((r) => runNews[r.url]), on: !page && runsOn, go: () => toGroup(allCount) }] : []),
+    ...(deploys ? [{ id: "deploys", section: tr`CI·배포`, title: tr`배포`, hint: tr`레포에 이어진 Argo CD 앱의 sync와 health`, count: deploys.length || "", hot: deploys.some((a) => deployNews[argoId(a)]) || deployLogin.length > 0, on: !page && deploysOn, go: () => toGroup(deployAt) }] : []),
+    ...pages.filter((p) => p.section === "julgi").map((p) => ({ id: p.id, section: "Julgi", title: p.title, hint: p.hint, count: p.count, hot: p.hot, on: page === p.id, go: () => onPage?.(p.id) })),
+  ];
+  const QUICK = ["stems", "board", "mine", "review", "session", "doing", "sprint", "runs", "deploys"];
+  const quick = QUICK.filter((id) => nav.some((n) => n.id === id));
+  const navSections = [...new Set([tr`지금`, "PR", tr`티켓`, ...nav.map((n) => n.section)])].map((section) => [section, nav.filter((n) => n.section === section)] as const);
+  const [julgiOpen, setJulgiOpen] = useState(false);
+  const navButton = (n: Nav) => {
+    const k = quick.indexOf(n.id);
+    return (
+      <button key={n.id} type="button" tabIndex={-1} className={"wk-grp" + (n.on ? " on" : "") + (n.hot ? " hot" : "") + (n.count === 0 ? " empty" : "")} onMouseDown={(e) => e.preventDefault()} onClick={n.go} title={n.hint}>
+        <span>
+          <kbd className={k < 0 ? "blank" : ""}>{k >= 0 ? k + 1 : ""}</kbd>
+          {n.title}
+        </span>
+        <b>{n.count || ""}</b>
+      </button>
+    );
+  };
+  // 목록을 바꾸는 키는 창 전체에서 받는다. 작업 보드·줄기·PR 화면 안에 포커스가 있어도 먹어야 한다
+  const navRef = useRef({ nav, quick, page });
+  navRef.current = { nav, quick, page };
+  useEffect(() => {
+    const onWin = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      // Tab은 글 칸에서도 목록을 돈다(답장 칸에 탭 문자는 쓸 일이 없다). 숫자는 글 칸이면 그대로 글자다
+      const typing = !!t?.closest("input, textarea, [contenteditable=true]");
+      if (e.metaKey || e.ctrlKey || e.isComposing || (typing && e.key !== "Tab")) return;
+      const { nav, quick, page } = navRef.current;
+      const at = nav.findIndex((n) => n.on);
+      let next: Nav | undefined;
+      if (e.key === "Tab") next = nav[(at + (e.shiftKey ? nav.length - 1 : 1) + nav.length) % nav.length];
+      else if (e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) next = nav[(at + (e.key === "ArrowUp" ? nav.length - 1 : 1) + nav.length) % nav.length];
+      // 작업 보드에서는 숫자가 세션이 묻는 고르기 번호다
+      else if (!e.altKey && !e.shiftKey && /^Digit[1-9]$/.test(e.code) && page !== "board") next = nav.find((n) => n.id === quick[Number(e.code.slice(5)) - 1]);
+      if (!next) return;
+      e.preventDefault();
+      e.stopPropagation();
+      next.go();
+      if (next.section === "Julgi") setJulgiOpen(true);
+    };
+    window.addEventListener("keydown", onWin, true);
+    return () => window.removeEventListener("keydown", onWin, true);
+  }, []);
   return (
     <div className="wk" ref={box} tabIndex={-1} onKeyDown={onKey}>
       <nav className="wk-nav">
         <div className="wk-title">{tr`작업`}</div>
-        {pages.filter((p) => p.section === "top").map(pageButton)}
-        <div className="wk-sec">PR</div>
-        {groups.map((g, n) => (
-          <button key={g.id} type="button" tabIndex={-1} className={"wk-grp" + (!page && n === groupAt ? " on" : "") + (g.rows.some((r) => r.news) ? " hot" : "")} onClick={() => (onPage?.(null), switchGroup(n))} title={g.hint}>
-            <span>
-              <kbd>{n + 1}</kbd>
-              {g.title}
-            </span>
-            <b>{g.rows.length}</b>
-          </button>
-        ))}
-        <div className="wk-sec">{tr`티켓`}</div>
-        {!ticketGroups.length && (
-          <div className="wk-soon">
-            {tr`Jira를 연결하면 진행 중, 할 일, 이번 스프린트, 내가 보고한 것이 여기 온다`}
-            {onConnectJira && (
-              <button type="button" tabIndex={-1} className="wk-connect" onClick={onConnectJira}>
-                {tr`Jira 연결하기`}
+        {navSections.map(([section, items]) =>
+          section === "Julgi" ? (
+            <Fragment key={section}>
+              <button type="button" tabIndex={-1} className="wk-sec wk-fold" onMouseDown={(e) => e.preventDefault()} onClick={() => setJulgiOpen((v) => !v)}>
+                {julgiOpen || items.some((n) => n.on) ? "▾" : "▸"} Julgi
               </button>
-            )}
-          </div>
+              {(julgiOpen || items.some((n) => n.on)) && items.map(navButton)}
+            </Fragment>
+          ) : (
+            <Fragment key={section}>
+              <div className="wk-sec">{section}</div>
+              {section === tr`티켓` && !ticketGroups.length && (
+                <div className="wk-soon">
+                  {tr`Jira를 연결하면 진행 중, 할 일, 이번 스프린트, 내가 보고한 것이 여기 온다`}
+                  {onConnectJira && (
+                    <button type="button" tabIndex={-1} className="wk-connect" onClick={onConnectJira}>
+                      {tr`Jira 연결하기`}
+                    </button>
+                  )}
+                </div>
+              )}
+              {items.map(navButton)}
+            </Fragment>
+          ),
         )}
-        {ticketGroups.map((g, n) => {
-          const list = ticketRows[g.id];
-          const hot = Array.isArray(list) && list.some((t) => ticketNews[t.key] && !ticketQuiet?.has(t.key));
-          return (
-            <button key={g.id} type="button" tabIndex={-1} className={"wk-grp" + (!page && groups.length + n === groupAt ? " on" : "") + (hot ? " hot" : "")} onClick={() => (onPage?.(null), switchGroup(groups.length + n))} title={g.jql}>
-              <span>
-                <kbd>{groups.length + n + 1}</kbd>
-                {g.title}
-              </span>
-              <b>{Array.isArray(list) ? list.length : ""}</b>
-            </button>
-          );
-        })}
-        {runs && (
-          <>
-            <div className="wk-sec">CI</div>
-            <button type="button" tabIndex={-1} className={"wk-grp" + (!page && runsOn ? " on" : "") + (runs.some((r) => runNews[r.url]) ? " hot" : "")} onClick={() => (onPage?.(null), switchGroup(allCount))} title={tr`내가 돌린 CI 실행. 머지 뒤의 배포처럼 PR 없이 도는 것도 여기 온다`}>
-              <span>
-                {allCount < 9 && <kbd>{allCount + 1}</kbd>}
-                {tr`실행`}
-              </span>
-              <b>{runs.filter((r) => ciLive(r.state)).length || ""}</b>
-            </button>
-          </>
-        )}
-        {deploys && (
-          <>
-            {!runs && <div className="wk-sec">CI</div>}
-            <button type="button" tabIndex={-1} className={"wk-grp" + (!page && deploysOn ? " on" : "") + (deploys.some((a) => deployNews[argoId(a)]) || deployLogin.length ? " hot" : "")} onClick={() => (onPage?.(null), switchGroup(deployAt))} title={tr`레포에 이어진 Argo CD 앱의 sync와 health`}>
-              <span>
-                {deployAt < 9 && <kbd>{deployAt + 1}</kbd>}
-                {tr`배포`}
-              </span>
-              <b>{deploys.length || ""}</b>
-            </button>
-          </>
-        )}
-        {pages.some((p) => p.section === "julgi") && <div className="wk-sec">Julgi</div>}
-        {pages.filter((p) => p.section === "julgi").map(pageButton)}
       </nav>
       {page && pageNode}
       <div className="wk-list" ref={list} hidden={!!page}>
