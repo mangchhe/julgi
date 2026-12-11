@@ -44,6 +44,9 @@ type Props = {
   /** 세션 하나로 간다. 열려 있으면 그 칸으로, 잠들어 있으면 깨운다 */
   onPick: (sessionId: string) => void;
   onClose: () => void;
+  /** 작업 페이지(⌘U) 안에 그린다. 탭은 작업 페이지 왼쪽 목록이 고르고, 위쪽 탭 줄과 바깥 막은 그리지 않는다 */
+  embedded?: boolean;
+  tab?: ThreadsTab;
 };
 
 type Cell = { id: string; name: string; repo: string; tokens: number; mtime: number; state: string; label: string };
@@ -76,8 +79,10 @@ export function ProgressLines({ p }: { p: Progress }) {
   );
 }
 
-export default function Threads({ repos, nameOf, onShow, map, drawing, onRedraw, notes, stats, skills, skillUses, candidates, acts, tasks, reviews, sessions, named, onForget, threads, byId, progress, memories, open, states, onPick, onClose }: Props) {
-  const [tab, setTab] = useState<"stems" | "brain" | "skills" | "nums" | "map" | "git">("stems");
+export type ThreadsTab = "stems" | "brain" | "skills" | "nums" | "map" | "git";
+export default function Threads({ repos, nameOf, onShow, map, drawing, onRedraw, notes, stats, skills, skillUses, candidates, acts, tasks, reviews, sessions, named, onForget, threads, byId, progress, memories, open, states, onPick, onClose, embedded, tab: shownTab }: Props) {
+  const [ownTab, setTab] = useState<ThreadsTab>("stems");
+  const tab = embedded && shownTab ? shownTab : ownTab;
   const [noteAt, setNoteAt] = useState(0);
   const [armed, setArmed] = useState(""); // 지우려고 한 번 누른 노트
   const note = notes[Math.min(noteAt, notes.length - 1)];
@@ -163,6 +168,8 @@ export default function Threads({ repos, nameOf, onShow, map, drawing, onRedraw,
   const cellAt = row ? (cell < 0 ? row.cells.length - 1 : Math.min(cell, row.cells.length - 1)) : 0;
 
   const onKey = (e: React.KeyboardEvent) => {
+    // 작업 페이지 안에서는 탭을 바꾸는 키(Tab, ⌘1–6)를 작업 페이지에 넘긴다
+    if (embedded && (e.key === "Tab" || (e.metaKey && /^Digit\d$/.test(e.code)))) return;
     const TABS = ["stems", "brain", "skills", "nums", "map", "git"] as const;
     if (e.metaKey && /^Digit[1-6]$/.test(e.code)) {
       setTab(TABS[Number(e.code.slice(5)) - 1]);
@@ -194,10 +201,9 @@ export default function Threads({ repos, nameOf, onShow, map, drawing, onRedraw,
 
   const count = (group: string) => rows.filter((r) => r.group === group).length;
   const mine = count("내 차례"), busy = count("일하는 중"); // i18n-ok
-  return (
-    <div className="pal-back wide" onMouseDown={onClose}>
-      <div className="threads" ref={box} tabIndex={-1} onKeyDown={onKey} onMouseDown={(e) => e.stopPropagation()}>
-        <div className="th-head">
+  const body = (
+      <div className={"threads" + (embedded ? " in" : "")} ref={box} tabIndex={-1} onKeyDown={onKey} onMouseDown={(e) => e.stopPropagation()}>
+        {!embedded && <div className="th-head">
           <button type="button" tabIndex={-1} className={"th-tab" + (tab === "stems" ? " on" : "")} onClick={() => setTab("stems")}>
             <kbd>⌘1</kbd> {tr`줄기 ${rows.length}`}
           </button>
@@ -219,7 +225,7 @@ export default function Threads({ repos, nameOf, onShow, map, drawing, onRedraw,
           {mine > 0 && <span className="waitcount">{tr`내 차례 ${mine}`}</span>}
           {busy > 0 && <span className="th-run">{tr`일하는 중 ${busy}`}</span>}
           <span className="th-dim th-hint">{tab === "stems" ? tr("상자 하나가 세션 하나. 왼쪽이 먼저 한 것, 오른쪽이 지금 하는 것") : tab === "brain" ? tr`한 번이라도 쓰인 노트 ${usedNotes} / ${notes.length} · 석 달 넘게 안 쓰인 것 ${staleNotes}` : tab === "git" ? tr("레포마다 어느 브랜치에 있고 무엇이 안 올라갔는지. 줄을 누르면 브랜치와 MR이 펴진다") : tab === "map" ? tr("세션이 다른 레포를 봐야 할 때 이 지도를 보고 찾아간다") : tab === "nums" ? tr("매일과 매주 점검하고 판마다 기록을 남긴다") : tr`최근 30일 · 쓰인 스킬 ${skillRows.filter((r) => r.uses > 0).length} / ${skillRows.length} · 부른 횟수 ${skillRows.reduce((a, r) => a + r.uses, 0)}`}</span>
-        </div>
+        </div>}
         {tab === "brain" && (
           <div className="br">
             <div className="br-list">
@@ -448,8 +454,17 @@ export default function Threads({ repos, nameOf, onShow, map, drawing, onRedraw,
             </div>
           ))}
         </div>
-        <Hint text={tab === "stems" ? tr("↑↓ 줄기 고르기 · ←→ 줄기 안의 세션 고르기 · Enter 그 세션으로 · ⌘1–⌘6 또는 Tab으로 탭 바꾸기 · Esc") : tab === "brain" ? tr("↑↓ 노트 고르기 · ⌫ 지우기 · Tab 스킬 · Esc") : tab === "git" ? tr("보기만 한다. 브랜치를 바꾸거나 올리는 것은 세션에게 시킨다 · ⌘1–⌘6 · Esc") : tab === "map" ? tr("레포를 넣고 빼는 것은 ⌘, 설정의 \"레포가 모여 있는 폴더\" · ⌘1–⌘5 · Esc") : tab === "nums" ? tr("⌘1–⌘5 또는 Tab으로 탭 바꾸기 · Esc") : tr("상태는 숫자로 정한다: 30일 안에 쓰였으면 쓰는 중, 안 쓰였으면 안 쓰임, 안 쓰이고 석 달 넘게 안 고쳤으면 낡음 · Tab 통계 · Esc")} />
+        {embedded ? (
+          <Hint text={tab === "stems" ? tr("↑↓ 줄기 고르기 · ←→ 줄기 안의 세션 고르기 · Enter 그 세션으로 · Tab PR·티켓 · Esc 닫기") : tab === "brain" ? tr("↑↓ 노트 고르기 · ⌫ 지우기 · Tab PR·티켓 · Esc 닫기") : tr("Tab PR·티켓 · Esc 닫기")} />
+        ) : (
+          <Hint text={tab === "stems" ? tr("↑↓ 줄기 고르기 · ←→ 줄기 안의 세션 고르기 · Enter 그 세션으로 · ⌘1–⌘6 또는 Tab으로 탭 바꾸기 · Esc") : tab === "brain" ? tr("↑↓ 노트 고르기 · ⌫ 지우기 · Tab 스킬 · Esc") : tab === "git" ? tr("보기만 한다. 브랜치를 바꾸거나 올리는 것은 세션에게 시킨다 · ⌘1–⌘6 · Esc") : tab === "map" ? tr("레포를 넣고 빼는 것은 ⌘, 설정의 \"레포가 모여 있는 폴더\" · ⌘1–⌘5 · Esc") : tab === "nums" ? tr("⌘1–⌘5 또는 Tab으로 탭 바꾸기 · Esc") : tr("상태는 숫자로 정한다: 30일 안에 쓰였으면 쓰는 중, 안 쓰였으면 안 쓰임, 안 쓰이고 석 달 넘게 안 고쳤으면 낡음 · Tab 통계 · Esc")} />
+        )}
       </div>
+  );
+  if (embedded) return body;
+  return (
+    <div className="pal-back wide" onMouseDown={onClose}>
+      {body}
     </div>
   );
 }

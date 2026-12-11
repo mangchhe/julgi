@@ -75,4 +75,7 @@ export default {
   "⌘1–⌘5 또는 Tab으로 탭 바꾸기 · Esc": "⌘1–⌘5 or Tab switch tabs · Esc",
   "상태는 숫자로 정한다: 30일 안에 쓰였으면 쓰는 중, 안 쓰였으면 안 쓰임, 안 쓰이고 석 달 넘게 안 고쳤으면 낡음 · Tab 통계 · Esc": "Status comes from the numbers: used within 30 days is In use, otherwise Unused, and unused plus not edited for over three months is Stale · Tab stats · Esc",
   "누르면 스킬 글을 편다": "Click to read the skill",
+  "↑↓ 줄기 고르기 · ←→ 줄기 안의 세션 고르기 · Enter 그 세션으로 · Tab PR·티켓 · Esc 닫기": "↑↓ pick a thread · ←→ pick a session in it · Enter go to it · Tab PRs & tickets · Esc close",
+  "↑↓ 노트 고르기 · ⌫ 지우기 · Tab PR·티켓 · Esc 닫기": "↑↓ pick a note · ⌫ delete · Tab PRs & tickets · Esc close",
+  "Tab PR·티켓 · Esc 닫기": "Tab PRs & tickets · Esc close",
 } as Record<string, string>;

@@ -28,6 +28,8 @@ export type WorkRow = {
   ask?: ReviewAsk;
 };
 export type WorkGroup = { id: string; title: string; hint: string; rows: WorkRow[] };
+/** 왼쪽 목록의 한 쪽. keyHint: 바로 가는 키(⌘G 등). count: 옆에 붙는 수. hot: 나를 부르는 것이 있다 */
+export type WorkPage = { id: string; section: "top" | "julgi"; title: string; hint: string; keyHint?: string; count?: number; hot?: boolean };
 
 /** 티켓 묶음: JQL 하나 */
 /** Jira의 종류 이름으로 버그인지 본다. 이름은 Jira 언어를 따른다 */
@@ -35,12 +37,14 @@ const isBug = (t: Ticket) => /bug|defect|버그|결함|오류|バグ|缺陷/i.te
 export type TicketGroup = { id: string; title: string; hint: string; jql: string };
 
 type Props = {
-  /** 세션 탭(작업 보드). boardOn이면 목록과 오른쪽 화면 자리에 board를 그린다. Tab으로 오간다 */
-  board?: ReactNode;
-  boardOn?: boolean;
-  onBoard?: (on: boolean) => void;
-  /** 세션 탭에서 나를 부르는 작업 수 */
-  boardCount?: number;
+  /**
+   * PR·티켓 묶음 말고 왼쪽 목록에 놓는 쪽들: 위(top)에는 줄기·세션, 아래(julgi)에는 브레인·스킬·통계·지도·깃.
+   * page가 있으면 목록과 오른쪽 화면 자리에 pageNode를 그린다. Tab이면 PR·티켓 쪽으로 돌아온다
+   */
+  pages?: WorkPage[];
+  page?: string | null;
+  onPage?: (id: string | null) => void;
+  pageNode?: ReactNode;
   groups: WorkGroup[];
   /** Jira가 연결돼 있으면 티켓 묶음. 고르면 그 JQL로 읽고, 오른쪽에 ticketPane을 편다 */
   ticketGroups?: TicketGroup[];
@@ -94,7 +98,7 @@ const idOf = (t: PrTarget) => `${t.repo}#${t.number}`;
  * 작업 (⌘U). PR을 묶음별로 한 화면에서 둘러본다: 왼쪽 묶음, 가운데 목록, 오른쪽 PR 화면.
  * ⌘J가 "지금 손댈 것"만 모은다면, 여기는 "전부 둘러보기"다. Jira를 붙이면 티켓 묶음이 같은 자리에 들어온다
  */
-export default function Work({ board, boardOn, onBoard, boardCount = 0, groups, ticketGroups = [], loadTickets, loadSprint, ticketPane, ticketNews = {}, ticketQuiet, ticketWork, bugJobs = [], bugStopped, bugRepos = [], bugRepoOf, onHandBugs, onStopBugs, onClearBugs, runs, runPane, runNews = {}, startRun, onRefreshRuns, deploys, deployPane, deployNews = {}, deployLogin = [], argoHint, startDeploy, onStartTicket, onShowSession, onConnectJira, onClose, onRefresh, onOpenSession, onHand }: Props) {
+export default function Work({ pages = [], page = null, onPage, pageNode, groups, ticketGroups = [], loadTickets, loadSprint, ticketPane, ticketNews = {}, ticketQuiet, ticketWork, bugJobs = [], bugStopped, bugRepos = [], bugRepoOf, onHandBugs, onStopBugs, onClearBugs, runs, runPane, runNews = {}, startRun, onRefreshRuns, deploys, deployPane, deployNews = {}, deployLogin = [], argoHint, startDeploy, onStartTicket, onShowSession, onConnectJira, onClose, onRefresh, onOpenSession, onHand }: Props) {
   const allCount = groups.length + ticketGroups.length;
   // 새 소식이 있는 묶음부터 연다
   // 배포 묶음은 실행 묶음 다음 자리다
@@ -204,7 +208,7 @@ export default function Work({ board, boardOn, onBoard, boardCount = 0, groups, 
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   // 세션 탭으로 열면 작업 보드가 스스로 잡는다
-  useEffect(() => void (!boardOn && box.current?.focus()), [boardOn]);
+  useEffect(() => void (!page && box.current?.focus()), [page]);
   // 열 때 실행을 바로 다시 읽는다
   useEffect(() => onRefreshRuns?.(), []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => void list.current?.querySelector(".wk-row.on")?.scrollIntoView({ block: "nearest" }), [at, groupAt]);
@@ -225,11 +229,12 @@ export default function Work({ board, boardOn, onBoard, boardCount = 0, groups, 
 
   const onKey = (e: React.KeyboardEvent) => {
     // 세션 탭의 키는 작업 보드가 받는다. Tab만 PR·티켓 쪽으로 넘어온다
-    if (boardOn) {
-      if (e.key === "Tab") (onBoard?.(false), e.preventDefault());
+    if (page) {
+      if (e.key === "Tab") (onPage?.(null), e.preventDefault());
       return;
     }
-    if (e.key === "Tab" && board && (e.shiftKey ? groupAt === 0 : groupAt === navCount - 1)) return e.preventDefault(), onBoard?.(true);
+    // 묶음 끝에서 Tab을 한 번 더 누르면 맨 위 쪽(줄기)으로
+    if (e.key === "Tab" && pages.length && (e.shiftKey ? groupAt === 0 : groupAt === navCount - 1)) return e.preventDefault(), onPage?.(pages[0].id);
     // 오른쪽 PR 화면 안의 키는 그 화면이 받는다. Esc만 목록으로 돌아오게 PrView가 onClose를 부른다
     if ((e.target as Element).closest(".pr-inline")) return;
     if (deploysOn && ["ArrowDown", "ArrowUp", "j", "k", "r"].includes(e.key)) {
@@ -268,22 +273,23 @@ export default function Work({ board, boardOn, onBoard, boardCount = 0, groups, 
     e.stopPropagation();
   };
 
+  const pageButton = (p: WorkPage) => (
+    <button key={p.id} type="button" tabIndex={-1} className={"wk-grp" + (page === p.id ? " on" : "") + (p.hot ? " hot" : "")} onClick={() => onPage?.(p.id)} title={p.hint}>
+      <span>
+        {p.title}
+        {p.keyHint && <kbd className="wk-key">{p.keyHint}</kbd>}
+      </span>
+      <b>{p.count || ""}</b>
+    </button>
+  );
   return (
     <div className="wk" ref={box} tabIndex={-1} onKeyDown={onKey}>
       <nav className="wk-nav">
         <div className="wk-title">{tr`작업`}</div>
-        {board && (
-          <button type="button" tabIndex={-1} className={"wk-grp" + (boardOn ? " on" : "") + (boardCount ? " hot" : "")} onClick={() => onBoard?.(true)} title={tr`열린 세션마다 한 줄: 단계, 나한테 걸린 것, PR·CI·배포·티켓 (⌘R)`}>
-            <span>
-              <kbd>⌘R</kbd>
-              {tr`세션`}
-            </span>
-            <b>{boardCount || ""}</b>
-          </button>
-        )}
+        {pages.filter((p) => p.section === "top").map(pageButton)}
         <div className="wk-sec">PR</div>
         {groups.map((g, n) => (
-          <button key={g.id} type="button" tabIndex={-1} className={"wk-grp" + (!boardOn && n === groupAt ? " on" : "") + (g.rows.some((r) => r.news) ? " hot" : "")} onClick={() => (onBoard?.(false), switchGroup(n))} title={g.hint}>
+          <button key={g.id} type="button" tabIndex={-1} className={"wk-grp" + (!page && n === groupAt ? " on" : "") + (g.rows.some((r) => r.news) ? " hot" : "")} onClick={() => (onPage?.(null), switchGroup(n))} title={g.hint}>
             <span>
               <kbd>{n + 1}</kbd>
               {g.title}
@@ -306,7 +312,7 @@ export default function Work({ board, boardOn, onBoard, boardCount = 0, groups, 
           const list = ticketRows[g.id];
           const hot = Array.isArray(list) && list.some((t) => ticketNews[t.key] && !ticketQuiet?.has(t.key));
           return (
-            <button key={g.id} type="button" tabIndex={-1} className={"wk-grp" + (!boardOn && groups.length + n === groupAt ? " on" : "") + (hot ? " hot" : "")} onClick={() => (onBoard?.(false), switchGroup(groups.length + n))} title={g.jql}>
+            <button key={g.id} type="button" tabIndex={-1} className={"wk-grp" + (!page && groups.length + n === groupAt ? " on" : "") + (hot ? " hot" : "")} onClick={() => (onPage?.(null), switchGroup(groups.length + n))} title={g.jql}>
               <span>
                 <kbd>{groups.length + n + 1}</kbd>
                 {g.title}
@@ -318,7 +324,7 @@ export default function Work({ board, boardOn, onBoard, boardCount = 0, groups, 
         {runs && (
           <>
             <div className="wk-sec">CI</div>
-            <button type="button" tabIndex={-1} className={"wk-grp" + (!boardOn && runsOn ? " on" : "") + (runs.some((r) => runNews[r.url]) ? " hot" : "")} onClick={() => (onBoard?.(false), switchGroup(allCount))} title={tr`내가 돌린 CI 실행. 머지 뒤의 배포처럼 PR 없이 도는 것도 여기 온다`}>
+            <button type="button" tabIndex={-1} className={"wk-grp" + (!page && runsOn ? " on" : "") + (runs.some((r) => runNews[r.url]) ? " hot" : "")} onClick={() => (onPage?.(null), switchGroup(allCount))} title={tr`내가 돌린 CI 실행. 머지 뒤의 배포처럼 PR 없이 도는 것도 여기 온다`}>
               <span>
                 {allCount < 9 && <kbd>{allCount + 1}</kbd>}
                 {tr`실행`}
@@ -330,7 +336,7 @@ export default function Work({ board, boardOn, onBoard, boardCount = 0, groups, 
         {deploys && (
           <>
             {!runs && <div className="wk-sec">CI</div>}
-            <button type="button" tabIndex={-1} className={"wk-grp" + (!boardOn && deploysOn ? " on" : "") + (deploys.some((a) => deployNews[argoId(a)]) || deployLogin.length ? " hot" : "")} onClick={() => (onBoard?.(false), switchGroup(deployAt))} title={tr`레포에 이어진 Argo CD 앱의 sync와 health`}>
+            <button type="button" tabIndex={-1} className={"wk-grp" + (!page && deploysOn ? " on" : "") + (deploys.some((a) => deployNews[argoId(a)]) || deployLogin.length ? " hot" : "")} onClick={() => (onPage?.(null), switchGroup(deployAt))} title={tr`레포에 이어진 Argo CD 앱의 sync와 health`}>
               <span>
                 {deployAt < 9 && <kbd>{deployAt + 1}</kbd>}
                 {tr`배포`}
@@ -339,9 +345,11 @@ export default function Work({ board, boardOn, onBoard, boardCount = 0, groups, 
             </button>
           </>
         )}
+        {pages.some((p) => p.section === "julgi") && <div className="wk-sec">Julgi</div>}
+        {pages.filter((p) => p.section === "julgi").map(pageButton)}
       </nav>
-      {boardOn && board}
-      <div className="wk-list" ref={list} hidden={boardOn}>
+      {page && pageNode}
+      <div className="wk-list" ref={list} hidden={!!page}>
         <div className="wk-head">
           <b>{deploysOn ? tr`배포` : runsOn ? tr`실행` : (tgroup ?? group)?.title}</b>
           <small>{deploysOn ? tr`열려 있거나 최근에 쓴 세션의 레포에 이어진 Argo CD 앱. 읽기만 한다` : runsOn ? tr`열려 있거나 최근에 쓴 세션의 레포에서 내가 돌린 CI. 도는 것이 위에 온다` : (tgroup ?? group)?.hint}</small>
@@ -516,7 +524,7 @@ export default function Work({ board, boardOn, onBoard, boardCount = 0, groups, 
           </button>
         ))}
       </div>
-      <div className="wk-main" hidden={boardOn}>
+      <div className="wk-main" hidden={!!page}>
         {deploy && deployPane ? (
           deployPane(deploy)
         ) : run && runPane ? (
@@ -529,7 +537,7 @@ export default function Work({ board, boardOn, onBoard, boardCount = 0, groups, 
           <div className="wk-empty">{tgroup ? tr`왼쪽에서 티켓을 고른다` : tr`왼쪽에서 PR을 고른다`}</div>
         )}
       </div>
-      {!boardOn && <Hint
+      {!page && <Hint
         className="wk-foot"
         text={[
           runsOn || deploysOn ? tr`1–9·Tab 묶음 · ↑↓ 고르기` : tgroup ? tr`1–9·Tab 묶음 · ↑↓ 고르기 · Enter·→ 티켓 화면으로 (Esc로 목록에 돌아옴)` : tr`1–9·Tab 묶음 · ↑↓ 고르기 · Enter·→ PR 화면으로 (Esc로 목록에 돌아옴)`,

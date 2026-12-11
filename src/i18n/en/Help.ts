@@ -46,4 +46,5 @@ export default {
   "작업: PR·티켓·CI·배포 묶음(⌘U)과 세션마다 한 줄인 작업 보드(⌘R)가 한 화면. Tab으로 오간다": "Work: PR, ticket, CI and deploy groups (⌘U) and the task board with one row per session (⌘R) on one screen. Tab switches",
   "레포 묶음으로 바로: 그 레포의 세션들을 칸에 띄운다 (왼쪽 목록 묶음 제목의 ⌘ 번호). Orca의 워크스페이스 1–9와 같은 자리": "Jump to a repo group and lay out its sessions in panes (the ⌘ number on the group title in the sidebar). Same place as Orca's workspaces 1–9",
   "지금 묶음 안의 세션 번호로 바로. 번호는 묶음마다 1부터 센다 (Orca의 탭 1–9와 같은 자리)": "Jump to a session in the current group by number. Numbers restart at 1 in each group (same place as Orca's tabs 1–9)",
+  "작업: 한 화면에 줄기(⌘G), 세션마다 한 줄(⌘R), PR·티켓·CI·배포(⌘U), 그리고 브레인·스킬·통계·지도·깃. 왼쪽 목록이나 Tab으로 오간다": "Work: one screen with threads (⌘G), one row per session (⌘R), PRs, tickets, CI and deploys (⌘U), plus brain, skills, stats, map and git. Move with the left list or Tab",
 } as Record<string, string>;

@@ -258,4 +258,9 @@ export default {
   "\"{0}\" 갈아타기를 그만둬서({1}) 보내려던 말이 아직 안 갔다: {2}": "Handing off \"{0}\" stopped ({1}) and the message has not been sent yet: {2}",
   "\"{0}\"에 보내려던 말이 갈아타기가 멈춰서 안 갔다: {1}": "The message for \"{0}\" was not sent because the handoff stopped: {1}",
   "다시 보내기": "Send again",
+  "일마다 어떤 세션들로 이어져 왔고 어디까지 했는지 (⌘G)": "Each piece of work, the sessions it ran through and how far it got (⌘G)",
+  "세션들이 남긴 노트. 새 일을 시작할 때 꺼내 붙인다": "Notes sessions left behind, attached when new work starts",
+  "스킬마다 최근 30일에 얼마나 쓰였나": "How much each skill was used in the last 30 days",
+  "레포끼리 어떻게 이어져 있나. 세션이 다른 레포를 찾을 때 본다": "How repos connect; sessions read it to find another repo",
+  "레포마다 어느 브랜치에 있고 무엇이 안 올라갔나": "Which branch each repo is on and what is not pushed",
 } as Record<string, string>;

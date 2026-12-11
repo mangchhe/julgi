@@ -22,7 +22,7 @@ import Palette, { Pick } from "./Palette";
 import Send, { RouteNote, Target } from "./Send";
 import Settings, { SOURCE_NAMES } from "./Settings";
 import { findings, measure, Review, Route } from "./review";
-import Threads from "./Threads";
+import Threads, { ThreadsTab } from "./Threads";
 import { applyTheme, themeOf } from "./themes";
 import { backdropUrl } from "./backdrops";
 import { CHECK_SYSTEM, CORRECT_SYSTEM, prefsText, CAND_SYSTEM, Candidate as SkillCandidate, formatNote, indexLine, indexText, LEARN_SYSTEM, Note, parseNote, BRIEF_SYSTEM, MAP_SYSTEM, mapDomains, mapItems, recallText, stale, Stats, statOf, SWEEP_SYSTEM, TIDY_SYSTEM } from "./brain";
@@ -109,9 +109,9 @@ export default function App() {
   fileRef.current = fileShown;
   const [states, setStates] = useState<Record<string, TermState>>({});
   const [dead, setDead] = useState<string[]>([]);
-  const [overlay, setOverlay] = useState<"palette" | "send" | "help" | "history" | "settings" | "threads" | "queue" | "quit" | "close" | "work" | "usage" | "morning" | "copy" | null>(null);
-  // 작업 페이지의 두 탭: board 세션마다 한 줄(⌘R), list PR·티켓·CI·배포(⌘U)
-  const [workTab, setWorkTab] = useState<"board" | "list">("list");
+  const [overlay, setOverlay] = useState<"palette" | "send" | "help" | "history" | "settings" | "queue" | "quit" | "close" | "work" | "usage" | "morning" | "copy" | null>(null);
+  // 작업 페이지에서 보는 쪽: list PR·티켓·CI·배포(⌘U), board 세션마다 한 줄(⌘R), stems 줄기(⌘G), 나머지는 Julgi 쪽(브레인·스킬·통계·지도·깃)
+  const [workTab, setWorkTab] = useState<"list" | "board" | ThreadsTab>("list");
   const [awaySince, setAwaySince] = useState(0); // 브리핑이 "그동안"의 기준으로 삼는 때
   const [threads, setThreads] = useState<Thread[]>([]);
   const [tasks, setTasks] = useState<Job[]>([]); // 조율 세션이 맡긴 일감들
@@ -3456,7 +3456,7 @@ export default function App() {
       else if (cmd && e.code === "KeyY") setOverlay(overlay === "history" ? null : "history");
       else if (cmd && e.shiftKey && e.code === "KeyB") setOverlay(overlay === "morning" ? null : "morning");
       else if (cmd && e.code === "Comma") (setSettingsAt(undefined), setOverlay(overlay === "settings" ? null : "settings"));
-      else if (cmd && e.code === "KeyG") setOverlay(overlay === "threads" ? null : "threads");
+      else if (cmd && e.code === "KeyG") overlay === "work" && workTab === "stems" ? setOverlay(null) : (setWorkTab("stems"), setOverlay("work"));
       else if (cmd && e.code === "KeyR") overlay === "work" && workTab === "board" ? setOverlay(null) : (setWorkTab("board"), setOverlay("work"));
       else if (cmd && e.shiftKey && e.code === "KeyU") setOverlay(overlay === "usage" ? null : "usage");
       else if (cmd && e.shiftKey && e.code === "KeyC" && !overlay) void a.copyCode(key);
@@ -4219,49 +4219,6 @@ export default function App() {
         />
       )}
       {overlay === "help" && <Help onClose={() => setOverlay(null)} />}
-      {overlay === "threads" && (
-        <Threads
-          repos={mapState.current.repos}
-          nameOf={nameOf}
-          onShow={(key) => {
-            setOverlay(null);
-            show(key);
-          }}
-          map={mapText}
-          drawing={drawing}
-          onRedraw={() => {
-            if (drawing || learning.current) return say(tr("다른 정리가 도는 중이다. 잠시 뒤 다시 누른다."));
-            setDrawing(true);
-            void refreshMap(true).finally(() => setDrawing(false));
-          }}
-          stats={stats}
-          skills={skills}
-          skillUses={skillUses}
-          candidates={skillCands}
-          acts={acts}
-          tasks={tasks}
-          reviews={reviews}
-          sessions={sessions}
-          named={sessions.filter((s) => names[s.id] && Date.now() / 1000 - s.mtime < 14 * 86400 && !s.auto).length}
-          notes={notes}
-          onForget={forget}
-          threads={threads}
-          byId={byId}
-          memories={memories}
-          progress={progress}
-          open={open}
-          states={states}
-          onClose={() => setOverlay(null)}
-          onPick={(sessionId) => {
-            setOverlay(null);
-            const o = open.find((x) => x.sessionId === sessionId);
-            const s = byId.get(sessionId);
-            if (o) show(o.key);
-            else if (s) openSession(s);
-            else say(tr("그 세션은 아직 대화 기록이 없다."));
-          }}
-        />
-      )}
       {overlay === "settings" && (
         <Settings
           bg={bg}
@@ -4321,24 +4278,78 @@ export default function App() {
       {overlay === "work" && <div className="pal-back wk-back" onMouseDown={() => setOverlay(null)} />}
       {overlay === "work" && (
         <Work
-          boardOn={workTab === "board"}
-          onBoard={(on) => setWorkTab(on ? "board" : "list")}
-          boardCount={workRows().filter((r) => r.calls).length}
-          board={
-            <Board
-              rows={workRows()}
-              onOpen={show}
-              onAnswer={(key, text) => {
-                deliver(key, text);
-                record("답함", tr`작업 보드에서 "${nameOf(key)}"에 답함: ${text.slice(0, 80)}`, idOfKey(key)); // i18n-ok
-              }}
-              onRead={(key) => boardDo({ kind: "read", key })}
-              onPress={(key, n) => boardDo({ kind: "press", key, text: String(n) })}
-              onPr={(pr) => openPr(pr)}
-              onTicket={(key) => setTicketShown(key)}
-              embedded
-              onClose={() => setOverlay(null)}
-            />
+          pages={[
+            { id: "stems", section: "top", title: tr("줄기"), hint: tr("일마다 어떤 세션들로 이어져 왔고 어디까지 했는지 (⌘G)"), keyHint: "⌘G", count: threads.filter((t) => !t.done).length },
+            { id: "board", section: "top", title: tr("세션"), hint: tr("열린 세션마다 한 줄: 단계, 나한테 걸린 것, PR·CI·배포·티켓 (⌘R)"), keyHint: "⌘R", count: workRows().filter((r) => r.calls).length, hot: workRows().some((r) => r.calls) },
+            { id: "brain", section: "julgi", title: tr("브레인"), hint: tr("세션들이 남긴 노트. 새 일을 시작할 때 꺼내 붙인다"), count: notes.length },
+            { id: "skills", section: "julgi", title: tr("스킬"), hint: tr("스킬마다 최근 30일에 얼마나 쓰였나") },
+            { id: "nums", section: "julgi", title: tr("통계"), hint: tr("매일과 매주 점검하고 판마다 기록을 남긴다") },
+            { id: "map", section: "julgi", title: tr("지도"), hint: tr("레포끼리 어떻게 이어져 있나. 세션이 다른 레포를 찾을 때 본다") },
+            { id: "git", section: "julgi", title: tr("깃"), hint: tr("레포마다 어느 브랜치에 있고 무엇이 안 올라갔나") },
+          ]}
+          page={workTab === "list" ? null : workTab}
+          onPage={(id) => setWorkTab((id ?? "list") as typeof workTab)}
+          pageNode={
+            workTab === "board" ? (
+              <Board
+                rows={workRows()}
+                onOpen={show}
+                onAnswer={(key, text) => {
+                  deliver(key, text);
+                  record("답함", tr`작업 보드에서 "${nameOf(key)}"에 답함: ${text.slice(0, 80)}`, idOfKey(key)); // i18n-ok
+                }}
+                onRead={(key) => boardDo({ kind: "read", key })}
+                onPress={(key, n) => boardDo({ kind: "press", key, text: String(n) })}
+                onPr={(pr) => openPr(pr)}
+                onTicket={(key) => setTicketShown(key)}
+                embedded
+                onClose={() => setOverlay(null)}
+              />
+            ) : workTab !== "list" ? (
+              <Threads
+                repos={mapState.current.repos}
+                nameOf={nameOf}
+                onShow={(key) => {
+                  setOverlay(null);
+                  show(key);
+                }}
+                map={mapText}
+                drawing={drawing}
+                onRedraw={() => {
+                  if (drawing || learning.current) return say(tr("다른 정리가 도는 중이다. 잠시 뒤 다시 누른다."));
+                  setDrawing(true);
+                  void refreshMap(true).finally(() => setDrawing(false));
+                }}
+                stats={stats}
+                skills={skills}
+                skillUses={skillUses}
+                candidates={skillCands}
+                acts={acts}
+                tasks={tasks}
+                reviews={reviews}
+                sessions={sessions}
+                named={sessions.filter((s) => names[s.id] && Date.now() / 1000 - s.mtime < 14 * 86400 && !s.auto).length}
+                notes={notes}
+                onForget={forget}
+                threads={threads}
+                byId={byId}
+                memories={memories}
+                progress={progress}
+                open={open}
+                states={states}
+                onClose={() => setOverlay(null)}
+                embedded
+                tab={workTab as ThreadsTab}
+                onPick={(sessionId) => {
+                  setOverlay(null);
+                  const o = open.find((x) => x.sessionId === sessionId);
+                  const s = byId.get(sessionId);
+                  if (o) show(o.key);
+                  else if (s) openSession(s);
+                  else say(tr("그 세션은 아직 대화 기록이 없다."));
+                }}
+              />
+            ) : null
           }
           groups={workGroups()}
           ticketGroups={config.jiraSite ? TICKET_GROUPS : []}
