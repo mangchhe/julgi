@@ -510,12 +510,13 @@ export function openGroups(open: Open[], tasks: Job[], repoOf: (o: Open) => stri
     g.keys.push(o.key);
   }
   // 묶음 안의 차례는 칸(요리대)의 자리를 따른다: 칸에 떠 있는 것이 왼쪽부터 1, 2, 3, 그 뒤에 칸 밖의 것이 연 순서로. Orca의 탭 번호처럼
-  // 칸 밖의 것은 상태순(내 차례 → 일하는 중 → 쉬는 것)이다. 연 순서로만 두면 내 차례가 쉬는 세션들 아래에 묻힌다. 설정으로 연 순서로 되돌린다.
+  // 칸 밖의 것은 내 차례가 먼저(오래 기다린 순), 나머지는 연 순서다. 연 순서로만 두면 내 차례가 쉬는 세션들 아래에 묻힌다. 설정으로 연 순서로 되돌린다.
   // 칸에 뜬 것은 맨 앞에 칸 자리대로 고정이라 손에 익은 번호는 상태가 바뀌어도 그대로다
   const byState = rank && !config.listByOpen;
   const at = (k: string): [number, number, number] => {
     if (panes.includes(k)) return [-1, 0, panes.indexOf(k)];
-    const [tier, sub] = byState ? rank(k) : [0, 0];
+    // 내 차례만 앞으로 올린다. 일하는 중과 쉬는 것은 연 순서 그대로라, 방금 보낸 세션은 끝 번호로 붙고 보던 번호를 밀지 않는다
+    const [tier, sub] = byState && rank(k)[0] === 0 ? rank(k) : [1, 0];
     return [tier, sub, open.findIndex((o) => o.key === k)];
   };
   for (const g of groups) g.keys.sort((a, b) => {

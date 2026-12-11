@@ -24,11 +24,11 @@ assert.deepEqual(["a3", "a1", "a2", "a4", "b1"].map((k) => numIn(groups, k)), [1
 // 일감을 맡은 세션은 번호가 없다
 const tasks = [{ session: "a2", lead: "a1" }];
 assert.equal(numIn(openGroups(open, tasks, repoOf, []), "a2"), 0);
-// 칸 밖은 상태순: 내 차례(오래 기다린 것이 위) → 일하는 중 → 쉬는 것(연 순서). 칸에 뜬 것은 상태와 상관없이 맨 앞
+// 칸 밖은 내 차례(오래 기다린 것이 위)가 먼저, 일하는 중과 쉬는 것은 연 순서(방금 보낸 것은 끝). 칸에 뜬 것은 상태와 상관없이 맨 앞
 const more = [...open, o("a5", "api"), o("a6", "api")];
 const states = { a2: { state: "idle", since: 1 }, a4: { state: "wait", since: 20 }, a5: { state: "run", since: 5 }, a6: { state: "ask", since: 10 }, a1: { state: "wait", since: 1 } };
 const rank = rankBy(states, {}, []);
-assert.deepEqual(openGroups(more, [], repoOf, ["a3"], rank)[0].keys, ["a3", "a1", "a6", "a4", "a5", "a2"]);
+assert.deepEqual(openGroups(more, [], repoOf, ["a3"], rank)[0].keys, ["a3", "a1", "a6", "a4", "a2", "a5"]);
 // PR에 일이 생긴 쉬는 세션은 내 차례로 본다
 assert.deepEqual(rankBy(states, { a2: "x" }, [])("a2")[0], 0);
 // 설정으로 연 순서로 되돌린다

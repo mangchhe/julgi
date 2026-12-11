@@ -669,6 +669,23 @@ export default function App() {
   // 키 처리와 이벤트 콜백은 한 번만 걸고, 최신 상태는 여기서 읽는다
   const live = useRef({ open, panes, widths, focus, states, overlay, sessions, home, base, fontSize, handing, byId, threads, memories, pinned, items, folders, names, zoom, notes, skills, reviews, acts, skillUses, closing, dead, mapText, skillCands, reviewing, prNews, asks, mineNews, prShown, sleepNews, ticketShown, ticketLinks, tickets, rested });
   live.current = { open, panes, widths, focus, states, overlay, sessions, home, base, fontSize, handing, byId, threads, memories, pinned, items, folders, names, zoom, notes, skills, reviews, acts, skillUses, closing, dead, mapText, skillCands, reviewing, prNews, asks, mineNews, prShown, sleepNews, ticketShown, ticketLinks, tickets, rested };
+  // 칸은 늘 연 순서로 선다(칸 자리가 곧 ⌃ 번호다). 빈 칸 채우기, 기다리던 세션 올리기, 보낸 세션 꺼내 보이기 등
+  // 어느 길로 들어왔든 늦게 연 세션이 앞자리를 차지해 보던 1·2번이 밀리지 않게, 채워진 칸끼리만 순서를 맞춘다. 빈 칸 자리는 그대로
+  useEffect(() => {
+    const rank = (k: string) => {
+      const i = open.findIndex((o) => o.key === k);
+      return i < 0 ? Infinity : i;
+    };
+    const slots = panes.flatMap((k, i) => (k ? [i] : []));
+    const keys = slots.map((i) => panes[i]!).sort((a, b) => rank(a) - rank(b));
+    if (slots.every((i, n) => panes[i] === keys[n])) return;
+    const next = [...panes];
+    slots.forEach((i, n) => (next[i] = keys[n]));
+    const was = panes[focus];
+    live.current.panes = next;
+    setPanes(next);
+    if (was) setFocus(next.indexOf(was));
+  }, [panes, open]);
   // 칸 배치가 바뀌면(레포 넘어가기, 칸 수·너비, 펴기, 상자 닫기, 목록 접기) 배치가 끝난 뒤 보이는 터미널을 칸 크기에 다시 맞춘다
   useEffect(() => {
     const id = requestAnimationFrame(() => requestAnimationFrame(() => void terms.refitShown()));
