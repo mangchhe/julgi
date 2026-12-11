@@ -329,4 +329,6 @@ export default {
   "세션이 올린 PR의 CI가 깨지면 묻지 않고 그 세션에 원인을 찾아 고치라고 보낸다. 보낸 것은 ⌘Y에 \"대신 답함\"으로 남는다. 한 PR에 연달아 두 번까지 하고, 그래도 깨지거나 세션이 내 답을 기다리는 중이면 내 차례로 올린다": "When CI fails on a PR a session opened, tell that session to find the cause and fix it, without asking. What was sent shows in ⌘Y as \"Answered for you\". At most twice in a row per PR; if it still fails, or the session is waiting on you, it becomes your turn instead",
   "SQL 장부의 환경": "SQL ledger environments",
   "SQL을 사람이 환경마다 돌리는 레포의 장부(⌘U → CI·배포 → SQL)에서 칸으로 쓸 환경 이름. 돌릴 차례대로 쉼표로 적는다. Argo CD가 그 레포에 이어 둔 환경은 뒤에 붙는다": "Environment columns in the SQL ledger (⌘U → CI & deploys → SQL) for repos where people run SQL per environment. List them in run order, comma separated. Environments Argo CD links to the repo are appended",
+  "열린 목록을 연 순서로": "Keep the open list in opening order",
+  "끄면(기본) 칸 밖 세션을 내 차례 → 일하는 중 → 쉬는 것 순으로 세운다. 켜면 연 순서 그대로라 ⌃1–9 번호가 안 바뀐다": "Off (default): sessions outside panes are ordered needs you → working → resting. On: opening order, so ⌃1–9 numbers never move",
 } as Record<string, string>;

@@ -46,6 +46,8 @@ type Props = {
   rested?: { hours: number; sleep: () => void };
   /** 갈아타기가 Julgi를 다시 켜는 바람에 끊긴 채 남아 있다. 아래 알림에서 다시 하거나 버린다 */
   stalled?: boolean;
+  /** 빈 칸에 띄울 안내: 지금 레포, 다른 레포에서 내 차례인 세션 수, 칸이 여럿인가 */
+  empty?: { repo: string; others: number; many: boolean };
   /** 이 세션의 폴더에서 바뀐 것 */
   change?: Change;
   /** 있으면 터미널 자리에 코드 검토를 편다 */
@@ -55,7 +57,7 @@ type Props = {
   onFocus: () => void;
 };
 
-export default function Pane({ common, termKey, num, focused, active, label, cwd, session, thread, memory, state, members, thread_ops, info, onInfoClose, finding, handing, handed, stemDone, rested, stalled, ticketNote, deployLine, pinned, change, review, ticketEnded, onPin, onFindClose, onFocus }: Props) {
+export default function Pane({ common, termKey, num, focused, active, label, cwd, session, thread, memory, state, members, thread_ops, info, onInfoClose, finding, handing, handed, stemDone, rested, stalled, empty, ticketNote, deployLine, pinned, change, review, ticketEnded, onPin, onFindClose, onFocus }: Props) {
   const body = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -156,7 +158,13 @@ export default function Pane({ common, termKey, num, focused, active, label, cwd
           <p className="pane-empty-main">
             <kbd>⌘L</kbd> {tr`할 말을 치면 Julgi가 맞는 세션을 찾아 보낸다`}
           </p>
-          <p>{tr`내 차례인 세션이 생기면 이 칸에 알아서 올라온다. 비어 있으면 잠시 뒤 칸이 없어진다.`}</p>
+          {empty?.repo && (
+            <p className="pane-empty-repo">
+              {tr`${empty.repo}에 열린 세션 없음`} · <kbd>⌘1–9</kbd> {tr`다른 레포`} · <kbd>⌘J</kbd> {tr`내 차례`}
+              {empty.others > 0 && tr`(다른 레포 ${empty.others})`}
+            </p>
+          )}
+          <p>{empty?.many ? tr`이 레포에 내 차례인 세션이 생기면 이 칸에 알아서 올라온다. 비어 있으면 잠시 뒤 칸이 없어진다.` : tr`이 레포에 내 차례인 세션이 생기면 이 칸에 알아서 올라온다.`}</p>
         </div>
       )}
       {info && termKey && !finding && <Info onClose={onInfoClose} session={session} cwd={cwd} thread={thread} memory={memory} members={members} ops={thread_ops} change={change} />}

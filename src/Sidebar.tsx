@@ -1,13 +1,15 @@
 import { openPr, prParts, PrStatus, PrTarget } from "./pr";
 import { openTicket } from "./jira";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import BotFace, { faceOf, tintOf } from "./BotFace";
 import type { Bot } from "./bots.ts";
 import { Rule } from "./triageAsk.ts";
 import { tr } from "./i18n";
-import { hueOf, commonModel, openGroups, numIn, modelName, Change, Job, ago, config, elsewhere, hot, Item, kilo, Open, Session, STATE_LABEL, TermState, Thread, waiting } from "./model";
+import { hueOf, commonModel, openGroups, rankBy, numIn, modelName, Change, Job, ago, config, elsewhere, hot, Item, kilo, Open, Sent, Session, STATE_LABEL, TermState, Thread } from "./model";
 
 /** 이름을 붙였거나 세션이 이어진 줄기는 폴더와 상관없이 이 묶음으로 맨 위에 모은다 */
+/** 묶음에 쉬는 세션이 이보다 많으면 접는다 */
+const IDLE_FOLD = 3;
 const THREADS = "줄기"; // 묶음의 열쇠다. 보여 줄 때만 옮긴다 i18n-ok
 
 const PER_GROUP = 6;
@@ -30,6 +32,8 @@ type Props = {
   shown: (string | null)[];
   /** 요리대에 오른 세션: 지금 칸과 덮어 둔 다른 레포의 칸. 여기 없는 열린 세션은 흐리게 묶음 맨 아래에 둔다 */
   board: string[];
+  /** 내가 ⌘L로 보내고 아직 결과를 안 본 일. 세션 ID → 보낸 때와 글 */
+  sent: Record<string, Sent>;
   /** 목록을 접는다 (⌘B) */
   onShow: (key: string) => void;
   /** 세션의 레포 이름. 열린 목록을 이것으로 묶는다 */
@@ -70,13 +74,32 @@ type Props = {
   onHistory: () => void;
 };
 
-export default function Sidebar({ open, items, threads, byId, states, tasks, changes, pinned, dead, loading, current, shown, board, repoOf, onRepo, onShow, onClose, onOpenSession, onSearch, prOf, prNews, sleepNews, ticketOf, work, onWork, scripts, turn, rules, ruleRuns, crewRows, onCrew, faceBy, onQueue, onRules, onSettings, onHistory }: Props) {
+export default function Sidebar({ open, items, threads, byId, states, tasks, changes, pinned, dead, loading, current, shown, board, sent, repoOf, onRepo, onShow, onClose, onOpenSession, onSearch, prOf, prNews, sleepNews, ticketOf, work, onWork, scripts, turn, rules, ruleRuns, crewRows, onCrew, faceBy, onQueue, onRules, onSettings, onHistory }: Props) {
   const openIds = new Set(open.map((o) => o.sessionId));
   const cutoff = Date.now() / 1000 - config.recentDays * 86400;
   const [scriptsOpen, setScriptsOpen] = useState(false);
   // 잠든 세션들은 접어 둔다. 일은 ⌘L로 보내면 Julgi가 맞는 세션을 찾아 깨우니, 평소엔 볼 일이 없다. 연 상태는 기억한다
   const [sleepOpen, setSleepOpen] = useState(() => localStorage.getItem("julgi.sleepOpen") === "1");
   const toggleSleep = () => setSleepOpen((v) => (localStorage.setItem("julgi.sleepOpen", v ? "0" : "1"), !v));
+  // 쉬는 세션이 많으면 묶음마다 접어 둔다. 연 상태는 기억한다
+  const [idleOpen, setIdleOpen] = useState(() => localStorage.getItem("julgi.idleOpen") === "1");
+  const toggleIdle = () => setIdleOpen((v) => (localStorage.setItem("julgi.idleOpen", v ? "0" : "1"), !v));
+  const hovering = useRef(false);
+  const frozen = useRef<string[]>([]);
+  const [, setUnhover] = useState(0);
+  // 줄이 옮겨 가면 짧게 미끄러지게 한다(FLIP). 갑자기 뛰면 어디로 갔는지 놓친다
+  const listEl = useRef<HTMLDivElement>(null);
+  const lastTop = useRef<Record<string, number>>({});
+  useLayoutEffect(() => {
+    const next: Record<string, number> = {};
+    for (const el of listEl.current?.querySelectorAll<HTMLElement>("[data-k]") ?? []) {
+      const k = el.dataset.k!;
+      next[k] = el.offsetTop;
+      const dy = (lastTop.current[k] ?? el.offsetTop) - el.offsetTop;
+      if (dy) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 180, easing: "ease-out" });
+    }
+    lastTop.current = next;
+  });
   const scripted = scripts.filter((s) => s.mtime >= cutoff && !openIds.has(s.id));
 
   // 잠든 것: 줄기는 맨 위에 따로, 나머지는 작업이 있으면 작업으로, 없으면 프로젝트로 묶는다. 묶음은 최근에 쓴 순서.
@@ -94,14 +117,15 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
   }
   if (!groups.get(THREADS)!.length) groups.delete(THREADS);
 
-  // 열린 세션은 연 순서(번호 순서) 그대로 둔다. 상태가 바뀔 때마다 줄이 위아래로 옮겨 다니면 찾기 어렵다.
-  // 상태는 점의 색으로 보이고, 묶음 제목에 내 차례와 일하는 중이 몇 개인지 적는다
+  // 열린 세션의 차례는 openGroups를 따른다: 칸에 뜬 것(칸 자리) → 내 차례(오래 기다린 순) → 일하는 중 → 쉬는 것(연 순서).
+  // 줄은 상태가 바뀔 때만 옮겨 가고, 마우스가 목록 위에 있는 동안은 미룬다. 묶음 제목에 내 차례와 일하는 중이 몇 개인지 적는다
   // 일감을 맡은 세션은 맡긴 세션(조율 세션)이 열려 있으면 그 아래에 든다. 따로 줄을 세우지 않는다
   const jobOf = new Map<string, Job>();
   for (const t of tasks) if (t.session && open.some((o) => o.sessionId === t.lead)) jobOf.set(t.session, t);
   // 일감을 기다리는 조율 세션은 일하는 중으로 본다(그 아래에서 일이 돌고 있다)
   // PR에 일이 생긴 세션도 일하는 중이 아니면 내 차례로 본다
-  const rankOf = (key: string) => (dead.includes(key) ? 2 : waiting(states[key]) || (prNews[key] && states[key]?.state !== "run") ? 0 : states[key]?.state === "run" || states[key]?.state === "hold" ? 1 : 2);
+  const rankBoth = rankBy(states, prNews, dead);
+  const rankOf = (key: string) => rankBoth(key)[0];
   // 번호(⌃1–⌃9)는 일감을 맡은 세션을 빼고 매긴다
   // 번호는 묶음 안에서 칸에 뜬 자리를 따른다(칸 머리에 같은 번호가 보인다). 칸 밖의 것은 그 뒤로 연 순서
   const tops = open.filter((o) => !jobOf.has(o.sessionId ?? "")).map((o, i) => ({ o, i, rank: rankOf(o.key) }));
@@ -111,17 +135,25 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
   const repoShown = shown.map((k) => open.find((o) => o.key === k)).filter((o): o is Open => !!o).map(repoOf);
   const repoOrder = [...new Set(tops.map((t) => repoOfTop(t.o)))];
   // 묶음 안은 번호 차례(칸에 뜬 자리 → 칸 밖은 연 순서)로 세워 위에서부터 1, 2, 3으로 읽히게 한다
-  const numbered = openGroups(open, tasks, repoOf, board);
-  const order = numbered.flatMap((g) => g.keys);
+  const numbered = openGroups(open, tasks, repoOf, board, rankBoth);
+  // 마우스가 목록 위에 있으면 줄을 옮기지 않는다. 누르려던 줄이 도망가지 않게. 마우스가 나가면 그때 옮긴다
+  const live = numbered.flatMap((g) => g.keys);
+  const keep = hovering.current && frozen.current.length === live.length && live.every((k) => frozen.current.includes(k));
+  const order = keep ? frozen.current : live;
+  frozen.current = order;
   tops.sort((a, b) => repoOrder.indexOf(repoOfTop(a.o)) - repoOrder.indexOf(repoOfTop(b.o)) || order.indexOf(a.o.key) - order.indexOf(b.o.key));
-  const ranked: { o: Open; i: number; rank: number; job?: Job; head: boolean; repo?: { name: string; n: number; mine: number } }[] = [];
+  // 접을 쉬는 세션: 쉬는 중이고 어느 칸(덮어 둔 칸 포함)에도 없고 지금 보는 것도 아닌 것. 묶음에 IDLE_FOLD개 넘게 있을 때만 접는다
+  const restful = (k: string) => rankOf(k) === 2 && !board.includes(k) && k !== current && !sent[k.slice(2)];
+  const ranked: { o: Open; i: number; rank: number; job?: Job; head: boolean; repo?: { name: string; n: number; mine: number }; rest?: boolean; fold?: number }[] = [];
   tops.forEach((top, n) => {
     const name = repoOfTop(top.o);
     const same = tops.filter((t) => repoOfTop(t.o) === name);
-    ranked.push({ ...top, head: n === 0, repo: n === 0 || repoOfTop(tops[n - 1].o) !== name ? { name, n: same.length, mine: same.filter((t) => t.rank === 0).length } : undefined });
+    const resting = same.filter((t) => restful(t.o.key));
+    const rest = resting.length > IDLE_FOLD && restful(top.o.key);
+    ranked.push({ ...top, head: n === 0, rest, fold: rest && resting[0] === top ? resting.length : undefined, repo: n === 0 || repoOfTop(tops[n - 1].o) !== name ? { name, n: same.length, mine: same.filter((t) => t.rank === 0).length } : undefined });
     open.forEach((o, i) => {
       const job = jobOf.get(o.sessionId ?? "");
-      if (job && job.lead === top.o.sessionId) ranked.push({ o, i, rank: top.rank, job, head: false });
+      if (job && job.lead === top.o.sessionId) ranked.push({ o, i, rank: top.rank, job, head: false, rest });
     });
   });
 
@@ -172,14 +204,19 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
           </button>
         ))}
       </div>
-      <div className="side-list">
+      <div
+        className="side-list"
+        ref={listEl}
+        onMouseEnter={() => (hovering.current = true)}
+        onMouseLeave={() => ((hovering.current = false), setUnhover((n) => n + 1))}
+      >
         {open.length === 0 && (
           <>
             <div className="grp">{tr`열림`}</div>
             <div className="side-none">{tr`열린 세션이 없다`}</div>
           </>
         )}
-        {ranked.map(({ o, job, head, repo }) => {
+        {ranked.map(({ o, job, head, repo, rest, fold }) => {
           const s = o.sessionId ? byId.get(o.sessionId) : undefined;
           const st = dead.includes(o.key) ? { state: "dead", since: 0 } : states[o.key];
           const pane = shown.indexOf(o.key);
@@ -205,8 +242,16 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
                   <span className="n">{repo.n}</span>
                 </div>
               )}
-            <div
-              className={"row" + (job ? " child" : "") + (o.key === current ? " on" : pane >= 0 ? " vis" : "") + (pane >= 0 ? " in-pane" : board.includes(o.key) || job || rankOf(o.key) === 0 ? "" : " idle")}
+              {fold !== undefined && (
+                <div className="grp repo fold idle-fold" onClick={toggleIdle} title={tr`칸에도 없고 쉬고 있는 세션. 일은 ⌘L로 보내면 맞는 세션을 찾아 깨운다`}>
+                  <span>
+                    {idleOpen ? "▾" : "▸"} {tr`쉬는 세션 ${fold}개`}
+                  </span>
+                </div>
+              )}
+            {(!rest || idleOpen) && <div
+              data-k={o.key}
+              className={"row" + (job ? " child" : "") + (o.key === current ? " on" : pane >= 0 ? " vis" : "") + (pane >= 0 ? " in-pane" : board.includes(o.key) || job || rankOf(o.key) === 0 || sent[o.sessionId ?? ""] ? "" : " idle")}
               title={job ? job.ask.split("\n")[0] : (threadOf(o.sessionId)?.name ?? s?.title ?? o.label)}
               onClick={() => onShow(o.key)}
             >
@@ -216,6 +261,17 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
                 <div className="row-head">
                   {faceBy(o.sessionId) && <span className="row-face"><BotFace image={faceBy(o.sessionId)!} size={16} /></span>}
                   {s?.split && <em className="row-split" title={tr`이 대화가 두 갈래로 갈라졌다. 두 곳에서 같은 세션을 이어 열어 각자 자기 갈래만 안다. 한쪽을 닫고, 다른 갈래에서 한 일을 알려 준다`}>{tr`갈라짐`}</em>}
+                  {(() => {
+                    // 내가 보낸 일: 일하는 중이면 "보냄", 끝났는데 아직 안 봤으면 "결과". 색만이 아니라 글자로도 구분한다
+                    const mine = !job && o.sessionId ? sent[o.sessionId] : undefined;
+                    if (!mine) return null;
+                    const done = !!st && st.state !== "run" && st.state !== "hold";
+                    return (
+                      <em className={"row-sent" + (done ? " done" : "")} title={`${mine.new ? tr`새 일로 보냄` : tr`이어 보냄`} · ${ago(mine.at / 1000)}\n${mine.text}`}>
+                        {done ? tr`✓ 결과` : tr`↗ 보냄`}
+                      </em>
+                    );
+                  })()}
                   <div className="row-title">{job ? `${job.repo} · ${job.ask.split("\n")[0].replace(/^배경:\s*/, "").slice(0, 40)}` : (threadOf(o.sessionId)?.name ?? s?.title ?? o.label)}</div>
                   {/* 이어진 티켓에 새 소식이 있으면 제목 옆에 배지를 단다. 아랫줄은 길면 잘려서 놓치기 쉽다 */}
                   {(() => {
@@ -291,6 +347,7 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
                       {(changes[o.cwd].brief?.found?.length ?? 0) > 0 && <em> !{changes[o.cwd].brief!.found!.length}</em>}
                     </span>
                   )}
+                  {!job && o.sessionId && sent[o.sessionId] && <span className="faint"> · {tr`보냄 ${ago(sent[o.sessionId].at / 1000)}`}</span>}
                   {s?.model && common && s.model !== common && <span className="odd-model" title={s.model}> · {modelName(s.model)}</span>}
                   {s && hot(s.tokens) && <span className="hot" title={tr`세션이 크다. 다음에 보낼 때 갈아탄다`}> · {kilo(s.tokens)}</span>}
                 </div>
@@ -306,7 +363,7 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
               >
                 ×
               </button>
-            </div>
+            </div>}
             </div>
           );
         })}

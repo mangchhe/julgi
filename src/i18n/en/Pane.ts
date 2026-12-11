@@ -22,4 +22,9 @@ export default {
   "{0}시간 쉼": "Idle {0}h",
   "인계 글을 부탁한 사이 Julgi가 다시 켜져서 갈아타기가 끊겼다. 아래 알림에서 다시 하거나 원래 세션에 그대로 보내거나 버린다": "Julgi restarted while waiting for the handoff note, so the handoff was cut off. Retry it, send to the original session as is, or drop it from the notice below",
   "갈아타기 끊김": "Handoff cut off",
+  "{0}에 열린 세션 없음": "No open sessions in {0}",
+  "다른 레포": "other repo",
+  "(다른 레포 {0})": " ({0} in other repos)",
+  "이 레포에 내 차례인 세션이 생기면 이 칸에 알아서 올라온다. 비어 있으면 잠시 뒤 칸이 없어진다.": "When a session in this repo needs you, it shows up here. An empty pane closes after a while.",
+  "이 레포에 내 차례인 세션이 생기면 이 칸에 알아서 올라온다.": "When a session in this repo needs you, it shows up here.",
 } as Record<string, string>;

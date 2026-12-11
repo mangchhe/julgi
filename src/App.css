@@ -1638,6 +1638,9 @@ body.dragging .pane-body { pointer-events: none; }
 .confirm.copy kbd { grid-row: span 2; align-self: center; }
 .confirm.copy .copy-head { font-size: 12px; color: var(--muted); }
 .confirm.copy code { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-sent { flex: none; font-style: normal; font-size: 10.5px; color: var(--accent); border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; margin-right: 4px; }
+.row-sent.done { color: var(--bg); background: var(--wait); border-color: var(--wait); font-weight: 600; }
+.pane-empty-repo { font-size: 12px; }
 .row-split { flex: none; font-style: normal; font-size: 10.5px; color: var(--wait); border: 1px solid var(--wait); border-radius: 4px; padding: 0 4px; margin-right: 4px; }
 .offer button.link { background: none; border: none; color: var(--accent); text-decoration: underline; cursor: pointer; padding: 0 2px; }
 /* 작업 보드 (⌘R): 왼쪽은 한 줄 = 한 작업, 오른쪽은 고른 작업의 요약과 답하기 */
@@ -1831,3 +1834,4 @@ body.dragging .pane-body { pointer-events: none; }
 .sq-note small a { margin-right: 0; }
 .sq-by button { font: inherit; font-size: 12.5px; color: var(--muted); background: none; border: 0; padding: 3px 11px; cursor: pointer; }
 .sq-by button.on { color: var(--ink); font-weight: 600; background: var(--accent-soft); }
+.side .grp.idle-fold { font-size: 11px; opacity: 0.75; padding-left: 22px; }

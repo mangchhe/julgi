@@ -98,7 +98,7 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
     case "layout_load": {
       if (!flags.has("open")) return null;
       const sessions = await fetch("/mock-ledger.json").then((r) => r.json());
-      const open = sessions.slice(0, 5).map((s: { id: string; title: string; cwd: string }) => ({
+      const open = sessions.slice(0, flags.has("lots") ? 10 : 5).map((s: { id: string; title: string; cwd: string }) => ({
         key: "c:" + s.id,
         label: s.title,
         cwd: s.cwd,
@@ -127,6 +127,11 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
       if (flags.has("sql") && String(args.name).startsWith("sql-")) sqlMock.push(String(args.line));
       return null;
     case "data_read": {
+      // 목록의 "보냄" 표시를 보려고: 넷째는 일하는 중, 다섯째는 결과가 나온 보낸 일
+      if (args.name === "sent.json" && flags.has("sent")) {
+        const ids = (await fetch("/mock-ledger.json").then((r) => r.json())).map((x: { id: string }) => x.id);
+        return JSON.stringify({ [ids[3]]: { at: Date.now() - 3 * 60_000, text: "쿠폰 환불 1원 차이 고쳐줘", new: true }, [ids[4]]: { at: Date.now() - 12 * 60_000, text: "PR 리뷰 반영해줘", new: false } });
+      }
       if (flags.has("sql") && String(args.name) === "sql-acme-api.jsonl") return sqlMock.join("\n");
       if (flags.has("sql") && String(args.name) === "sql-acme-shop.jsonl") return JSON.stringify({ op: "add", at: Date.now() - 5 * 3600e3, id: "q9shp", sql: "ALTER TABLE cart_item ADD COLUMN gift_wrap TINYINT(1) NOT NULL DEFAULT 0;", note: "선물 포장 여부", phase: "before", by: "00000002-0000-4000-8000-000000000000" });
       // 봇 설정 화면을 보려고 넣는 가짜 봇: 켜진 것 하나, 최근에 한 일 둘

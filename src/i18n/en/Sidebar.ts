@@ -60,4 +60,11 @@ export default {
   "칸에 올라와 있지 않은 최근 세션과 줄기. 일은 ⌘L로 보내면 맞는 세션을 찾아 깨운다": "Recent sessions and threads that are not open. Send work with ⌘L and Julgi wakes the right one",
   "잠든 것": "Asleep",
   "PR 소식 {0}": "{0} PR updates",
+  "칸에도 없고 쉬고 있는 세션. 일은 ⌘L로 보내면 맞는 세션을 찾아 깨운다": "Resting sessions not in any pane. Send work with ⌘L and Julgi wakes the right one",
+  "쉬는 세션 {0}개": "{0} resting sessions",
+  "새 일로 보냄": "Sent as new work",
+  "이어 보냄": "Sent to this session",
+  "✓ 결과": "✓ Result",
+  "↗ 보냄": "↗ Sent",
+  "보냄 {0}": "sent {0}",
 } as Record<string, string>;

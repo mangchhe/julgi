@@ -159,6 +159,8 @@ export type SkillInfo = { name: string; source: string; description: string; mod
 
 /** 열려 있는 터미널 */
 export type Open = { key: string; label: string; cwd: string; sessionId?: string };
+/** 내가 ⌘L로 보낸 일. at: 보낸 때(ms), text: 보낸 글 첫 줄, new: 새 줄기로 보냈나(아니면 있던 세션에 이어 보냄) */
+export type Sent = { at: number; text: string; new: boolean };
 
 export type TermState = { state: string; since: number };
 
@@ -299,6 +301,7 @@ export const config = {
   reviewDay: 1,
   /** 내 답을 기다리는 세션을 빈 칸에 알아서 올린다 */
   autoFill: true,
+  listByOpen: false,
   /** 세션을 띄울 때 새 칸을 내려면 칸 하나가 이만큼(px)은 넓어야 한다. 모자라면 지금 칸에 띄운다 */
   splitPx: 520,
   /** 이 폴더들(과 그 아래)에서는 Claude Code가 "이 폴더를 믿느냐"고 물으면 Julgi가 대신 "믿는다"를 누른다. 기본 폴더는 늘 포함된다 */
@@ -491,7 +494,13 @@ export const forkCommand = (from: string, id: string) => `${newCommand(id)} --re
  * 열린 세션의 묶음(레포)과 번호. 묶음은 처음 연 순서, 묶음 안은 연 순서다. 일감을 맡은 세션은 맡긴 세션 아래에 들어 번호가 없다.
  * Orca와 같은 짜임이다: 레포 묶음이 워크스페이스(⌘1–⌘9), 묶음 안의 세션이 탭(⌃1–⌃9, 묶음마다 1부터). 왼쪽 목록과 칸 머리의 번호도 이것을 따른다
  */
-export function openGroups(open: Open[], tasks: Job[], repoOf: (o: Open) => string, panes: (string | null)[] = []) {
+/**
+ * 목록에서의 차례 등급: 0 내 차례(PR에 일이 생겨 손댈 것 포함), 1 일하는 중(일감을 기다리는 조율 세션 포함), 2 쉬는 것.
+ * 둘째 값은 같은 등급 안의 차례: 내 차례는 기다리기 시작한 때(오래 기다린 것이 위), 나머지는 0(연 순서를 따른다)
+ */
+export const rankBy = (states: Record<string, TermState>, news: Record<string, unknown>, dead: string[]) => (key: string): [number, number] =>
+  dead.includes(key) ? [2, 0] : waiting(states[key]) || (news[key] && states[key]?.state !== "run") ? [0, states[key]?.since ?? 0] : states[key]?.state === "run" || states[key]?.state === "hold" ? [1, 0] : [2, 0];
+export function openGroups(open: Open[], tasks: Job[], repoOf: (o: Open) => string, panes: (string | null)[] = [], rank?: (key: string) => [number, number]) {
   const groups: { repo: string; keys: string[] }[] = [];
   for (const o of open) {
     if (tasks.some((t) => t.session && t.session === o.sessionId && open.some((l) => l.sessionId === t.lead))) continue;
@@ -501,8 +510,18 @@ export function openGroups(open: Open[], tasks: Job[], repoOf: (o: Open) => stri
     g.keys.push(o.key);
   }
   // 묶음 안의 차례는 칸(요리대)의 자리를 따른다: 칸에 떠 있는 것이 왼쪽부터 1, 2, 3, 그 뒤에 칸 밖의 것이 연 순서로. Orca의 탭 번호처럼
-  const at = (k: string) => (panes.includes(k) ? panes.indexOf(k) : panes.length + open.findIndex((o) => o.key === k));
-  for (const g of groups) g.keys.sort((a, b) => at(a) - at(b));
+  // 칸 밖의 것은 상태순(내 차례 → 일하는 중 → 쉬는 것)이다. 연 순서로만 두면 내 차례가 쉬는 세션들 아래에 묻힌다. 설정으로 연 순서로 되돌린다.
+  // 칸에 뜬 것은 맨 앞에 칸 자리대로 고정이라 손에 익은 번호는 상태가 바뀌어도 그대로다
+  const byState = rank && !config.listByOpen;
+  const at = (k: string): [number, number, number] => {
+    if (panes.includes(k)) return [-1, 0, panes.indexOf(k)];
+    const [tier, sub] = byState ? rank(k) : [0, 0];
+    return [tier, sub, open.findIndex((o) => o.key === k)];
+  };
+  for (const g of groups) g.keys.sort((a, b) => {
+    const [x, y] = [at(a), at(b)];
+    return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+  });
   return groups;
 }
 /** 묶음 안의 번호(⌃1–9). 1부터, 없으면 0 */

@@ -42,7 +42,7 @@ import { TicketWork, firstKey, onlyKey, JiraConn, setKnownKeys, Ticket, TicketFu
 import { prNo, isLab, newsOf, openPr, prOf, PrStatus, PrTarget, prUrl, repoName, ReviewAsk } from "./pr";
 import * as terms from "./terms";
 import { rank } from "./route";
-import { commonModel, openGroups, numIn, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Session, TermState, Thread, waiting, withPrompt } from "./model";
+import { commonModel, openGroups, rankBy, numIn, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Sent, Session, TermState, Thread, waiting, withPrompt } from "./model";
 import { selftest } from "./selftest";
 import { getLang, tr } from "./i18n";
 import { Block, codeBlocks } from "./codeblocks";
@@ -224,6 +224,14 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config.jiraSite]);
   const [ticketLinks, setTicketLinks] = useState<Record<string, string>>({}); // 세션 ID → 티켓 키
+  // 내가 ⌘L로 보낸 일: 세션 ID → 보낸 때(ms), 보낸 글 첫 줄, 새 줄기인가. 결과가 나온 뒤 그 칸을 보면 지운다
+  const [sent, setSent] = useState<Record<string, Sent>>({});
+  const sentRef = useRef(sent);
+  const saveSent = (next: Record<string, Sent>) => {
+    sentRef.current = next;
+    setSent(next);
+    void invoke("data_write", { name: "sent.json", text: JSON.stringify(next) });
+  };
   const [ticketDone, setTicketDone] = useState<Record<string, string>>({}); // 끝난(완료·거부) 티켓 키 → 상태 이름. 한 번 알린 것은 다시 알리지 않는다
   const doneRef = useRef<Record<string, string>>({});
   const heldStatus = useRef<Record<string, { status: string; category: string }>>({}); // 내 목록에 없는 티켓의 지금 상태
@@ -690,14 +698,21 @@ export default function App() {
     return (o.sessionId && byId.get(o.sessionId)?.repo) || [...byId.values()].find((x) => x.cwd === o.cwd)?.repo || repoOf(o.cwd);
   };
   const repoOfKey = (key: string | null, cwd?: string) => repoOfOpen(live.current.open.find((o) => o.key === key) ?? (cwd ? { cwd } : undefined));
-  /** 지금 칸에 떠 있는 레포. 빈 칸뿐이면 "" */
-  const repoNow = () => repoOfKey(live.current.panes.find(Boolean) ?? null);
+  /** 지금 레포. 칸이 다 비어도 마지막으로 들어간 레포다. 칸을 닫았다고 다른 레포로 넘어가지 않는다. 처음 켜서 아무 데도 안 들어갔으면 "" */
+  const lastRepo = useRef("");
+  const repoNow = () => {
+    const r = repoOfKey(live.current.panes.find(Boolean) ?? null);
+    if (r) lastRepo.current = r;
+    return r || lastRepo.current;
+  };
   const repoPanes = useRef<Record<string, string[]>>({}); // 레포마다 마지막에 보던 칸
   /**
    * 요리대에 올라 있는 세션: 지금 칸에 뜬 것과, 다른 레포로 넘어가며 덮어 둔 그 레포의 칸.
    * 레포(워크스페이스)를 바꿨다고 그 레포의 요리대가 치워지면 안 된다. 자동 재움은 이 밖의 세션만 한다.
    * 지금 레포의 덮어 둔 칸은 세지 않는다: 지금 칸이 그 레포의 요리대이고, ⌘W로 내린 것은 내린 것이다
    */
+  /** 왼쪽 목록과 ⌃1–9, ⌘⇧[ ]가 같이 쓰는 차례 등급 (model.ts rankBy) */
+  const rankNow = () => rankBy(live.current.states, live.current.prNews, live.current.dead);
   const onBoard = (k: string) => boardKeys().includes(k);
   /** 요리대 차례: 지금 칸, 그다음 덮어 둔 다른 레포의 칸. 번호(⌃1–9)도 이 차례라, 어디에도 안 올라온 세션은 묶음 맨 뒤로 간다 */
   const boardKeys = (panes = live.current.panes) => {
@@ -713,6 +728,7 @@ export default function App() {
     const now = repoNow();
     const showing = panes.filter((k): k is string => !!k && repoOfKey(k) === now);
     if (showing.length) repoPanes.current[now] = showing;
+    lastRepo.current = repo;
     const mine = open.filter((o) => repoOfOpen(o) === repo).map((o) => o.key);
     let next = (repoPanes.current[repo] ?? []).filter((k) => mine.includes(k));
     if (!next.length) next = [...mine].sort((a, b) => Number(waiting(states[b])) - Number(waiting(states[a]))).slice(0, 2);
@@ -1758,6 +1774,7 @@ export default function App() {
     setDead((list) => list.filter((k) => k !== key));
     previous.current = previous.current.map((k) => (k === key ? null : k));
     const { panes, widths, open, states, focus } = live.current;
+    repoNow(); // 닫기 전에 지금 레포를 적어 둔다. 마지막 칸이 비어도 이 레포에 남는다
     const at = panes.indexOf(key);
     // 세션을 닫은 칸: 내 차례인 세션이 가려져 있으면 그것을 올리고, 없으면 빈 칸을 남기지 않고 칸째 없앤다
     // 셸은 보던 것 옆에 칸을 내서 연 것이라, 닫으면 칸째 없애서 열기 전 화면으로 돌아간다
@@ -2246,6 +2263,11 @@ export default function App() {
       }),
     });
     const outbox = (text = message) => invoke<string>("data_write", { name: `outbox/${crypto.randomUUID()}.md`, text });
+    // 내가 보낸 일만 목록에 "보냄"으로 표시한다. 세션이나 일감이 넘긴 것은 아니다(늦게 정해 보낸 것은 내 것)
+    const markSent = (id: string, isNew: boolean) => {
+      if (quiet && !note.late) return;
+      saveSent({ ...sentRef.current, [id]: { at: Date.now(), text: message.split("\n").find((l) => l.trim())?.slice(0, 120) ?? "", new: isNew } });
+    };
     if (target.kind === "new") {
       const id = crypto.randomUUID();
       const key = "c:" + id;
@@ -2286,6 +2308,7 @@ export default function App() {
         void invoke("data_write", { name: "tickets.json", text: JSON.stringify(links) });
       }
       terms.wake(key);
+      markSent(id, true);
       // 한 번도 안 써 본 폴더면 Claude Code가 폴더를 믿느냐고 물을 것이라, 오래 기다리지 않고 꺼내 보인다
       watch(key, message, live.current.sessions.some((s) => s.cwd === target.cwd) || target.cwd === live.current.base || mapState.current.repos.some((r) => r.cwd === target.cwd) ? 15_000 : 3000);
       if (target.join) joinThreads(target.join.session.id, id, true);
@@ -2312,6 +2335,7 @@ export default function App() {
       terms.wake(key);
       return handoff(key, { open: asleep, after: message, sent: true });
     }
+    markSent(openOne?.sessionId ?? item.session.id, false);
     if (openOne && terms.opened(openOne.key)) {
       // 그 세션에 내가 치다 만 글이 있으면 뒤에 붙지 않게, 그 글을 보내거나 지울 때까지 기다린다
       const held = terms.submitWhenClear(openOne.key, message, () => (say(tr`기다리던 글을 보냈다 → ${item.name}`), confirmSent(openOne.key, message)));
@@ -2483,6 +2507,13 @@ export default function App() {
       }
     }
     lastStates.current = states;
+    // 보낸 일의 결과가 나온 뒤 그 칸을 보고 있으면 "보냄" 표시를 내린다. 일하는 중에 본 것은 안 친다
+    const looked = !overlay && document.hasFocus() ? idOfKey(panes[live.current.focus] ?? "") : undefined;
+    const lookedState = looked ? states["c:" + looked]?.state : undefined;
+    if (looked && sentRef.current[looked] && lookedState && lookedState !== "run" && lookedState !== "hold") {
+      const { [looked]: _, ...rest } = sentRef.current;
+      saveSent(rest);
+    }
     if (config.autoFill && !overlay) {
       // 보고 있는 레포의 것만 올린다. 다른 레포가 부르면 목록과 상태줄에만 보이고 ⌘⇧J로 넘어간다
       const here = repoNow();
@@ -3323,6 +3354,17 @@ export default function App() {
         jiraSeen.current = {};
       }
     });
+    void invoke<string | null>("data_read", { name: "sent.json" }).then((t) => {
+      try {
+        // 하루 지난 것은 버린다. 그때까지 안 봤으면 이미 잊은 일이다
+        const all: Record<string, Sent> = t ? JSON.parse(t) : {};
+        const fresh = Object.fromEntries(Object.entries(all).filter(([, v]) => Date.now() - v.at < 86_400_000));
+        sentRef.current = fresh;
+        setSent(fresh);
+      } catch {
+        // 깨졌으면 비운 채로 둔다
+      }
+    });
     void invoke<string | null>("data_read", { name: "tickets.json" }).then((t) => {
       try {
         setTicketLinks(t ? JSON.parse(t) : {});
@@ -3548,7 +3590,7 @@ export default function App() {
       }
       // 번호와 넘겨 보기는 내가 상대하는 세션만 센다. 일감을 맡은 세션은 조율 세션에 딸린 것이라 뺀다
       // 왼쪽 목록에 보이는 차례(레포 묶음 순, 일감 세션 뺌). ⌘⇧[ ]가 이 차례를 돈다
-      const tops = openGroups(open, tasksRef.current, repoOfOpen, boardKeys(panes)).flatMap((g) => g.keys);
+      const tops = openGroups(open, tasksRef.current, repoOfOpen, boardKeys(panes), rankNow()).flatMap((g) => g.keys);
       let handled = true;
       if (cmd && e.code === "KeyK") setOverlay(overlay === "palette" ? null : "palette");
       // ⌥⌘L: 보내기 상자를 열고 macOS 받아쓰기를 시작한다. 말이 끝나면 Enter
@@ -3600,7 +3642,7 @@ export default function App() {
       }
       // Orca와 같은 짜임: ⌘1–9 레포 묶음(워크스페이스)을 골라 그 세션들을 칸에 띄운다 · ⌃1–9 지금 묶음 안의 N번째 세션(탭)
       else if ((cmd || (e.ctrlKey && !e.metaKey && !e.altKey)) && !e.shiftKey && /^Digit[1-9]$/.test(e.code)) {
-        const groups = openGroups(open, tasksRef.current, repoOfOpen, boardKeys(panes));
+        const groups = openGroups(open, tasksRef.current, repoOfOpen, boardKeys(panes), rankNow());
         const n = Number(e.code.slice(5)) - 1;
         if (!e.ctrlKey) {
           if (groups[n]) enterRepo(groups[n].repo);
@@ -4036,6 +4078,7 @@ export default function App() {
           current={current}
           shown={panes}
           board={boardKeys(panes)}
+          sent={sent}
           repoOf={repoOfOpen}
           onRepo={(repo) => enterRepo(repo)}
           loading={!ledger}
@@ -4090,7 +4133,7 @@ export default function App() {
         ref={panesEl}
         style={zoom ? undefined : { gridTemplateColumns: widths.map((w) => `minmax(0, ${w}fr)`).join(" ") }}
       >
-        {(() => { const groups = openGroups(open, tasks, repoOfOpen, boardKeys(panes)); return panes.map((pk, i) => {
+        {(() => { const groups = openGroups(open, tasks, repoOfOpen, boardKeys(panes), rankBy(states, prNews, dead)); return panes.map((pk, i) => {
           const o = open.find((x) => x.key === pk);
           // 열림에 없는 키를 가리키는 칸은 빈 칸으로 그린다 (사용자 이름만 뜬 빈 터미널이 되지 않게)
           const key = o ? pk : null;
@@ -4156,6 +4199,7 @@ export default function App() {
                 })()}
                 pinned={!!key && pinned.includes(key)}
                 stalled={!!key && stalled.includes(key)}
+                empty={key ? undefined : { repo: repoNow(), others: open.filter((x) => waiting(states[x.key]) && repoOfOpen(x) !== repoNow()).length, many: panes.length > 1 }}
                 rested={key && rested.includes(key) ? { hours: config.sleepHours, sleep: () => sleepPane(key, o?.sessionId) } : undefined}
                 change={o && changes[dirOf(o)]?.by === o.sessionId ? changes[dirOf(o)] : undefined}
                 review={
