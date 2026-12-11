@@ -330,5 +330,5 @@ export default {
   "SQL 장부의 환경": "SQL ledger environments",
   "SQL을 사람이 환경마다 돌리는 레포의 장부(⌘U → CI·배포 → SQL)에서 칸으로 쓸 환경 이름. 돌릴 차례대로 쉼표로 적는다. Argo CD가 그 레포에 이어 둔 환경은 뒤에 붙는다": "Environment columns in the SQL ledger (⌘U → CI & deploys → SQL) for repos where people run SQL per environment. List them in run order, comma separated. Environments Argo CD links to the repo are appended",
   "열린 목록을 연 순서로": "Keep the open list in opening order",
-  "끄면(기본) 칸 밖에서 내 차례인 세션을 위로 올리고 나머지는 연 순서로 둔다. 켜면 모두 연 순서라 ⌃1–9 번호가 안 바뀐다": "Off (default): outside panes, sessions that need you move up and the rest keep opening order. On: all in opening order, so ⌃1–9 numbers never move",
+  "끄면(기본) 칸 밖 세션을 내 차례 → 일하는 중 → 쉬는 것 순으로 세운다. 켜면 모두 연 순서라 ⌃1–9 번호가 안 바뀐다": "Off (default): sessions outside panes go needs you → working → resting. On: all in opening order, so ⌃1–9 numbers never move",
 } as Record<string, string>;

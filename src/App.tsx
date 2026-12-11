@@ -734,7 +734,7 @@ export default function App() {
    * 지금 레포의 덮어 둔 칸은 세지 않는다: 지금 칸이 그 레포의 요리대이고, ⌘W로 내린 것은 내린 것이다
    */
   /** 왼쪽 목록과 ⌃1–9, ⌘⇧[ ]가 같이 쓰는 차례 등급 (model.ts rankBy) */
-  const rankNow = () => rankBy(live.current.states, live.current.prNews, live.current.dead);
+  const rankNow = () => rankBy(live.current.states, live.current.prNews, live.current.dead, sentRef.current);
   const onBoard = (k: string) => boardKeys().includes(k);
   /** 요리대 차례: 지금 칸, 그다음 덮어 둔 다른 레포의 칸. 번호(⌃1–9)도 이 차례라, 어디에도 안 올라온 세션은 묶음 맨 뒤로 간다 */
   const boardKeys = (panes = live.current.panes) => {
@@ -4166,7 +4166,7 @@ export default function App() {
         ref={panesEl}
         style={zoom ? undefined : { gridTemplateColumns: widths.map((w) => `minmax(0, ${w}fr)`).join(" ") }}
       >
-        {(() => { const groups = openGroups(open, tasks, repoOfOpen, boardKeys(panes), rankBy(states, prNews, dead)); return panes.map((pk, i) => {
+        {(() => { const groups = openGroups(open, tasks, repoOfOpen, boardKeys(panes), rankBy(states, prNews, dead, sent)); return panes.map((pk, i) => {
           const o = open.find((x) => x.key === pk);
           // 열림에 없는 키를 가리키는 칸은 빈 칸으로 그린다 (사용자 이름만 뜬 빈 터미널이 되지 않게)
           const key = o ? pk : null;

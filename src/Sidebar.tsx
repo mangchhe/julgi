@@ -115,14 +115,14 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
   }
   if (!groups.get(THREADS)!.length) groups.delete(THREADS);
 
-  // 열린 세션의 차례는 openGroups를 따른다: 칸에 뜬 것(연 순서로 선 칸 자리) → 내 차례(오래 기다린 순) → 나머지(연 순서).
+  // 열린 세션의 차례는 openGroups를 따른다: 칸에 뜬 것(연 순서로 선 칸 자리) → 내 차례(오래 기다린 순) → 일하는 중 → 쉬는 것(연 순서).
   // 줄은 상태가 바뀔 때만 옮겨 가고, 마우스가 목록 위에 있는 동안은 미룬다. 묶음 제목에 내 차례와 일하는 중이 몇 개인지 적는다
   // 일감을 맡은 세션은 맡긴 세션(조율 세션)이 열려 있으면 그 아래에 든다. 따로 줄을 세우지 않는다
   const jobOf = new Map<string, Job>();
   for (const t of tasks) if (t.session && open.some((o) => o.sessionId === t.lead)) jobOf.set(t.session, t);
   // 일감을 기다리는 조율 세션은 일하는 중으로 본다(그 아래에서 일이 돌고 있다)
   // PR에 일이 생긴 세션도 일하는 중이 아니면 내 차례로 본다
-  const rankBoth = rankBy(states, prNews, dead);
+  const rankBoth = rankBy(states, prNews, dead, sent);
   const rankOf = (key: string) => rankBoth(key)[0];
   // 번호(⌃1–⌃9)는 일감을 맡은 세션을 빼고 매긴다
   // 번호는 묶음 안에서 칸에 뜬 자리를 따른다(칸 머리에 같은 번호가 보인다). 칸 밖의 것은 그 뒤로 연 순서

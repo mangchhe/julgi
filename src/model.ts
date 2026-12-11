@@ -495,11 +495,12 @@ export const forkCommand = (from: string, id: string) => `${newCommand(id)} --re
  * Orca와 같은 짜임이다: 레포 묶음이 워크스페이스(⌘1–⌘9), 묶음 안의 세션이 탭(⌃1–⌃9, 묶음마다 1부터). 왼쪽 목록과 칸 머리의 번호도 이것을 따른다
  */
 /**
- * 목록에서의 차례 등급: 0 내 차례(PR에 일이 생겨 손댈 것 포함), 1 일하는 중(일감을 기다리는 조율 세션 포함), 2 쉬는 것.
+ * 목록에서의 차례 등급: 0 내 차례(PR에 일이 생겨 손댈 것 포함), 1 일하는 중(일감을 기다리는 조율 세션, 아직 안 본 보낸 일 포함), 2 쉬는 것.
+ * 보낸 일은 막 띄워 아직 상태가 없어도 쉬는 것 뒤로 가지 않는다
  * 둘째 값은 같은 등급 안의 차례: 내 차례는 기다리기 시작한 때(오래 기다린 것이 위), 나머지는 0(연 순서를 따른다)
  */
-export const rankBy = (states: Record<string, TermState>, news: Record<string, unknown>, dead: string[]) => (key: string): [number, number] =>
-  dead.includes(key) ? [2, 0] : waiting(states[key]) || (news[key] && states[key]?.state !== "run") ? [0, states[key]?.since ?? 0] : states[key]?.state === "run" || states[key]?.state === "hold" ? [1, 0] : [2, 0];
+export const rankBy = (states: Record<string, TermState>, news: Record<string, unknown>, dead: string[], sent: Record<string, unknown> = {}) => (key: string): [number, number] =>
+  dead.includes(key) ? [2, 0] : waiting(states[key]) || (news[key] && states[key]?.state !== "run") ? [0, states[key]?.since ?? 0] : states[key]?.state === "run" || states[key]?.state === "hold" || sent[key.slice(2)] ? [1, 0] : [2, 0];
 export function openGroups(open: Open[], tasks: Job[], repoOf: (o: Open) => string, panes: (string | null)[] = [], rank?: (key: string) => [number, number]) {
   const groups: { repo: string; keys: string[] }[] = [];
   for (const o of open) {
@@ -510,13 +511,13 @@ export function openGroups(open: Open[], tasks: Job[], repoOf: (o: Open) => stri
     g.keys.push(o.key);
   }
   // 묶음 안의 차례는 칸(요리대)의 자리를 따른다: 칸에 떠 있는 것이 왼쪽부터 1, 2, 3, 그 뒤에 칸 밖의 것이 연 순서로. Orca의 탭 번호처럼
-  // 칸 밖의 것은 내 차례가 먼저(오래 기다린 순), 나머지는 연 순서다. 연 순서로만 두면 내 차례가 쉬는 세션들 아래에 묻힌다. 설정으로 연 순서로 되돌린다.
+  // 칸 밖의 것은 내 차례(오래 기다린 순) → 일하는 중 → 쉬는 것 순이다. 연 순서로만 두면 내 차례가 쉬는 세션들 아래에 묻힌다. 설정으로 연 순서로 되돌린다.
   // 칸에 뜬 것은 맨 앞에 칸 자리대로 고정이라 손에 익은 번호는 상태가 바뀌어도 그대로다
   const byState = rank && !config.listByOpen;
   const at = (k: string): [number, number, number] => {
     if (panes.includes(k)) return [-1, 0, panes.indexOf(k)];
-    // 내 차례만 앞으로 올린다. 일하는 중과 쉬는 것은 연 순서 그대로라, 방금 보낸 세션은 끝 번호로 붙고 보던 번호를 밀지 않는다
-    const [tier, sub] = byState && rank(k)[0] === 0 ? rank(k) : [1, 0];
+    // 내 차례 → 일하는 중(방금 보낸 것 포함) → 쉬는 것(흐린 줄). 같은 등급 안은 연 순서라 방금 보낸 세션은 일하는 것들 끝에 붙는다
+    const [tier, sub] = byState ? rank(k) : [0, 0];
     return [tier, sub, open.findIndex((o) => o.key === k)];
   };
   for (const g of groups) g.keys.sort((a, b) => {
