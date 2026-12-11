@@ -677,7 +677,7 @@ export default function App() {
   const idOfKey = (key: string) => (key.startsWith("c:") ? key.slice(2) : undefined);
 
   /** 세션을 화면에 띄운다. 보고 있는 세션을 덮지 않는다: 빈 칸 → 자리가 있으면 새 칸 → 그래도 없으면 지금 칸. here면 지금 칸에 */
-  /** add: 내가 골라서 보려는 것(⌘1–9, 왼쪽 목록)이다. 너비가 모자라도 보던 칸을 바꾸지 않고 옆에 칸을 낸다 */
+  /** add: 내가 골라서 보려는 것(⌃1–9, 왼쪽 목록)이다. 너비가 모자라도 보던 칸을 바꾸지 않고 옆에 칸을 낸다 */
   /** 세션의 레포. 장부에 아직 없는 새 세션은 같은 폴더의 다른 세션에서, 그것도 없으면 경로에서 이름을 얻는다 */
   const repoOfOpen = (o?: { cwd: string; sessionId?: string }) => {
     if (!o) return "";
@@ -3436,7 +3436,7 @@ export default function App() {
         return;
       }
       // 번호와 넘겨 보기는 내가 상대하는 세션만 센다. 일감을 맡은 세션은 조율 세션에 딸린 것이라 뺀다
-      // 왼쪽 목록에 보이는 차례(레포 묶음 순, 일감 세션 뺌). ⌘⇧[ ]와 ⌘1–9가 같은 차례를 쓴다
+      // 왼쪽 목록에 보이는 차례(레포 묶음 순, 일감 세션 뺌). ⌘⇧[ ]가 이 차례를 돈다
       const tops = openGroups(open, tasksRef.current, repoOfOpen).flatMap((g) => g.keys);
       let handled = true;
       if (cmd && e.code === "KeyK") setOverlay(overlay === "palette" ? null : "palette");
@@ -3487,14 +3487,15 @@ export default function App() {
         if (key && live.current.reviewing.includes(key)) return;
         setFocus((focus + (e.code === "BracketLeft" ? -1 : 1) + panes.length) % panes.length);
       }
-      // ⌘1–9: 왼쪽 목록 위에서부터 N번째 세션 (Orca의 워크스페이스 1–9와 같다) · ⌃1–9: 레포 묶음을 골라 그 레포의 세션들을 칸에 띄운다
+      // Orca와 같은 짜임: ⌘1–9 레포 묶음(워크스페이스)을 골라 그 세션들을 칸에 띄운다 · ⌃1–9 지금 묶음 안의 N번째 세션(탭)
       else if ((cmd || (e.ctrlKey && !e.metaKey && !e.altKey)) && !e.shiftKey && /^Digit[1-9]$/.test(e.code)) {
         const groups = openGroups(open, tasksRef.current, repoOfOpen);
         const n = Number(e.code.slice(5)) - 1;
-        if (e.ctrlKey) {
+        if (!e.ctrlKey) {
           if (groups[n]) enterRepo(groups[n].repo);
         } else {
-          const target = tops[n];
+          const here = repoOfKey(key) || repoNow();
+          const target = (groups.find((g) => g.repo === here) ?? groups[0])?.keys[n];
           if (target) a.show(target, false, true);
         }
       } else if (e.ctrlKey && e.key === "Tab") {
@@ -3978,7 +3979,7 @@ export default function App() {
           const o = open.find((x) => x.key === pk);
           // 열림에 없는 키를 가리키는 칸은 빈 칸으로 그린다 (사용자 이름만 뜬 빈 터미널이 되지 않게)
           const key = o ? pk : null;
-          // 왼쪽 목록과 ⌘1–9의 번호: 목록 위에서부터 센다. 일감을 맡은 세션은 번호가 없다
+          // 왼쪽 목록과 ⌃1–9의 번호: 묶음 안에서 1부터 센다. 일감을 맡은 세션은 번호가 없다
           const num = numIn(groups, key);
           return (
             <div key={i} className={"pane-slot" + (zoom && focus !== i ? " hide" : "")} ref={(el) => void (paneEls.current[i] = el)}>

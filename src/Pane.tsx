@@ -16,7 +16,7 @@ type Props = {
   /** 찾기 상자가 떠 있는 동안은 터미널이 포커스를 가져가지 않는다 */
   active: boolean;
   label: string;
-  /** 왼쪽 목록·⌘1–9와 같은 번호(0이면 없음) */
+  /** 왼쪽 목록·⌃1–9와 같은 번호(묶음 안에서 셈)(0이면 없음) */
   num?: number;
   cwd: string;
   session?: Session;

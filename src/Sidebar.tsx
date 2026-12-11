@@ -97,7 +97,7 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
   // 일감을 기다리는 조율 세션은 일하는 중으로 본다(그 아래에서 일이 돌고 있다)
   // PR에 일이 생긴 세션도 일하는 중이 아니면 내 차례로 본다
   const rankOf = (key: string) => (dead.includes(key) ? 2 : waiting(states[key]) || (prNews[key] && states[key]?.state !== "run") ? 0 : states[key]?.state === "run" || states[key]?.state === "hold" ? 1 : 2);
-  // 번호(⌘1–⌘9)는 일감을 맡은 세션을 빼고 매긴다
+  // 번호(⌃1–⌃9)는 일감을 맡은 세션을 빼고 매긴다
   // 번호는 연 순서대로 세션에 붙는다. 칸에 띄워도 바뀌지 않는다(칸 머리에 같은 번호가 보인다)
   const tops = open.filter((o) => !jobOf.has(o.sessionId ?? "")).map((o, i) => ({ o, i, rank: rankOf(o.key) }));
   const counts = [0, 1].map((rank) => tops.filter((r) => r.rank === rank).length);
@@ -117,7 +117,7 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
     });
   });
 
-  // 번호는 목록 위에서부터 센다(⌘1–9). 묶음 제목의 ⌃ 번호는 레포 묶음(⌃1–9)
+  // Orca와 같은 짜임: 묶음 제목의 ⌘ 번호가 레포 묶음(⌘1–9), 세션 줄의 번호는 묶음 안에서 센 것(⌃1–9)
   const numbered = openGroups(open, tasks, repoOf);
   const common = commonModel(open.map((o) => (o.sessionId ? byId.get(o.sessionId)?.model : undefined)));
   return (
@@ -191,7 +191,7 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
               {repo && repoOrder.length > 1 && (
                 <div className={"grp repo go" + (repoShown.includes(repo.name) ? " on" : "")} onClick={() => onRepo(repo.name)} title={tr`이 레포의 세션만 칸에 띄운다`}>
                   <span>
-                    {repoOrder.indexOf(repo.name) < 9 && <kbd className="grp-key">⌃{repoOrder.indexOf(repo.name) + 1}</kbd>}
+                    {repoOrder.indexOf(repo.name) < 9 && <kbd className="grp-key">⌘{repoOrder.indexOf(repo.name) + 1}</kbd>}
                     {repo.name || tr`기타`}
                     {repo.mine > 0 && <em className="g0"> · {tr`내 차례`} {repo.mine}</em>}
                   </span>

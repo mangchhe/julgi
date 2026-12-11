@@ -7,8 +7,6 @@ export default {
   "코드 검토: 지금 칸을 코드로 바꾼다. 답마다 바뀐 것만 보고, 줄을 눌러 세션에게 말한다": "Code review: turns the current pane into code. See only what changed per reply, and click a line to tell the session",
   "줄기 보기: 일마다 어디까지 했는지 한 화면에": "Stems: how far each piece of work has come, on one screen",
   "세션 찾기 · 새 세션 (Tab: 요약만 붙이기, ⌥⏎: 한 줄기로 묶기)": "Find a session · new session (Tab: attach the summary only, ⌥⏎: join into one stem)",
-  "열린 세션 번호로 바로. 번호는 왼쪽 목록 위에서부터 센다": "Jump to an open session by number, counted from the top of the sidebar",
-  "레포 묶음으로 바로: 그 레포의 세션들을 칸에 띄운다 (왼쪽 목록 묶음 제목의 ⌃ 번호)": "Jump to a repo group: lays out that repo's sessions in panes (the ⌃ number on the group title in the sidebar)",
   "이 칸에서 직전에 보던 세션": "The session you were just viewing in this pane",
   "옆 칸으로 (⌘⌥← / ⌘⌥→도 된다)": "To the next pane (⌘⌥← / ⌘⌥→ also work)",
   "열린 세션을 차례로 넘겨 보기 (왼쪽 목록의 앞뒤로)": "Step through open sessions (up and down the list on the left)",
@@ -46,4 +44,6 @@ export default {
   "갈래: 이 세션은 두고 옆 칸에 새 세션. 대화를 그대로 들고 / 인계 글만 들고 (비슷하지만 다른 일을 나란히)": "Branch: keep this session and open a new one in the next pane, carrying the whole conversation / only a handoff note (similar but different work side by side)",
   "다음 내 차례: 나를 가장 오래 기다린 세션으로 바로 간다. 답하고 또 누르면 그다음 것": "Next turn: jump to the session that has waited on you longest. Answer, press again for the next",
   "작업: PR·티켓·CI·배포 묶음(⌘U)과 세션마다 한 줄인 작업 보드(⌘R)가 한 화면. Tab으로 오간다": "Work: PR, ticket, CI and deploy groups (⌘U) and the task board with one row per session (⌘R) on one screen. Tab switches",
+  "레포 묶음으로 바로: 그 레포의 세션들을 칸에 띄운다 (왼쪽 목록 묶음 제목의 ⌘ 번호). Orca의 워크스페이스 1–9와 같은 자리": "Jump to a repo group and lay out its sessions in panes (the ⌘ number on the group title in the sidebar). Same place as Orca's workspaces 1–9",
+  "지금 묶음 안의 세션 번호로 바로. 번호는 묶음마다 1부터 센다 (Orca의 탭 1–9와 같은 자리)": "Jump to a session in the current group by number. Numbers restart at 1 in each group (same place as Orca's tabs 1–9)",
 } as Record<string, string>;
