@@ -56,6 +56,8 @@ type Props = {
   onPress: (key: string, n: number) => void;
   onPr: (pr: PrTarget) => void;
   onTicket: (key: string) => void;
+  /** 작업 페이지(⌘U) 안의 탭으로 그린다. 바깥 막과 테두리 없이 그 자리를 채운다 */
+  embedded?: boolean;
   onClose: () => void;
 };
 
@@ -63,7 +65,7 @@ type Props = {
  * 작업 보드 (⌘R). 한 줄이 한 작업이다. 터미널 원문을 읽지 않고도 각 일이 어느 단계인지, 나한테 걸린 게 뭔지,
  * PR·CI·배포가 어떤지 본다. 줄을 고르면 오른쪽에 요약과 물은 말이 뜨고, 거기서 답하거나 고른다. Enter는 칸으로 연다
  */
-export default function Board({ rows, onOpen, onAnswer, onRead, onPress, onPr, onTicket, onClose }: Props) {
+export default function Board({ rows, onOpen, onAnswer, onRead, onPress, onPr, onTicket, embedded, onClose }: Props) {
   const list = [...rows].sort((a, b) => a.lane - b.lane || b.at - a.at);
   // 고른 줄은 키로 기억한다. 상태가 바뀌어 순서가 달라져도 같은 작업을 가리키게
   const [picked, setPicked] = useState("");
@@ -109,9 +111,8 @@ export default function Board({ rows, onOpen, onAnswer, onRead, onPress, onPr, o
     if (e.key === "Backspace" && e.metaKey && !text) return e.preventDefault(), onRead(row.key);
     if (row.state === "ask" && !text && /^[1-9]$/.test(e.key) && row.choices.some((c) => String(c.n) === e.key)) return e.preventDefault(), onPress(row.key, Number(e.key));
   };
-  return (
-    <div className="pal-back wide" onMouseDown={onClose}>
-      <div className="wb" ref={box} tabIndex={-1} onMouseDown={(e) => e.stopPropagation()} onKeyDown={onKey}>
+  const board = (
+      <div className={"wb" + (embedded ? " in" : "")} ref={box} tabIndex={-1} onMouseDown={(e) => e.stopPropagation()} onKeyDown={onKey}>
         <div className="wb-list">
           <div className={"wb-row wb-th" + (show.pr ? " pr" : "") + (show.deploy ? " dep" : "") + (show.ticket ? " tk" : "")}>
             <span>{tr`작업`}</span>
@@ -213,9 +214,14 @@ export default function Board({ rows, onOpen, onAnswer, onRead, onPress, onPr, o
               </div>
             </>
           )}
-          <Hint text={tr`↑↓ 고르기 · Enter 칸으로 (글이 있으면 답 보내기) · 1–9 고르기 · ⌘⌫ 읽음 · ⌘R 또는 Esc 닫기`} />
+          <Hint text={embedded ? tr`↑↓ 고르기 · Enter 칸으로 (글이 있으면 답 보내기) · 1–9 고르기 · ⌘⌫ 읽음 · Tab PR·티켓 · Esc 닫기` : tr`↑↓ 고르기 · Enter 칸으로 (글이 있으면 답 보내기) · 1–9 고르기 · ⌘⌫ 읽음 · ⌘R 또는 Esc 닫기`} />
         </div>
       </div>
+  );
+  if (embedded) return board;
+  return (
+    <div className="pal-back wide" onMouseDown={onClose}>
+      {board}
     </div>
   );
 }

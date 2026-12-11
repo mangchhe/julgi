@@ -21,4 +21,5 @@ export default {
   "응, 그렇게 해": "Yes, go ahead",
   "아니, 하지 마": "No, don't",
   "나를 기다림": "Waiting on me",
+  "↑↓ 고르기 · Enter 칸으로 (글이 있으면 답 보내기) · 1–9 고르기 · ⌘⌫ 읽음 · Tab PR·티켓 · Esc 닫기": "↑↓ pick · Enter open in a pane (sends the reply if you typed one) · 1–9 choose · ⌘⌫ mark read · Tab PRs & tickets · Esc close",
 } as Record<string, string>;

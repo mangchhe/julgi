@@ -1724,3 +1724,5 @@ body.dragging .pane-body { pointer-events: none; }
 .grp.repo.go:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
 .grp.repo.go.on { color: var(--accent); }
 .grp-key { font: 10px ui-monospace, Menlo, monospace; color: var(--muted); opacity: 0.7; margin-right: 5px; }
+/* 작업 페이지의 세션 탭: 작업 보드를 목록과 오른쪽 화면 자리에 채운다 */
+.wb.in { grid-column: 2 / -1; grid-row: 1 / -1; width: auto; height: auto; min-height: 0; border: 0; border-radius: 0; box-shadow: none; background: var(--bg); }

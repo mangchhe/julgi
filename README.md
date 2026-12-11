@@ -212,7 +212,7 @@ Optional, for the integrations: [`gh`](https://cli.github.com) for GitHub, [`gla
 | `⌘E` | Code review of the current session |
 | `⌘U` / `⌘⇧U` | Work page / token usage |
 | `⌘G` | Stems, brain, skills, numbers, map, git |
-| `⌘R` | Work board: one row per task with its stage, what waits on you, PR · CI · deploy · ticket; reply or choose right there |
+| `⌘R` | The session tab of the work page: one row per task with its stage, what waits on you, PR · CI · deploy · ticket; reply or choose right there. Tab switches to PRs and tickets |
 | `⌘Y` | What Julgi did on its own |
 | `⌘⇧B` | Briefing: what is waiting, news, where work stands |
 | `⌘`-click / `⌘↑` `⌘↓` | Open a path in the terminal / jump between your own messages |

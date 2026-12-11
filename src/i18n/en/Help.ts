@@ -45,4 +45,5 @@ export default {
   "말로 보내기: 보내기 상자를 열고 macOS 받아쓰기를 켠다. 말이 끝나면 Enter (받아쓰기는 시스템 설정 → 키보드에서 켠다)": "Send by voice: opens the send box and starts macOS Dictation. Press Enter when done (turn Dictation on in System Settings → Keyboard)",
   "갈래: 이 세션은 두고 옆 칸에 새 세션. 대화를 그대로 들고 / 인계 글만 들고 (비슷하지만 다른 일을 나란히)": "Branch: keep this session and open a new one in the next pane, carrying the whole conversation / only a handoff note (similar but different work side by side)",
   "다음 내 차례: 나를 가장 오래 기다린 세션으로 바로 간다. 답하고 또 누르면 그다음 것": "Next turn: jump to the session that has waited on you longest. Answer, press again for the next",
+  "작업: PR·티켓·CI·배포 묶음(⌘U)과 세션마다 한 줄인 작업 보드(⌘R)가 한 화면. Tab으로 오간다": "Work: PR, ticket, CI and deploy groups (⌘U) and the task board with one row per session (⌘R) on one screen. Tab switches",
 } as Record<string, string>;

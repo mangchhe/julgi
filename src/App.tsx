@@ -109,7 +109,9 @@ export default function App() {
   fileRef.current = fileShown;
   const [states, setStates] = useState<Record<string, TermState>>({});
   const [dead, setDead] = useState<string[]>([]);
-  const [overlay, setOverlay] = useState<"palette" | "send" | "help" | "history" | "settings" | "threads" | "queue" | "quit" | "close" | "work" | "usage" | "morning" | "copy" | "board" | null>(null);
+  const [overlay, setOverlay] = useState<"palette" | "send" | "help" | "history" | "settings" | "threads" | "queue" | "quit" | "close" | "work" | "usage" | "morning" | "copy" | null>(null);
+  // 작업 페이지의 두 탭: board 세션마다 한 줄(⌘R), list PR·티켓·CI·배포(⌘U)
+  const [workTab, setWorkTab] = useState<"board" | "list">("list");
   const [awaySince, setAwaySince] = useState(0); // 브리핑이 "그동안"의 기준으로 삼는 때
   const [threads, setThreads] = useState<Thread[]>([]);
   const [tasks, setTasks] = useState<Job[]>([]); // 조율 세션이 맡긴 일감들
@@ -3422,10 +3424,10 @@ export default function App() {
       else if (cmd && e.shiftKey && e.code === "KeyB") setOverlay(overlay === "morning" ? null : "morning");
       else if (cmd && e.code === "Comma") (setSettingsAt(undefined), setOverlay(overlay === "settings" ? null : "settings"));
       else if (cmd && e.code === "KeyG") setOverlay(overlay === "threads" ? null : "threads");
-      else if (cmd && e.code === "KeyR") setOverlay(overlay === "board" ? null : "board");
+      else if (cmd && e.code === "KeyR") overlay === "work" && workTab === "board" ? setOverlay(null) : (setWorkTab("board"), setOverlay("work"));
       else if (cmd && e.shiftKey && e.code === "KeyU") setOverlay(overlay === "usage" ? null : "usage");
       else if (cmd && e.shiftKey && e.code === "KeyC" && !overlay) void a.copyCode(key);
-      else if (cmd && e.code === "KeyU") (setRunShown(""), setDeployShown(""), setOverlay(overlay === "work" ? null : "work"));
+      else if (cmd && e.code === "KeyU") overlay === "work" && workTab === "list" ? setOverlay(null) : (setRunShown(""), setDeployShown(""), setWorkTab("list"), setOverlay("work"));
       else if (overlay) {
         // 작업 페이지는 Esc를 스스로 다룬다(PR 화면 안이면 목록으로, 목록이면 닫기)
         if (overlay === "work" && e.target instanceof Element && e.target.closest(".wk")) return;
@@ -3785,10 +3787,10 @@ export default function App() {
 
   // 한눈에 보기를 열면 열린 세션의 요약을 지금 것으로 고친다. 대화가 그대로인 세션은 summarize가 알아서 건너뛴다
   useEffect(() => {
-    if (overlay !== "board") return;
+    if (overlay !== "work" || workTab !== "board") return;
     for (const o of live.current.open.slice(0, 8)) if (o.sessionId) void summarize(o.sessionId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [overlay]);
+  }, [overlay, workTab]);
   // 지난번에 열어 둔 세션과 칸 배치를 되살린다. 터미널은 칸에 보일 때 비로소 뜬다.
   useEffect(() => {
     if (!ledger || restored) return;
@@ -3914,7 +3916,7 @@ export default function App() {
             return { key: tk, status: tickets.find((t) => t.key === tk)?.status ?? "", news: ticketNewsMap[tk], quiet: ticketQuiet.has(tk), who: ticketMeta[tk]?.who, mention: ticketMeta[tk]?.mention };
           }}
           work={{ prs: minePrs.length, asks: asks.length, news: Object.keys(mineNews).length + Object.keys(prNews).length + Object.keys(sleepNews).length }}
-          onWork={() => setOverlay("work")}
+          onWork={() => (setWorkTab("list"), setOverlay("work"))}
           turn={open.filter((o) => calls(o.key) || prNews[o.key]).length + asks.length + Object.keys(mineNews).length + Object.keys(sleepNews).length}
           crewRows={crew.map((bot) => {
             // 이 봇이 열어 지금 열려 있는 세션들에서 상태를 읽는다
@@ -3995,7 +3997,7 @@ export default function App() {
                 deployLine={(() => {
                   const mine = o ? argoOf(o.cwd) : [];
                   if (!mine.length) return undefined;
-                  return { text: argoLineOf(mine), bad: mine.some(argoBad), open: () => (setRunShown(""), setDeployShown(argoId(mine.find(argoBad) ?? mine[0])), setOverlay("work")) };
+                  return { text: argoLineOf(mine), bad: mine.some(argoBad), open: () => (setRunShown(""), setDeployShown(argoId(mine.find(argoBad) ?? mine[0])), (setWorkTab("list"), setOverlay("work"))) };
                 })()}
                 ticketNote={(() => {
                   const tk = ticketOfSession(o?.sessionId);
@@ -4107,7 +4109,7 @@ export default function App() {
             ...Object.entries(sqlRef.current).flatMap(([repo, { items, board }]) => pending(items).filter((i) => i.phase === "before").map((i) => ({ url: "sql:" + board + "#" + i.id, title: i.note || i.sql.split("\n").find((l) => l.trim() && !l.trim().startsWith("--")) || i.sql, where: `${repo} · ${i.ver}`, news: tr("배포 전 SQL") }))),
           ]}
           onRun={(url) => {
-            if (url.startsWith("argo:")) return setRunShown(""), setDeployShown(url.slice(5)), setOverlay("work");
+            if (url.startsWith("argo:")) return setRunShown(""), setDeployShown(url.slice(5)), (setWorkTab("list"), setOverlay("work"));
             if (url.startsWith("sql:")) return setOverlay(null), openFile({ path: url.slice(4).replace(/#[^#]*$/, "") });
             if (url.startsWith("dd:")) {
               const a = ddAlerts.find((x) => "dd:" + x.id === url);
@@ -4117,7 +4119,7 @@ export default function App() {
             setRunNews(({ [url]: _, ...rest }) => rest);
             setDeployShown("");
             setRunShown(url);
-            setOverlay("work");
+            (setWorkTab("list"), setOverlay("work"));
           }}
           onFixBug={fixBug}
           onHoldBug={holdBug}
@@ -4184,21 +4186,6 @@ export default function App() {
         />
       )}
       {overlay === "help" && <Help onClose={() => setOverlay(null)} />}
-      {overlay === "board" && (
-        <Board
-          rows={workRows()}
-          onOpen={show}
-          onAnswer={(key, text) => {
-            deliver(key, text);
-            record("답함", tr`작업 보드에서 "${nameOf(key)}"에 답함: ${text.slice(0, 80)}`, idOfKey(key)); // i18n-ok
-          }}
-          onRead={(key) => boardDo({ kind: "read", key })}
-          onPress={(key, n) => boardDo({ kind: "press", key, text: String(n) })}
-          onPr={(pr) => openPr(pr)}
-          onTicket={(key) => setTicketShown(key)}
-          onClose={() => setOverlay((o) => (o === "board" ? null : o))}
-        />
-      )}
       {overlay === "threads" && (
         <Threads
           repos={mapState.current.repos}
@@ -4301,6 +4288,25 @@ export default function App() {
       {overlay === "work" && <div className="pal-back wk-back" onMouseDown={() => setOverlay(null)} />}
       {overlay === "work" && (
         <Work
+          boardOn={workTab === "board"}
+          onBoard={(on) => setWorkTab(on ? "board" : "list")}
+          boardCount={workRows().filter((r) => r.calls).length}
+          board={
+            <Board
+              rows={workRows()}
+              onOpen={show}
+              onAnswer={(key, text) => {
+                deliver(key, text);
+                record("답함", tr`작업 보드에서 "${nameOf(key)}"에 답함: ${text.slice(0, 80)}`, idOfKey(key)); // i18n-ok
+              }}
+              onRead={(key) => boardDo({ kind: "read", key })}
+              onPress={(key, n) => boardDo({ kind: "press", key, text: String(n) })}
+              onPr={(pr) => openPr(pr)}
+              onTicket={(key) => setTicketShown(key)}
+              embedded
+              onClose={() => setOverlay(null)}
+            />
+          }
           groups={workGroups()}
           ticketGroups={config.jiraSite ? TICKET_GROUPS : []}
           loadSprint={() => invoke<{ name: string; start: string; end: string } | null>("jira_sprint", { conn: jiraConn() })}

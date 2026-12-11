@@ -45,4 +45,5 @@ export default {
   "{0}일 지남": "{0} days over",
   "끝남 {0} · 진행 중 {1} · 할 일 {2}": "Done {0} · In progress {1} · To do {2}",
   "Julgi 세션으로 한 것 {0}": "Done with Julgi sessions {0}",
+  "열린 세션마다 한 줄: 단계, 나한테 걸린 것, PR·CI·배포·티켓 (⌘R)": "One row per open session: stage, what waits on you, PR, CI, deploy, ticket (⌘R)",
 } as Record<string, string>;
