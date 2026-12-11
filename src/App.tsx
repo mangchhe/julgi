@@ -694,11 +694,11 @@ export default function App() {
    * 레포(워크스페이스)를 바꿨다고 그 레포의 요리대가 치워지면 안 된다. 자동 재움은 이 밖의 세션만 한다.
    * 지금 레포의 덮어 둔 칸은 세지 않는다: 지금 칸이 그 레포의 요리대이고, ⌘W로 내린 것은 내린 것이다
    */
-  const onBoard = (k: string) => {
-    const { panes } = live.current;
-    if (panes.includes(k)) return true;
-    const now = repoNow();
-    return Object.entries(repoPanes.current).some(([repo, keys]) => repo !== now && keys.includes(k));
+  const onBoard = (k: string) => boardKeys().includes(k);
+  /** 요리대 차례: 지금 칸, 그다음 덮어 둔 다른 레포의 칸. 번호(⌃1–9)도 이 차례라, 어디에도 안 올라온 세션은 묶음 맨 뒤로 간다 */
+  const boardKeys = (panes = live.current.panes) => {
+    const now = repoOfKey(panes.find(Boolean) ?? null);
+    return [...panes.filter((k): k is string => !!k), ...Object.entries(repoPanes.current).filter(([repo]) => repo !== now).flatMap(([, keys]) => keys)];
   };
   /**
    * 프로젝트로 들어간다: 칸에는 그 레포의 세션만 남는다. 다른 레포의 세션은 열린 채 목록에 있다.
@@ -3512,7 +3512,7 @@ export default function App() {
       }
       // 번호와 넘겨 보기는 내가 상대하는 세션만 센다. 일감을 맡은 세션은 조율 세션에 딸린 것이라 뺀다
       // 왼쪽 목록에 보이는 차례(레포 묶음 순, 일감 세션 뺌). ⌘⇧[ ]가 이 차례를 돈다
-      const tops = openGroups(open, tasksRef.current, repoOfOpen, panes).flatMap((g) => g.keys);
+      const tops = openGroups(open, tasksRef.current, repoOfOpen, boardKeys(panes)).flatMap((g) => g.keys);
       let handled = true;
       if (cmd && e.code === "KeyK") setOverlay(overlay === "palette" ? null : "palette");
       // ⌥⌘L: 보내기 상자를 열고 macOS 받아쓰기를 시작한다. 말이 끝나면 Enter
@@ -3564,7 +3564,7 @@ export default function App() {
       }
       // Orca와 같은 짜임: ⌘1–9 레포 묶음(워크스페이스)을 골라 그 세션들을 칸에 띄운다 · ⌃1–9 지금 묶음 안의 N번째 세션(탭)
       else if ((cmd || (e.ctrlKey && !e.metaKey && !e.altKey)) && !e.shiftKey && /^Digit[1-9]$/.test(e.code)) {
-        const groups = openGroups(open, tasksRef.current, repoOfOpen, panes);
+        const groups = openGroups(open, tasksRef.current, repoOfOpen, boardKeys(panes));
         const n = Number(e.code.slice(5)) - 1;
         if (!e.ctrlKey) {
           if (groups[n]) enterRepo(groups[n].repo);
@@ -3999,6 +3999,7 @@ export default function App() {
           dead={dead}
           current={current}
           shown={panes}
+          board={boardKeys(panes)}
           repoOf={repoOfOpen}
           onRepo={(repo) => enterRepo(repo)}
           loading={!ledger}
@@ -4053,7 +4054,7 @@ export default function App() {
         ref={panesEl}
         style={zoom ? undefined : { gridTemplateColumns: widths.map((w) => `minmax(0, ${w}fr)`).join(" ") }}
       >
-        {(() => { const groups = openGroups(open, tasks, repoOfOpen, panes); return panes.map((pk, i) => {
+        {(() => { const groups = openGroups(open, tasks, repoOfOpen, boardKeys(panes)); return panes.map((pk, i) => {
           const o = open.find((x) => x.key === pk);
           // 열림에 없는 키를 가리키는 칸은 빈 칸으로 그린다 (사용자 이름만 뜬 빈 터미널이 되지 않게)
           const key = o ? pk : null;

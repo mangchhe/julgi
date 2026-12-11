@@ -1758,3 +1758,8 @@ body.dragging .pane-body { pointer-events: none; }
 .wk-fold { display: block; width: 100%; text-align: left; background: none; border: 0; cursor: pointer; font: inherit; }
 .wk-fold:hover { color: var(--ink); }
 .wk-sec { text-transform: none; }
+/* 사이드바: 칸에 뜬 세션은 왼쪽 막대, 어디에도 안 올라온 열린 세션은 꺼진 것처럼 흐리게(마우스를 올리면 또렷이) */
+.side .row.in-pane { box-shadow: inset 2px 0 0 var(--accent); }
+.side .row.idle { opacity: 0.42; }
+.side .row.idle .dot { filter: grayscale(1); }
+.side .row.idle:hover { opacity: 0.85; }

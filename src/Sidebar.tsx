@@ -28,6 +28,8 @@ type Props = {
   loading: boolean;
   current: string | null;
   shown: (string | null)[];
+  /** 요리대에 오른 세션: 지금 칸과 덮어 둔 다른 레포의 칸. 여기 없는 열린 세션은 흐리게 묶음 맨 아래에 둔다 */
+  board: string[];
   /** 목록을 접는다 (⌘B) */
   onShow: (key: string) => void;
   /** 세션의 레포 이름. 열린 목록을 이것으로 묶는다 */
@@ -68,7 +70,7 @@ type Props = {
   onHistory: () => void;
 };
 
-export default function Sidebar({ open, items, threads, byId, states, tasks, changes, pinned, dead, loading, current, shown, repoOf, onRepo, onShow, onClose, onOpenSession, onSearch, prOf, prNews, sleepNews, ticketOf, work, onWork, scripts, turn, rules, ruleRuns, crewRows, onCrew, faceBy, onQueue, onRules, onSettings, onHistory }: Props) {
+export default function Sidebar({ open, items, threads, byId, states, tasks, changes, pinned, dead, loading, current, shown, board, repoOf, onRepo, onShow, onClose, onOpenSession, onSearch, prOf, prNews, sleepNews, ticketOf, work, onWork, scripts, turn, rules, ruleRuns, crewRows, onCrew, faceBy, onQueue, onRules, onSettings, onHistory }: Props) {
   const openIds = new Set(open.map((o) => o.sessionId));
   const cutoff = Date.now() / 1000 - config.recentDays * 86400;
   const [scriptsOpen, setScriptsOpen] = useState(false);
@@ -109,7 +111,7 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
   const repoShown = shown.map((k) => open.find((o) => o.key === k)).filter((o): o is Open => !!o).map(repoOf);
   const repoOrder = [...new Set(tops.map((t) => repoOfTop(t.o)))];
   // 묶음 안은 번호 차례(칸에 뜬 자리 → 칸 밖은 연 순서)로 세워 위에서부터 1, 2, 3으로 읽히게 한다
-  const numbered = openGroups(open, tasks, repoOf, shown);
+  const numbered = openGroups(open, tasks, repoOf, board);
   const order = numbered.flatMap((g) => g.keys);
   tops.sort((a, b) => repoOrder.indexOf(repoOfTop(a.o)) - repoOrder.indexOf(repoOfTop(b.o)) || order.indexOf(a.o.key) - order.indexOf(b.o.key));
   const ranked: { o: Open; i: number; rank: number; job?: Job; head: boolean; repo?: { name: string; n: number; mine: number } }[] = [];
@@ -204,7 +206,7 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
                 </div>
               )}
             <div
-              className={"row" + (job ? " child" : "") + (o.key === current ? " on" : pane >= 0 ? " vis" : "")}
+              className={"row" + (job ? " child" : "") + (o.key === current ? " on" : pane >= 0 ? " vis" : "") + (pane >= 0 ? " in-pane" : board.includes(o.key) || job || rankOf(o.key) === 0 ? "" : " idle")}
               title={job ? job.ask.split("\n")[0] : (threadOf(o.sessionId)?.name ?? s?.title ?? o.label)}
               onClick={() => onShow(o.key)}
             >
