@@ -228,7 +228,8 @@ export default function Work({ pages = [], page = null, onPage, pageNode, groups
 
   const onKey = (e: React.KeyboardEvent) => {
     // 줄기·세션·Julgi 쪽의 키는 그 화면이 받는다. 목록을 바꾸는 키(Tab, 숫자)는 위의 창 전체 처리가 받는다
-    if (page) return;
+    // 안의 화면이 Esc를 받지 않고 올려 보냈으면 여기서 닫는다. 칸에서만 빠져나오는 Esc는 그 화면이 preventDefault 한다
+    if (page) return void (e.key === "Escape" && !e.defaultPrevented && !e.nativeEvent.isComposing && onClose());
     // 오른쪽 PR 화면 안의 키는 그 화면이 받는다. Esc만 목록으로 돌아오게 PrView가 onClose를 부른다
     if ((e.target as Element).closest(".pr-inline")) return;
     if (deploysOn && ["ArrowDown", "ArrowUp", "j", "k", "r"].includes(e.key)) {

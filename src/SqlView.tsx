@@ -30,6 +30,8 @@ type Props = {
   onSession: (sessionId: string) => void;
   nameOf: (sessionId: string) => string;
   onCopy: (text: string, what: string) => void;
+  /** Esc: 작업 페이지를 닫는다 */
+  onClose: () => void;
   /** 담은 세션의 티켓 키(있으면). 티켓별로 묶는 데 쓴다 */
   ticketOf: (sessionId: string) => string | undefined;
   onTicket: (key: string) => void;
@@ -40,7 +42,7 @@ type Props = {
  * 환경 칸을 누르면 "그 환경에 돌렸다"를 적는다(한 번 더 눌러 확인). ✓를 다시 누르면 되돌린다.
  * 확인 전(답에서 저절로 주운 것)은 맞다/버림으로 정리하고, 환경마다 안 돌린 것을 차례대로 한 덩어리로 복사한다
  */
-export default function SqlView({ repos, repo, onRepo, items, envs, filter, onFilter, onEvent, onSession, nameOf, onCopy, ticketOf, onTicket }: Props) {
+export default function SqlView({ repos, repo, onRepo, items, envs, filter, onFilter, onEvent, onSession, nameOf, onCopy, ticketOf, onTicket, onClose }: Props) {
   // 묶는 기준: 버전(릴리스) 또는 티켓. 티켓별로 보면 요청할 때 그 티켓의 SQL을 한 번에 복사한다
   // 모든 레포를 볼 때는 레포별로 묶는 것이 기본이다. 한 레포만 볼 때 레포별은 버전별과 같다
   const all = repo === ALL_REPOS;
@@ -115,7 +117,19 @@ export default function SqlView({ repos, repo, onRepo, items, envs, filter, onFi
   };
 
   return (
-    <div className="sq in" ref={box} tabIndex={-1} style={{ ["--envs" as string]: envs.length }}>
+    <div
+      className="sq in"
+      ref={box}
+      tabIndex={-1}
+      style={{ ["--envs" as string]: envs.length }}
+      onKeyDown={(e) => {
+        // 입력 칸(버전 이름, SQL 붙여 넣기, 레포 고르기)의 Esc는 칸만 빠져나온다. 한 번 더 누르면 닫는다 (Board와 같다)
+        if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+        e.preventDefault();
+        if ((e.target as Element).closest("input, textarea, select")) box.current?.focus();
+        else onClose();
+      }}
+    >
       <div className="sq-head">
         <select value={repo} onChange={(e) => onRepo(e.target.value)} title={tr`장부가 있는 레포`}>
           {repos.length > 1 && <option value={ALL_REPOS}>{tr`모든 레포 (${repos.length})`}</option>}

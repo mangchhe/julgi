@@ -4463,6 +4463,7 @@ export default function App() {
               const envs = repo === ALL_REPOS ? envsOf(rows, config.sqlEnvs, argoRef.current.filter((a) => ledgers.includes(a.repo ?? "")).map((a) => a.env ?? "")) : sqlEnvsOf(repo, rows);
               return (
               <SqlView
+                onClose={() => setOverlay(null)}
                 repos={[...new Set([...ledgers, ...(repo === ALL_REPOS ? [] : [repo])])]}
                 repo={repo}
                 onRepo={(r) => void openSql(r, sqlFilter.startsWith("env:") || sqlFilter === "draft" ? sqlFilter : "all")}
