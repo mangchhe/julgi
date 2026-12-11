@@ -42,7 +42,7 @@ console.log("sqlbook ok");
 
 // 되돌리기와 환경별 묶음 순서: 배포 전 → 시점 없음 → 배포 후, 같은 시점은 담은 순서. 확인 전·버린 것·이미 돌린 것은 뺀다
 {
-  const { todoFor, bundleFor, envsOf } = await import("../src/sqlbook.ts");
+  const { todoFor, envsOf } = await import("../src/sqlbook.ts");
   const xs = fold([
     { op: "add", at: 1, id: "late", sql: "UPDATE a", note: "", phase: "after" },
     { op: "add", at: 2, id: "b1", sql: "ALTER b1", note: "첫째", phase: "before" },
@@ -57,7 +57,6 @@ console.log("sqlbook ok");
   ]);
   assert.deepEqual(todoFor(xs, "stage").map((i) => i.id), ["b1", "mid", "late"]);
   assert.deepEqual(todoFor(xs, "prod").map((i) => i.id), ["b1", "b2", "mid", "late"]);
-  assert.ok(bundleFor(xs, "stage").startsWith("-- b1 · 첫째 (before) [next]\nALTER b1;"));
   assert.deepEqual(envsOf(xs, "int, stage, prod", ["dev"]), ["int", "stage", "prod", "dev"]);
   console.log("sql bundle ok");
 }

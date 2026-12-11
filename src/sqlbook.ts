@@ -92,18 +92,12 @@ export const envsOf = (items: SqlItem[], configured: string, linked: string[] = 
 
 const PHASE_ORDER: Record<SqlPhase, number> = { before: 0, "": 1, after: 2 };
 /** 그 환경에 아직 안 돌린 것(확인 전·버린 것 빼고), 돌릴 차례대로: 배포 전 → 시점 없음 → 배포 후, 같은 시점은 담은 순서 */
-export const todoFor = (items: SqlItem[], env: string) =>
+export const todoFor = <T extends SqlItem>(items: T[], env: string): T[] =>
   items
     .filter((i) => !i.dropped && !i.draft && !i.applied[env])
     .map((i, n) => [i, n] as const)
     .sort(([a, x], [b, y]) => PHASE_ORDER[a.phase] - PHASE_ORDER[b.phase] || a.at - b.at || x - y)
     .map(([i]) => i);
-/** 한 덩어리로 복사할 SQL. 줄마다 어떤 것인지 주석을 단다 */
-export const bundleFor = (items: SqlItem[], env: string) =>
-  todoFor(items, env)
-    .map((i) => `-- ${i.id}${i.note ? ` · ${i.note}` : ""}${i.phase ? ` (${i.phase})` : ""} [${i.ver}]\n${i.sql.trim().replace(/;?\s*$/, ";")}`)
-    .join("\n\n");
-
 /**
  * 문장 하나가 무엇을 하는지 한 토막으로: 어느 표에, 무엇을. kind: schema 구조 변경, data 행 변경, danger 되돌리기 어려운 것(표·열 지움, 조건 없는 UPDATE·DELETE, TRUNCATE).
  * ponytail: 정규식으로 가르는 거친 판정이다. 문자열 안의 ;나 프로시저 본문은 잘못 자른다. 모르는 문장은 첫 낱말만 보여 준다
@@ -153,8 +147,9 @@ export function explain(sql: string): SqlAct[] {
 }
 
 /** 요청하기 좋게 한 덩어리로: 머리에 제목, 그다음 돌릴 차례대로 SQL(배포 전 → 시점 없음 → 배포 후, 담은 순서) */
-export const requestText = (title: string, items: SqlItem[]) =>
-  [`-- ${title}`, ...todoFor(items.map((i) => ({ ...i, applied: {} })), "").map((i) => `\n-- ${i.id}${i.note ? ` · ${i.note}` : ""}${i.phase ? ` (${i.phase})` : ""}\n${i.sql.trim().replace(/;?\s*$/, ";")}`)].join("\n");
+/** 여러 레포가 섞이면(repo가 붙은 것) 줄 주석에 레포도 적는다 */
+export const requestText = (title: string, items: (SqlItem & { repo?: string })[]) =>
+  [`-- ${title}`, ...todoFor(items.map((i) => ({ ...i, applied: {} })), "").map((i) => `\n-- ${i.repo ? `[${i.repo}] ` : ""}${i.id}${i.note ? ` · ${i.note}` : ""}${i.phase ? ` (${i.phase})` : ""}\n${i.sql.trim().replace(/;?\s*$/, ";")}`)].join("\n");
 
 export const newId = () => "q" + Math.random().toString(36).slice(2, 7);
 

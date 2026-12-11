@@ -34,4 +34,10 @@ export default {
   "{0}에 돌릴 것": "to run on {0}",
   "{0}의 SQL {1}개": "{1} SQL from {0}",
   "요청용 복사": "Copy for request",
+  "모든 레포 ({0})": "All repos ({0})",
+  "레포를 하나 고르면 SQL을 넣거나 next를 자른다": "Pick one repo to add SQL or cut next",
+  "레포별": "By repo",
+  "보이는 SQL {0}개": "{0} SQL shown",
+  "{0}에 돌릴 것 전부 복사": "Copy all to run on {0}",
+  "보이는 것 전부 복사": "Copy everything shown",
 } as Record<string, string>;

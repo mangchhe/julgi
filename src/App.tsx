@@ -1,6 +1,6 @@
 import FileView, { FileTarget, openOutside } from "./FileView";
 import { SqlEvent, SqlItem, SqlPhase, appendSql, drafts, envsOf, extract, fold, isProd, loadSql, newId, norm, pending, render, sqlBoard } from "./sqlbook";
-import SqlView, { SqlFilter } from "./SqlView";
+import SqlView, { ALL_REPOS, SqlFilter } from "./SqlView";
 import Hint from "./Hint";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -1559,17 +1559,21 @@ export default function App() {
    * SQL 장부 화면을 연다(⌘U → CI·배포 → SQL). 레포를 안 주면 지금 칸 세션의 레포, 그 레포에 장부가 없으면 장부가 있는 첫 레포.
    * PR 머지 경고와 내 차례의 "배포 전 SQL"에서 운영 미적용 거르기로 바로 연다
    */
-  const openSql = async (repo?: string, filter: SqlFilter = "all") => {
-    const { panes, focus, open } = live.current;
-    const o = open.find((x) => x.key === panes[focus]);
-    const here = repo ?? (o ? await sqlKeyOf(o.cwd) : null) ?? "";
-    const has = Object.keys(sqlRef.current).filter((r) => sqlRef.current[r].items.length);
-    const pick = here && (has.includes(here) || repo) ? here : (has[0] ?? here);
-    if (pick && !sqlRef.current[pick]?.items.length) await sqlSave(pick);
+  const openSql = async (repo?: string, filter?: SqlFilter) => {
+    await loadLedgers();
+    const pick = repo ?? ALL_REPOS;
+    // 거르기를 안 주면 운영에 아직 안 돌린 것부터 본다. 요청할 것이 그것이다
+    const prod = Object.entries(sqlRef.current).flatMap(([r, v]) => sqlEnvsOf(r, v.items)).find(isProd);
+    filter ??= prod ? `env:${prod}` : "all";
+    if (pick !== ALL_REPOS && !sqlRef.current[pick]?.items.length) await sqlSave(pick);
     setSqlRepo(pick);
     setSqlFilter(filter);
     setWorkTab("sql");
     setOverlay("work");
+  };
+  /** 장부가 있는 레포를 전부 읽어 둔다(열린 세션이 없는 레포도). 장부 화면을 열 때 */
+  const loadLedgers = async () => {
+    for (const r of await invoke<string[]>("sql_ledgers").catch(() => [] as string[])) if (!sqlRef.current[r]?.items.length) await sqlSave(r);
   };
   const sqlKeyOf = async (dir: string) => {
     if (!(dir in sqlKeys.current)) sqlKeys.current[dir] = await invoke<string | null>("repo_key", { path: dir }).catch(() => null);
@@ -4405,24 +4409,27 @@ export default function App() {
             { id: "git", section: "julgi", title: tr("깃"), hint: tr("레포마다 어느 브랜치에 있고 무엇이 안 올라갔나") },
           ]}
           page={workTab === "list" ? null : workTab}
-          onPage={(id) => setWorkTab((id ?? "list") as typeof workTab)}
+          onPage={(id) => (id === "sql" && workTab !== "sql" ? void openSql(sqlRepo || undefined, sqlRepo ? sqlFilter : undefined) : setWorkTab((id ?? "list") as typeof workTab))}
           pageNode={
             workTab === "sql" ? (() => {
-              // 레포를 안 고르고 들어왔으면(탭·칩으로) 장부가 있는 첫 레포
-              const repo = sqlRepo || Object.keys(sqlRef.current).find((r) => sqlRef.current[r].items.length) || "";
+              // 레포를 안 고르고 들어왔으면(탭·칩으로) 모든 레포
+              const repo = sqlRepo || ALL_REPOS;
+              const ledgers = Object.keys(sqlRef.current).filter((r) => sqlRef.current[r].items.length).sort();
+              const rows = (repo === ALL_REPOS ? ledgers : [repo]).flatMap((r) => (sqlRef.current[r]?.items ?? []).map((i) => ({ ...i, repo: r })));
+              const envs = repo === ALL_REPOS ? envsOf(rows, config.sqlEnvs, argoRef.current.filter((a) => ledgers.includes(a.repo ?? "")).map((a) => a.env ?? "")) : sqlEnvsOf(repo, rows);
               return (
               <SqlView
-                repos={[...new Set([...Object.keys(sqlRef.current).filter((r) => sqlRef.current[r].items.length), repo].filter(Boolean))]}
+                repos={[...new Set([...ledgers, ...(repo === ALL_REPOS ? [] : [repo])])]}
                 repo={repo}
                 onRepo={(r) => void openSql(r, sqlFilter.startsWith("env:") || sqlFilter === "draft" ? sqlFilter : "all")}
-                items={sqlRef.current[repo]?.items ?? []}
-                envs={sqlEnvsOf(repo, sqlRef.current[repo]?.items ?? [])}
+                items={rows}
+                envs={envs}
                 filter={sqlFilter}
                 onFilter={setSqlFilter}
-                onEvent={(e) => {
-                  void sqlSave(repo, e);
+                onEvent={(e, r) => {
+                  void sqlSave(r, e);
                   const what = e.op === "mark" ? tr`${e.id}를 ${e.env}에 적용했다고 적음` : e.op === "unmark" ? tr`${e.id}의 ${e.env} 적용 표시를 되돌림` : e.op === "cut" ? tr`next를 ${e.ver}로 묶음` : e.op === "add" ? tr`${e.id}를 next에 담음` : e.op === "ok" ? tr`${e.id}를 확인함` : tr`${e.id}를 버림`;
-                  record("SQL", `${repo} · ${what}`); // i18n-ok
+                  record("SQL", `${r} · ${what}`); // i18n-ok
                   say(what);
                 }}
                 onSession={(id) => {

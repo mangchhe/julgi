@@ -119,6 +119,8 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
       return "/Users/me";
     case "default_dir":
       return "/Users/me/julgi";
+    case "sql_ledgers":
+      return flags.has("sql") ? ["acme-api", "acme-shop"] : [];
     case "repo_key":
       return flags.has("sql") ? (String(args.path).split("/").filter(Boolean).pop() ?? null) : null;
     case "data_append":
@@ -126,6 +128,7 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
       return null;
     case "data_read": {
       if (flags.has("sql") && String(args.name) === "sql-acme-api.jsonl") return sqlMock.join("\n");
+      if (flags.has("sql") && String(args.name) === "sql-acme-shop.jsonl") return JSON.stringify({ op: "add", at: Date.now() - 5 * 3600e3, id: "q9shp", sql: "ALTER TABLE cart_item ADD COLUMN gift_wrap TINYINT(1) NOT NULL DEFAULT 0;", note: "선물 포장 여부", phase: "before", by: "00000002-0000-4000-8000-000000000000" });
       // 봇 설정 화면을 보려고 넣는 가짜 봇: 켜진 것 하나, 최근에 한 일 둘
       if (args.name === "bots/list.json" && flags.has("crew"))
         return JSON.stringify([{ id: "triage", name: "Scout", on: true, role: "Read a newly assigned ticket, find the related code, and write up the cause and a fix. Do not change code.", cwd: "~/work/acme-api", wakes: [{ source: "ticket", when: "assigned mention" }, { source: "time", when: "weekdays 09:00" }], cap: 5, runs: [{ at: BOOT - 3 * 3600_000, session: "s1", why: "ABC-123 Login fails after password reset" }, { at: BOOT - 20 * 60_000, session: "s2", why: "Scheduled time weekdays 09:00" }], seen: [] }, { id: "review", name: "Review buddy", art: "check", on: true, role: "Read a pull request when a review is requested and list what to check.", cwd: "", wakes: [{ source: "review", when: "" }], cap: 5, runs: [], seen: [] }, { id: "digest", name: "Standup", art: "sleepy", on: false, role: "Write the morning digest.", cwd: "", wakes: [{ source: "time", when: "weekdays 09:00" }], cap: 1, runs: [], seen: [] }]);

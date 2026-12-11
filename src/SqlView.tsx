@@ -3,10 +3,13 @@ import sqlLang from "highlight.js/lib/languages/sql";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { tr } from "./i18n";
 import { ago } from "./model";
-import { SqlEvent, SqlItem, SqlPhase, bundleFor, drafts, explain, isProd, newId, pending, requestText, todoFor } from "./sqlbook";
+import { SqlEvent, SqlItem, SqlPhase, drafts, explain, isProd, newId, pending, requestText, todoFor } from "./sqlbook";
 
 hljs.registerLanguage("sql", sqlLang);
 
+/** 레포 자리에 이 값이면 장부가 있는 모든 레포를 한 화면에 모은다 */
+export const ALL_REPOS = "*";
+export type SqlRow = SqlItem & { repo: string };
 /** 거르기: all 전체, draft 확인 전, env:<이름> 그 환경에 안 돌린 것 */
 export type SqlFilter = "all" | "draft" | `env:${string}`;
 
@@ -15,13 +18,14 @@ type Props = {
   repos: string[];
   repo: string;
   onRepo: (repo: string) => void;
-  items: SqlItem[];
+  /** 보는 레포의 것(모든 레포면 전부). 줄마다 어느 레포 것인지 붙어 있다 */
+  items: SqlRow[];
   /** 칸으로 보일 환경들, 돌릴 차례대로 */
   envs: string[];
   filter: SqlFilter;
   onFilter: (f: SqlFilter) => void;
   /** 장부에 사건을 남긴다. Julgi는 SQL을 실행하지 않는다. 기록만 한다 */
-  onEvent: (e: SqlEvent) => void;
+  onEvent: (e: SqlEvent, repo: string) => void;
   /** 담은 세션으로 간다 */
   onSession: (sessionId: string) => void;
   nameOf: (sessionId: string) => string;
@@ -38,8 +42,14 @@ type Props = {
  */
 export default function SqlView({ repos, repo, onRepo, items, envs, filter, onFilter, onEvent, onSession, nameOf, onCopy, ticketOf, onTicket }: Props) {
   // 묶는 기준: 버전(릴리스) 또는 티켓. 티켓별로 보면 요청할 때 그 티켓의 SQL을 한 번에 복사한다
-  const [by, setBy] = useState<"ver" | "ticket">(() => (localStorage.getItem("julgi.sqlBy") === "ticket" ? "ticket" : "ver"));
-  const pickBy = (v: "ver" | "ticket") => (localStorage.setItem("julgi.sqlBy", v), setBy(v));
+  // 모든 레포를 볼 때는 레포별로 묶는 것이 기본이다. 한 레포만 볼 때 레포별은 버전별과 같다
+  const all = repo === ALL_REPOS;
+  const [byPick, setBy] = useState<"ver" | "ticket" | "repo">(() => (localStorage.getItem("julgi.sqlBy") as "ver" | "ticket" | "repo" | null) ?? "repo");
+  const by = byPick === "repo" && !all ? "ver" : byPick;
+  const pickBy = (v: "ver" | "ticket" | "repo") => (localStorage.setItem("julgi.sqlBy", v), setBy(v));
+  const uid = (i: SqlRow) => `${i.repo}/${i.id}`;
+  // 복사할 때 한 레포만 보고 있으면 줄 주석에 레포를 적지 않는다
+  const forCopy = (list: SqlRow[]) => (all && by !== "repo" ? list : list.map(({ repo: _, ...x }) => x));
   const [showDropped, setShowDropped] = useState(false);
   const [openId, setOpenId] = useState("");
   // 환경 칸 두 번 누르기: 처음 누른 칸을 기억한다. 3초 지나면 잊는다
@@ -59,24 +69,35 @@ export default function SqlView({ repos, repo, onRepo, items, envs, filter, onFi
   const prodEnv = envs.find(isProd);
   const shown = live.filter((i) => (filter === "all" ? true : filter === "draft" ? i.draft && !i.dropped : !i.dropped && !i.draft && !i.applied[filter.slice(4)]));
   const NONE = tr`티켓 없음`;
-  const groupOf = (i: SqlItem) => (by === "ver" ? i.ver : ((i.by && ticketOf(i.by)) ?? NONE));
+  const groupOf = (i: SqlRow) => (by === "repo" ? i.repo : by === "ver" ? (all ? `${i.repo} · ${i.ver}` : i.ver) : ((i.by && ticketOf(i.by)) ?? NONE));
   // 버전: next가 맨 위, 그다음 최근 버전. 티켓: 최근에 담은 것이 있는 티켓부터, 티켓 없음은 맨 끝
   const latest = (g: string) => Math.max(...shown.filter((i) => groupOf(i) === g).map((i) => i.at));
   const vers = [...new Set(shown.map(groupOf))].sort((a, b) =>
-    by === "ver" ? (a === "next" ? -1 : b === "next" ? 1 : b.localeCompare(a, undefined, { numeric: true })) : a === NONE ? 1 : b === NONE ? -1 : latest(b) - latest(a),
+    by === "repo"
+      ? a.localeCompare(b)
+      : by === "ver"
+        ? (() => {
+            // 레포 안에서 next가 맨 위, 그다음 최근 버전
+            const [ra, va] = all ? a.split(" · ") : ["", a];
+            const [rb, vb] = all ? b.split(" · ") : ["", b];
+            return ra.localeCompare(rb) || (va === "next" ? -1 : vb === "next" ? 1 : vb.localeCompare(va, undefined, { numeric: true }));
+          })()
+        : a === NONE ? 1 : b === NONE ? -1 : latest(b) - latest(a),
   );
   const wait = pending(items);
   const toConfirm = drafts(items);
   const nextCount = items.filter((i) => i.ver === "next" && !i.dropped).length;
 
-  const cell = (i: SqlItem, env: string) => {
-    const id = `${i.id}@${env}`;
+  /** 복사 머리의 제목: 레포(한 레포만 볼 때) · 묶음 · 환경 */
+  const titleOf = (g: string) => [all || by === "repo" ? "" : repo, g, filter.startsWith("env:") ? tr`${filter.slice(4)}에 돌릴 것` : ""].filter(Boolean).join(" · ");
+  const cell = (i: SqlRow, env: string) => {
+    const id = `${uid(i)}@${env}`;
     const at = i.applied[env];
     const armed = arm === id;
     const click = () => {
       if (!armed) return setArm(id);
       setArm("");
-      onEvent(at ? { op: "unmark", at: Date.now(), id: i.id, env } : { op: "mark", at: Date.now(), id: i.id, env });
+      onEvent(at ? { op: "unmark", at: Date.now(), id: i.id, env } : { op: "mark", at: Date.now(), id: i.id, env }, i.repo);
     };
     return (
       <button
@@ -97,6 +118,7 @@ export default function SqlView({ repos, repo, onRepo, items, envs, filter, onFi
     <div className="sq in" ref={box} tabIndex={-1} style={{ ["--envs" as string]: envs.length }}>
       <div className="sq-head">
         <select value={repo} onChange={(e) => onRepo(e.target.value)} title={tr`장부가 있는 레포`}>
+          {repos.length > 1 && <option value={ALL_REPOS}>{tr`모든 레포 (${repos.length})`}</option>}
           {repos.map((r) => (
             <option key={r} value={r}>
               {r}
@@ -107,15 +129,19 @@ export default function SqlView({ repos, repo, onRepo, items, envs, filter, onFi
           {prodEnv ?? tr`운영`} {tr`미적용`} <b className={wait.length ? "loud" : ""}>{wait.length}</b>
           {tr` (배포 전 ${wait.filter((i) => i.phase === "before").length})`} · {tr`확인 전`} <b className={toConfirm.length ? "loud" : ""}>{toConfirm.length}</b>
         </span>
+        {all ? (
+          <small className="sq-acts">{tr`레포를 하나 고르면 SQL을 넣거나 next를 자른다`}</small>
+        ) : (
         <span className="sq-acts">
           <button type="button" tabIndex={-1} onClick={() => setAdding((v) => !v)}>
             {tr`+ SQL 추가`}
           </button>
-          <input value={cutVer} placeholder={tr`버전 이름`} onChange={(e) => setCutVer(e.target.value)} onKeyDown={(e) => e.key === "Enter" && cutVer.trim() && nextCount && (onEvent({ op: "cut", at: Date.now(), ver: cutVer.trim() }), setCutVer(""))} />
-          <button type="button" tabIndex={-1} disabled={!cutVer.trim() || !nextCount} onClick={() => (onEvent({ op: "cut", at: Date.now(), ver: cutVer.trim() }), setCutVer(""))} title={tr`next에 모인 ${nextCount}개를 이 버전으로 묶는다`}>
+          <input value={cutVer} placeholder={tr`버전 이름`} onChange={(e) => setCutVer(e.target.value)} onKeyDown={(e) => e.key === "Enter" && cutVer.trim() && nextCount && (onEvent({ op: "cut", at: Date.now(), ver: cutVer.trim() }, repo), setCutVer(""))} />
+          <button type="button" tabIndex={-1} disabled={!cutVer.trim() || !nextCount} onClick={() => (onEvent({ op: "cut", at: Date.now(), ver: cutVer.trim() }, repo), setCutVer(""))} title={tr`next에 모인 ${nextCount}개를 이 버전으로 묶는다`}>
             {tr`next 자르기`}
           </button>
         </span>
+        )}
       </div>
       <div className="sq-filters">
         {(["all", "draft", ...envs.map((e) => `env:${e}` as const)] as SqlFilter[]).map((f) => (
@@ -125,6 +151,11 @@ export default function SqlView({ repos, repo, onRepo, items, envs, filter, onFi
           </button>
         ))}
         <span className="set-seg sq-by">
+          {all && (
+            <button type="button" tabIndex={-1} className={by === "repo" ? "on" : ""} onClick={() => pickBy("repo")}>
+              {tr`레포별`}
+            </button>
+          )}
           <button type="button" tabIndex={-1} className={by === "ver" ? "on" : ""} onClick={() => pickBy("ver")}>
             {tr`버전별`}
           </button>
@@ -135,9 +166,10 @@ export default function SqlView({ repos, repo, onRepo, items, envs, filter, onFi
         <label className="sq-dropped">
           <input type="checkbox" checked={showDropped} onChange={(e) => setShowDropped(e.target.checked)} /> {tr`버림 포함`}
         </label>
-        {filter.startsWith("env:") && todoFor(items, filter.slice(4)).length > 0 && (
-          <button type="button" tabIndex={-1} className="sq-bundle" onClick={() => onCopy(bundleFor(items, filter.slice(4)), tr`${filter.slice(4)}에 돌릴 SQL ${todoFor(items, filter.slice(4)).length}개`)}>
-            {tr`${filter.slice(4)}에 돌릴 것 한 덩어리로 복사`}
+        {/* 지금 보이는 것 전부(확인 전·버린 것 빼고)를 묶음마다 머리를 달아 한 덩어리로. 환경 미적용 거르기면 그 환경에 돌릴 것만 */}
+        {shown.some((i) => !i.draft && !i.dropped) && (
+          <button type="button" tabIndex={-1} className="sq-bundle" onClick={() => onCopy(vers.map((g) => requestText(titleOf(g), forCopy(shown.filter((i) => groupOf(i) === g)))).filter((t) => t.includes("\n")).join("\n\n\n"), tr`보이는 SQL ${shown.filter((i) => !i.draft && !i.dropped).length}개`)}>
+            {filter.startsWith("env:") ? tr`${filter.slice(4)}에 돌릴 것 전부 복사` : tr`보이는 것 전부 복사`}
           </button>
         )}
       </div>
@@ -155,7 +187,7 @@ export default function SqlView({ repos, repo, onRepo, items, envs, filter, onFi
             className="primary"
             disabled={!draft.sql.trim()}
             onClick={() => {
-              onEvent({ op: "add", at: Date.now(), id: newId(), sql: draft.sql.trim(), note: draft.note.trim(), phase: draft.phase });
+              onEvent({ op: "add", at: Date.now(), id: newId(), sql: draft.sql.trim(), note: draft.note.trim(), phase: draft.phase }, repo);
               setDraft({ note: "", phase: "before", sql: "" });
               setAdding(false);
             }}
@@ -177,7 +209,7 @@ export default function SqlView({ repos, repo, onRepo, items, envs, filter, onFi
         </div>
         {!shown.length && <div className="wk-empty">{items.length ? tr`이 거르기에 맞는 SQL이 없다` : tr`이 레포의 장부가 비어 있다. 세션이 julgi sql add로 담거나, 위의 + SQL 추가로 넣는다`}</div>}
         {vers.map((ver) => (
-          <details key={by + ver} className="sq-ver" open={by === "ticket" ? ver !== NONE || vers.length === 1 : ver === "next" || vers.length === 1}>
+          <details key={by + ver} className="sq-ver" open={by === "repo" || (by === "ticket" ? ver !== NONE || vers.length === 1 : ver.endsWith("next") || vers.length === 1)}>
             <summary>
               {by === "ticket" && ver !== NONE ? (
                 <a onClick={(e) => (e.preventDefault(), onTicket(ver))} title={tr`티켓 화면으로`}>
@@ -198,8 +230,7 @@ export default function SqlView({ repos, repo, onRepo, items, envs, filter, onFi
                   onClick={(e) => {
                     e.preventDefault();
                     const list = shown.filter((i) => groupOf(i) === ver);
-                    const title = `${repo} · ${by === "ticket" ? ver : ver === "next" ? "next" : ver}${filter.startsWith("env:") ? ` · ${tr`${filter.slice(4)}에 돌릴 것`}` : ""}`;
-                    onCopy(requestText(title, list), tr`${ver}의 SQL ${list.filter((i) => !i.draft && !i.dropped).length}개`);
+                    onCopy(requestText(titleOf(ver), forCopy(list)), tr`${ver}의 SQL ${list.filter((i) => !i.draft && !i.dropped).length}개`);
                   }}
                 >
                   {tr`요청용 복사`}
@@ -209,8 +240,8 @@ export default function SqlView({ repos, repo, onRepo, items, envs, filter, onFi
             {shown
               .filter((i) => groupOf(i) === ver)
               .map((i) => (
-                <div key={i.id} className={"sq-item" + (i.dropped ? " dropped" : "") + (openId === i.id ? " open" : "")}>
-                  <div className="sq-row" onClick={() => setOpenId(openId === i.id ? "" : i.id)}>
+                <div key={uid(i)} className={"sq-item" + (i.dropped ? " dropped" : "") + (openId === uid(i) ? " open" : "")}>
+                  <div className="sq-row" onClick={() => setOpenId(openId === uid(i) ? "" : uid(i))}>
                     <span className="sq-note">
                       {i.draft && <em className="sq-draft">{tr`확인 전`}</em>}
                       {i.note || i.sql.split("\n").find((l) => l.trim() && !l.trim().startsWith("--")) || i.sql}
@@ -230,6 +261,7 @@ export default function SqlView({ repos, repo, onRepo, items, envs, filter, onFi
                             {" · "}
                           </a>
                         )}
+                        {all && by !== "repo" && <b className="sq-repo">{i.repo} · </b>}
                         {i.id}
                         {i.by && (
                           <a onClick={(e) => (e.stopPropagation(), onSession(i.by!))} title={tr`담은 세션으로 간다`}>
@@ -246,17 +278,17 @@ export default function SqlView({ repos, repo, onRepo, items, envs, filter, onFi
                     <span className="sq-side">
                       {i.draft && !i.dropped && (
                         <>
-                          <button type="button" tabIndex={-1} onClick={(e) => (e.stopPropagation(), onEvent({ op: "ok", at: Date.now(), id: i.id }))}>
+                          <button type="button" tabIndex={-1} onClick={(e) => (e.stopPropagation(), onEvent({ op: "ok", at: Date.now(), id: i.id }, i.repo))}>
                             {tr`맞다`}
                           </button>
-                          <button type="button" tabIndex={-1} onClick={(e) => (e.stopPropagation(), onEvent({ op: "drop", at: Date.now(), id: i.id }))}>
+                          <button type="button" tabIndex={-1} onClick={(e) => (e.stopPropagation(), onEvent({ op: "drop", at: Date.now(), id: i.id }, i.repo))}>
                             {tr`버림`}
                           </button>
                         </>
                       )}
                     </span>
                   </div>
-                  {openId === i.id && <SqlText sql={i.sql} onCopy={() => onCopy(i.sql, i.id)} />}
+                  {openId === uid(i) && <SqlText sql={i.sql} onCopy={() => onCopy(i.sql, i.id)} />}
                 </div>
               ))}
           </details>
