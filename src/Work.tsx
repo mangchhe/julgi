@@ -283,77 +283,89 @@ export default function Work({ pages = [], page = null, onPage, pageNode, groups
     ...(deploys ? [{ id: "deploys", section: tr`CI·배포`, title: tr`배포`, hint: tr`레포에 이어진 Argo CD 앱의 sync와 health`, count: deploys.length || "", hot: deploys.some((a) => deployNews[argoId(a)]) || deployLogin.length > 0, on: !page && deploysOn, go: () => toGroup(deployAt) }] : []),
     ...pages.filter((p) => p.section === "julgi").map((p) => ({ id: p.id, section: "Julgi", title: p.title, hint: p.hint, count: p.count, hot: p.hot, on: page === p.id, go: () => onPage?.(p.id) })),
   ];
-  const QUICK = ["stems", "board", "mine", "review", "session", "doing", "sprint", "runs", "deploys"];
-  const quick = QUICK.filter((id) => nav.some((n) => n.id === id));
-  const navSections = [...new Set([tr`지금`, "PR", tr`티켓`, ...nav.map((n) => n.section)])].map((section) => [section, nav.filter((n) => n.section === section)] as const);
-  const [julgiOpen, setJulgiOpen] = useState(false);
-  const navButton = (n: Nav) => {
-    const k = quick.indexOf(n.id);
-    return (
-      <button key={n.id} type="button" tabIndex={-1} className={"wk-grp" + (n.on ? " on" : "") + (n.hot ? " hot" : "") + (n.count === 0 ? " empty" : "")} onMouseDown={(e) => e.preventDefault()} onClick={n.go} title={n.hint}>
-        <span>
-          <kbd className={k < 0 ? "blank" : ""}>{k >= 0 ? k + 1 : ""}</kbd>
-          {n.title}
-        </span>
-        <b>{n.count || ""}</b>
-      </button>
-    );
+  /**
+   * 위의 탭은 다섯뿐이다: 줄기 · 세션 · PR · 티켓 · CI·배포 (숫자 1–5). PR·티켓·CI·배포 안의 묶음은 탭 아래 칩으로 고른다.
+   * 탭을 누르면 그 탭에서 마지막에 보던 칩으로, 처음이면 소식이 있는 칩으로 간다. Julgi 쪽(브레인·스킬…)은 오른쪽 끝의 작은 글자다
+   */
+  type Tab = { id: string; title: string; items: Nav[] };
+  const tabs: Tab[] = [
+    ...nav.filter((n) => n.section === tr`지금`).map((n) => ({ id: n.id, title: n.title, items: [n] })),
+    { id: "pr", title: "PR", items: nav.filter((n) => n.section === "PR") },
+    { id: "tickets", title: tr`티켓`, items: nav.filter((n) => n.section === tr`티켓`) },
+    { id: "ci", title: tr`CI·배포`, items: nav.filter((n) => n.section === tr`CI·배포`) },
+  ].filter((t) => t.items.length || t.id === "tickets");
+  const julgiPages = nav.filter((n) => n.section === "Julgi");
+  const tabNow = tabs.find((t) => t.items.some((n) => n.on));
+  const lastChip = useRef<Record<string, string>>({});
+  const onItem = nav.find((n) => n.on);
+  if (tabNow && onItem) lastChip.current[tabNow.id] = onItem.id;
+  const openTab = (t: Tab) => {
+    if (!t.items.length) return onConnectJira?.();
+    (t.items.find((n) => n.id === lastChip.current[t.id]) ?? t.items.find((n) => n.hot) ?? t.items.find((n) => n.count) ?? t.items[0]).go();
   };
+  // Tab·⇧Tab은 탭과 칩을 차례로 다 돈다(Julgi 쪽은 빼고)
+  const walk = nav.filter((n) => n.section !== "Julgi");
   // 목록을 바꾸는 키는 창 전체에서 받는다. 작업 보드·줄기·PR 화면 안에 포커스가 있어도 먹어야 한다
-  const navRef = useRef({ nav, quick, page });
-  navRef.current = { nav, quick, page };
+  const navRef = useRef({ walk, tabs, page, openTab });
+  navRef.current = { walk, tabs, page, openTab };
   useEffect(() => {
     const onWin = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       // Tab은 글 칸에서도 목록을 돈다(답장 칸에 탭 문자는 쓸 일이 없다). 숫자는 글 칸이면 그대로 글자다
       const typing = !!t?.closest("input, textarea, [contenteditable=true]");
       if (e.metaKey || e.ctrlKey || e.isComposing || (typing && e.key !== "Tab")) return;
-      const { nav, quick, page } = navRef.current;
-      const at = nav.findIndex((n) => n.on);
-      let next: Nav | undefined;
-      if (e.key === "Tab") next = nav[(at + (e.shiftKey ? nav.length - 1 : 1) + nav.length) % nav.length];
-      else if (e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) next = nav[(at + (e.key === "ArrowUp" ? nav.length - 1 : 1) + nav.length) % nav.length];
+      const { walk, tabs, page, openTab } = navRef.current;
+      const at = walk.findIndex((n) => n.on);
       // 작업 보드에서는 숫자가 세션이 묻는 고르기 번호다
-      else if (!e.altKey && !e.shiftKey && /^Digit[1-9]$/.test(e.code) && page !== "board") next = nav.find((n) => n.id === quick[Number(e.code.slice(5)) - 1]);
-      if (!next) return;
+      if (!e.altKey && !e.shiftKey && /^Digit[1-9]$/.test(e.code) && page !== "board") {
+        const tab = tabs[Number(e.code.slice(5)) - 1];
+        if (!tab) return;
+        e.preventDefault();
+        e.stopPropagation();
+        return openTab(tab);
+      }
+      if (e.key !== "Tab" || !walk.length) return;
       e.preventDefault();
       e.stopPropagation();
-      next.go();
-      if (next.section === "Julgi") setJulgiOpen(true);
+      walk[(at + (e.shiftKey ? walk.length - 1 : 1) + walk.length) % walk.length].go();
     };
     window.addEventListener("keydown", onWin, true);
     return () => window.removeEventListener("keydown", onWin, true);
   }, []);
   return (
     <div className="wk" ref={box} tabIndex={-1} onKeyDown={onKey}>
-      <nav className="wk-nav">
-        <div className="wk-title">{tr`작업`}</div>
-        {navSections.map(([section, items]) =>
-          section === "Julgi" ? (
-            <Fragment key={section}>
-              <button type="button" tabIndex={-1} className="wk-sec wk-fold" onMouseDown={(e) => e.preventDefault()} onClick={() => setJulgiOpen((v) => !v)}>
-                {julgiOpen || items.some((n) => n.on) ? "▾" : "▸"} Julgi
-              </button>
-              {(julgiOpen || items.some((n) => n.on)) && items.map(navButton)}
-            </Fragment>
-          ) : (
-            <Fragment key={section}>
-              <div className="wk-sec">{section}</div>
-              {section === tr`티켓` && !ticketGroups.length && (
-                <div className="wk-soon">
-                  {tr`Jira를 연결하면 진행 중, 할 일, 이번 스프린트, 내가 보고한 것이 여기 온다`}
-                  {onConnectJira && (
-                    <button type="button" tabIndex={-1} className="wk-connect" onClick={onConnectJira}>
-                      {tr`Jira 연결하기`}
-                    </button>
-                  )}
-                </div>
-              )}
-              {items.map(navButton)}
-            </Fragment>
-          ),
-        )}
-      </nav>
+      <div className="wk-top">
+        <b className="wk-title">{tr`작업`}</b>
+        {tabs.map((t, i) => {
+          const one = t.items.length === 1 ? t.items[0] : undefined;
+          const hot = t.items.some((n) => n.hot);
+          return (
+            <button key={t.id} type="button" tabIndex={-1} className={"wk-tab" + (t === tabNow ? " on" : "") + (hot ? " hot" : "") + (!t.items.length ? " off" : "")} onMouseDown={(e) => e.preventDefault()} onClick={() => openTab(t)} title={one?.hint ?? (!t.items.length ? tr`Jira 연결하기` : "")}>
+              <kbd>{i + 1}</kbd>
+              {t.title}
+              {one?.count ? <b>{one.count}</b> : hot ? <i className="wk-dot" /> : null}
+            </button>
+          );
+        })}
+        <span className="wk-more">
+          {julgiPages.map((n) => (
+            <button key={n.id} type="button" tabIndex={-1} className={n.on ? "on" : ""} onMouseDown={(e) => e.preventDefault()} onClick={n.go} title={n.hint}>
+              {n.title}
+            </button>
+          ))}
+        </span>
+      </div>
+      {tabNow && tabNow.items.length > 1 && (
+        <div className="wk-chips">
+          {tabNow.items.map((n) => (
+            <button key={n.id} type="button" tabIndex={-1} className={"wk-chip" + (n.on ? " on" : "") + (n.hot ? " hot" : "") + (n.count === 0 ? " empty" : "")} onMouseDown={(e) => e.preventDefault()} onClick={n.go} title={n.hint}>
+              {n.title}
+              {n.count ? <b>{n.count}</b> : null}
+            </button>
+          ))}
+          <small>Tab {tr`다음`}</small>
+        </div>
+      )}
       {page && pageNode}
       <div className="wk-list" ref={list} hidden={!!page}>
         <div className="wk-head">
@@ -546,7 +558,7 @@ export default function Work({ pages = [], page = null, onPage, pageNode, groups
       {!page && <Hint
         className="wk-foot"
         text={[
-          runsOn || deploysOn ? tr`1–9·Tab 묶음 · ↑↓ 고르기` : tgroup ? tr`1–9·Tab 묶음 · ↑↓ 고르기 · Enter·→ 티켓 화면으로 (Esc로 목록에 돌아옴)` : tr`1–9·Tab 묶음 · ↑↓ 고르기 · Enter·→ PR 화면으로 (Esc로 목록에 돌아옴)`,
+          runsOn || deploysOn ? tr`1–5 탭 · Tab 다음 묶음 · ↑↓ 고르기` : tgroup ? tr`1–5 탭 · Tab 다음 묶음 · ↑↓ 고르기 · Enter·→ 티켓 화면으로 (Esc로 목록에 돌아옴)` : tr`1–5 탭 · Tab 다음 묶음 · ↑↓ 고르기 · Enter·→ PR 화면으로 (Esc로 목록에 돌아옴)`,
           row?.sessionId ? tr`s 세션 열기` : "",
           row?.ask ? tr`⌘Enter 세션에 리뷰 맡기기` : "",
           ticket && works.get(ticket.key)?.session ? tr`s 이어진 세션으로` : "",

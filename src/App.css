@@ -958,18 +958,8 @@ body.dragging .pane-body { pointer-events: none; }
 
 /* 작업 페이지(⌘U): 왼쪽 묶음, 가운데 목록, 오른쪽 PR 화면. 윗줄과 상태 줄은 남긴다 */
 .wk { position: fixed; inset: 30px 0 24px; z-index: 24; display: grid; grid-template-columns: 200px minmax(260px, 340px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; background: var(--bg); outline: none; }
-.wk-nav { grid-row: 1; display: flex; flex-direction: column; gap: 2px; padding: 12px 10px; background: var(--surface); border-right: 1px solid var(--line); min-height: 0; }
 .wk-title { font-size: 15px; font-weight: 700; padding: 2px 8px 10px; }
 .wk-sec { font-size: 12px; font-weight: 600; color: var(--muted); padding: 12px 8px 4px; }
-.wk-grp { display: flex; justify-content: space-between; align-items: baseline; font: inherit; font-size: 13.5px; color: var(--ink); background: none; border: 0; border-radius: 7px; padding: 6px 8px; cursor: pointer; text-align: left; }
-.wk-grp b { font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
-.wk-grp:hover { background: var(--bg); }
-.wk-grp.on { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
-.wk-grp.hot b { color: var(--wait); font-weight: 700; }
-.wk-soon { font-size: 12px; color: var(--muted); padding: 2px 8px; line-height: 1.5; }
-.wk-navfoot { margin-top: auto; padding: 8px; }
-.wk-navfoot button { font: inherit; font-size: 12.5px; color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
-.wk-navfoot button:hover { color: var(--ink); border-color: var(--accent); }
 .wk-list { grid-row: 1; overflow-y: auto; border-right: 1px solid var(--line); padding: 8px; min-height: 0; }
 .wk-head { display: flex; flex-direction: column; padding: 6px 8px 10px; }
 .wk-head b { font-size: 14px; }
@@ -1093,7 +1083,6 @@ body.dragging .pane-body { pointer-events: none; }
 .set-jira input:focus { border-color: var(--accent); }
 .set-err { width: 100%; color: var(--wait); font-size: 12px; text-align: right; }
 .set-jira .set-link, .set-link { font: inherit; font-size: 12px; color: var(--accent); background: none; border: 0; cursor: pointer; padding: 0; }
-.wk-connect { display: block; margin-top: 8px; font: inherit; font-size: 12.5px; color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
 /* 잠든 세션 줄에는 번호도 상태 점도 없다. 그 두 칸을 비워 두지 않고 묶음 이름 바로 아래에 살짝 들여 놓는다 */
 .row.sleep { grid-template-columns: minmax(0, 1fr) auto; padding-left: 16px; }
 .row.sleep .slot, .row.sleep .dot { display: none; }
@@ -1126,7 +1115,6 @@ body.dragging .pane-body { pointer-events: none; }
 .mo-act i { font-style: normal; color: var(--muted); }
 .dot.stuck { background: var(--wait); }
 .mo-said { font-size: 12.5px; color: color-mix(in srgb, var(--ink) 75%, var(--muted)); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wk-grp kbd { display: inline-block; min-width: 15px; margin-right: 7px; padding: 0 3px; font: 11.5px/15px ui-monospace, Menlo, monospace; text-align: center; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; }
 .set-warn { grid-column: 1 / -1; font-size: 12px; color: var(--wait); margin-top: 3px; text-align: right; }
 /* 티켓 줄: Jira의 상태보다 "지금 누가 무엇을 할 차례인가"를 먼저 보인다 */
 .wk-step { display: block; font-size: 12.5px; margin-top: 2px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1201,7 +1189,6 @@ body.dragging .pane-body { pointer-events: none; }
 .qu-row small, .wk-row-meta, .mo-meta { font-size: 12px; line-height: 1.45; }
 .qu-head, .mo h3, .wk-sec { letter-spacing: 0.05em; }
 .qu-list { padding: 10px; gap: 3px; }
-.wk-grp { padding: 7px 9px; border-radius: 8px; font-size: 13.5px; }
 .wk-title, .set-title { font-size: 16.5px; letter-spacing: -0.01em; }
 .mo-head b { font-size: 17px; }
 
@@ -1733,10 +1720,6 @@ body.dragging .pane-body { pointer-events: none; }
 .wk { font-size: 14px; }
 .wk-title { font-size: 17px; padding-bottom: 6px; }
 .wk-sec { font-size: 12px; letter-spacing: 0.04em; color: color-mix(in srgb, var(--ink) 55%, var(--muted)); padding-top: 14px; }
-.wk-grp { font-size: 14px; padding: 7px 10px; }
-.wk-grp > span { display: flex; align-items: center; gap: 0; min-width: 0; }
-.wk-grp kbd.wk-key { margin: 0 0 0 8px; min-width: 0; font-size: 10.5px; opacity: 0.75; }
-.wk-grp.on { font-weight: 600; }
 .wk-head b { font-size: 16px; }
 .wk-head small { font-size: 13px; line-height: 1.5; }
 .wk-row { padding: 10px 12px; }
@@ -1751,15 +1734,38 @@ body.dragging .pane-body { pointer-events: none; }
 .th-meta { font-size: 13px; }
 .th-about { font-size: 13.5px; line-height: 1.55; color: color-mix(in srgb, var(--ink) 70%, var(--muted)); }
 .th-row { padding: 12px 10px; }
-.wk-nav { overflow-y: auto; }
 /* 작업 페이지 왼쪽 목록: 숫자 칸을 늘 같은 폭으로 둬서 이름이 한 줄로 맞는다. 빈 묶음은 흐리게, Julgi 쪽은 접어 둔다 */
-.wk-grp kbd.blank { visibility: hidden; }
-.wk-grp.empty:not(.on) { opacity: 0.45; }
-.wk-fold { display: block; width: 100%; text-align: left; background: none; border: 0; cursor: pointer; font: inherit; }
-.wk-fold:hover { color: var(--ink); }
 .wk-sec { text-transform: none; }
 /* 사이드바: 칸에 뜬 세션은 왼쪽 막대, 어디에도 안 올라온 열린 세션은 꺼진 것처럼 흐리게(마우스를 올리면 또렷이) */
 .side .row.in-pane { box-shadow: inset 2px 0 0 var(--accent); }
 .side .row.idle { opacity: 0.42; }
 .side .row.idle .dot { filter: grayscale(1); }
 .side .row.idle:hover { opacity: 0.85; }
+/* 작업 화면 (⌘G·⌘R·⌘U): 왼쪽 긴 목록 대신 위에 탭 다섯, 그 아래 묶음 칩, 그 아래 목록 | 화면 */
+.wk { grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.wk-top { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; gap: 4px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.wk-top .wk-title { font-size: 15px; padding: 0 14px 0 4px; }
+.wk-tab { display: inline-flex; align-items: center; gap: 7px; font: inherit; font-size: 14.5px; font-weight: 500; color: color-mix(in srgb, var(--ink) 70%, var(--muted)); background: none; border: 0; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+.wk-tab:hover { color: var(--ink); background: var(--bg); }
+.wk-tab.on { color: var(--ink); font-weight: 650; background: var(--accent-soft); box-shadow: inset 0 -2px 0 var(--accent); }
+.wk-tab.off { opacity: 0.5; }
+.wk-tab kbd { font: 11px/15px ui-monospace, Menlo, monospace; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.wk-tab b { font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.wk-tab.hot b { color: var(--wait); }
+.wk-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--wait); }
+.wk-more { margin-left: auto; display: flex; gap: 2px; }
+.wk-more button { font: inherit; font-size: 12.5px; color: var(--muted); background: none; border: 0; border-radius: 6px; padding: 4px 8px; cursor: pointer; }
+.wk-more button:hover, .wk-more button.on { color: var(--ink); background: var(--bg); }
+.wk-chips { grid-column: 1 / -1; grid-row: 2; display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+.wk-chip { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13.5px; color: color-mix(in srgb, var(--ink) 75%, var(--muted)); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+.wk-chip:hover { color: var(--ink); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.wk-chip.on { color: var(--ink); font-weight: 600; background: var(--accent-soft); border-color: var(--accent); }
+.wk-chip b { font-size: 12px; font-weight: 600; color: var(--muted); }
+.wk-chip.hot b { color: var(--wait); }
+.wk-chip.empty:not(.on) { opacity: 0.5; }
+.wk-chips small { margin-left: auto; color: var(--muted); font-size: 12px; }
+.wk-list, .wk-main { grid-row: 3; }
+.wk-list { grid-column: 1; }
+.wk-main { grid-column: 2; }
+.wk-foot { grid-row: 4; }
+.wb.in, .threads.in { grid-column: 1 / -1; grid-row: 2 / 4; }

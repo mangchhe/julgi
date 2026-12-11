@@ -214,7 +214,7 @@ export default function Board({ rows, onOpen, onAnswer, onRead, onPress, onPr, o
               </div>
             </>
           )}
-          <Hint text={embedded ? tr`↑↓ 고르기 · Enter 칸으로 (글이 있으면 답 보내기) · 1–9 고르기 · ⌘⌫ 읽음 · Tab PR·티켓 · Esc 닫기` : tr`↑↓ 고르기 · Enter 칸으로 (글이 있으면 답 보내기) · 1–9 고르기 · ⌘⌫ 읽음 · ⌘R 또는 Esc 닫기`} />
+          <Hint text={embedded ? tr`↑↓ 고르기 · Enter 칸으로 (글이 있으면 답 보내기) · 1–9 고르기 · ⌘⌫ 읽음 · Tab 다음 탭 · Esc 닫기` : tr`↑↓ 고르기 · Enter 칸으로 (글이 있으면 답 보내기) · 1–9 고르기 · ⌘⌫ 읽음 · ⌘R 또는 Esc 닫기`} />
         </div>
       </div>
   );
