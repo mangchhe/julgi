@@ -2149,6 +2149,8 @@ export default function App() {
         chosen: target.kind === "item" ? target.item.session.id : "new",
         repo: target.kind === "item" ? target.item.session.repo : repoOf(target.cwd),
         rank: note.rank,
+        // 새 줄기 폴더를 어떻게 정했나 (Send.tsx의 Place). 이어 간 것이면 없다
+        place: target.kind === "new" ? (note.place ?? null) : undefined,
         how: note.by?.includes("이 넘김") ? "session" : note.by === tr("내가 고름") ? "me" : note.ask ? "model" : target.kind === "item" ? "text" : "none", // i18n-ok
         ask: note.ask,
       }),

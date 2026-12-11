@@ -15,7 +15,9 @@ export type Target = { kind: "item"; item: Item } | { kind: "new"; cwd: string; 
 /** span: 이 일이 걸친 레포들. 둘이 넘으면 새 세션을 조율자로 세운다 */
 /** ask: 모델에게 물었다면 그 물음과 답. 평가 때 다시 돌린다 */
 /** late: 모델에게 묻느라 상자를 먼저 닫고 뒤에서 보냈다. 내가 던진 일이다(알아서 띄운 세션으로 적지 않는다) */
-export type RouteNote = { top?: string; rank: number; asked?: string; by?: string; brain?: Note[]; span?: string[]; big?: boolean; ask?: RouteCase; late?: boolean };
+/** place: 새 줄기 폴더를 어떻게 정했나. model-repo 모델이 짚은 레포 · text-match 글자로 맞은 레포 · ticket-project 티켓 키의 프로젝트 · base 기본 폴더 · current-pane 지금 칸 · new-project 새로 만든 폴더 */
+export type Place = "model-repo" | "text-match" | "ticket-project" | "base" | "current-pane" | "new-project";
+export type RouteNote = { top?: string; rank: number; asked?: string; by?: string; brain?: Note[]; span?: string[]; big?: boolean; ask?: RouteCase; late?: boolean; place?: Place };
 
 type Props = {
   items: Item[];
@@ -66,7 +68,7 @@ export default function Send({ items, openIds, cwd, folders, base, notes, misses
   useEffect(() => void (draft = message), [message]);
   const [sel, setSel] = useState(0);
   const [asking, setAsking] = useState(false);
-  const [asked, setAsked] = useState<{ item?: Item; why: string; cwd?: string; failed?: boolean } | null>(null);
+  const [asked, setAsked] = useState<{ item?: Item; why: string; cwd?: string; repo?: string; failed?: boolean } | null>(null);
   const [record, setRecord] = useState("");
   // 내가 후보를 직접 골랐는가. 안 골랐으면 Enter는 "알아서 보내라"는 뜻이다
   const [touched, setTouched] = useState(false);
@@ -128,23 +130,26 @@ export default function Send({ items, openIds, cwd, folders, base, notes, misses
   const sure = confident(ranked);
   // 새로 열 곳: 글에 맞는 레포, 기본 폴더, 지금 칸의 폴더 순. 고르지 않아도 맨 위가 Julgi의 선택이다
   const fresh = useMemo(() => {
-    const best = rankFolders(routeText, folders)[0]?.folder;
+    const first = rankFolders(routeText, folders)[0];
+    const best = first?.folder;
     const top = shown[0]?.item;
-    const rows: { cwd: string; label: string; join?: Item; make?: boolean }[] = [];
-    if (wantsProject && root) rows.push({ cwd: `${root}/${proj}`, label: tr`+ 새 프로젝트 · 폴더를 만들고 연다`, make: true });
+    const rows: { cwd: string; label: string; join?: Item; make?: boolean; place?: Place }[] = [];
+    if (wantsProject && root) rows.push({ cwd: `${root}/${proj}`, label: tr`+ 새 프로젝트 · 폴더를 만들고 연다`, make: true, place: "new-project" });
     // 줄기는 맞는데 글이 다른 레포를 가리키면, 그 줄기에 그 레포의 세션을 더할 수 있다
     if (best && top && best.repo !== top.session.repo) rows.push({ cwd: best.cwd, label: tr`+ "${top.name}" 줄기에 ${best.repo} 세션 더하기`, join: top });
     const seen = new Set<string>();
-    const tp = best ? undefined : ticketPlace?.(message);
-    for (const [dir, label] of [
-      [best?.cwd, tr`+ 새 줄기 · ${best?.repo}`],
-      [tp?.cwd, tr`+ 새 줄기 · ${tp?.repo} (${tp?.key} 프로젝트 일을 하던 곳)`],
-      [base, tr`+ 새 줄기 · 기본 폴더`],
-      [cwd, tr`+ 새 줄기 · ${repoOf(cwd)}`],
-    ] as [string | undefined, string][]) {
+    // 글자로 맞은 레포가 있어도 티켓 프로젝트 줄은 둔다. 모델이 레포를 비우면 글자 맞춤 대신 이것을 쓴다
+    const tp = ticketPlace?.(message);
+    for (const [dir, label, place] of [
+      // 레포 이름이 글에 안 나오고 세션 제목에서만 맞은 것은 추측이다
+      [best?.cwd, first?.named ? tr`+ 새 줄기 · ${best?.repo}` : tr`+ 새 줄기 · ${best?.repo} (추측)`, "text-match"],
+      [tp?.cwd, tr`+ 새 줄기 · ${tp?.repo} (${tp?.key} 프로젝트 일을 하던 곳)`, "ticket-project"],
+      [base, tr`+ 새 줄기 · 기본 폴더`, "base"],
+      [cwd, tr`+ 새 줄기 · ${repoOf(cwd)}`, "current-pane"],
+    ] as [string | undefined, string, Place][]) {
       if (!dir || seen.has(dir)) continue;
       seen.add(dir);
-      rows.push({ cwd: dir, label });
+      rows.push({ cwd: dir, label, place });
     }
     return rows;
   }, [message, routeText, folders, shown, base, cwd, wantsProject, proj, root, ticketPlace]);
@@ -167,15 +172,15 @@ export default function Send({ items, openIds, cwd, folders, base, notes, misses
       // 폴더를 만들고 git init까지 한 뒤 그 폴더에서 연다. 이미 있는 이름이면 만들지 않고 알린다
       draft = text;
       return void invoke<string>("project_make", { root, name: proj }).then(
-        (made) => ((draft = ""), onSend({ kind: "new", cwd: made }, text, note, false)),
+        (made) => ((draft = ""), onSend({ kind: "new", cwd: made }, text, { ...note, place: "new-project" }, false)),
         (e) => setAsked({ why: tr`폴더를 만들지 못했다: ${String(e).slice(0, 80)}`, failed: true }),
       );
     }
-    onSend({ kind: "new", cwd: fresh[at - shown.length].cwd, join: fresh[at - shown.length].join }, text, note, false);
+    onSend({ kind: "new", cwd: row.cwd, join: row.join }, text, { ...note, place: row.place }, false);
   };
 
   /** 글자로는 애매할 때 작은 모델에게 묻는다. 글자가 안 겹친 최근 줄기도 후보에 넣는다. 묻지 못하면 null */
-  const ask = async (): Promise<{ item?: Item; cwd?: string; brain: Note[] } | null> => {
+  const ask = async (): Promise<{ item?: Item; cwd?: string; brain: Note[]; repo: string } | null> => {
     const text = routeText.trim();
     if (!text || asking) return null;
     setAsking(true);
@@ -192,14 +197,16 @@ export default function Send({ items, openIds, cwd, folders, base, notes, misses
       asked4.current = { prompt, pool: pool.map((item) => item.session.id), pick: typeof answer.pick === "number" ? (pool[answer.pick]?.session.id ?? "new") : "new", repo: answer.repo ?? "", model: modelFor("route") };
       const item = typeof answer.pick === "number" ? pool[answer.pick] : undefined;
       const cwd = item ? undefined : folders.find((f) => f.repo === answer.repo)?.cwd;
-      setAsked({ item, why: answer.why ?? "", cwd });
-      setSel(item ? 0 : MAX); // 맞는 게 없다고 하면 새 세션 쪽으로
+      setAsked({ item, why: answer.why ?? "", cwd, repo: answer.repo ?? "" });
+      // 맞는 게 없다고 하면 새 세션 쪽으로. 레포를 비웠으면 글자로 맞춘 레포가 아니라 Enter가 실제로 갈 줄(티켓 프로젝트나 기본 폴더)을 밝힌다
+      const outside = !item && !cwd ? fresh.findIndex((row) => !row.join && !row.make && row.place !== "text-match") : -1;
+      setSel(item ? 0 : outside >= 0 ? shown.length + outside : MAX);
       setAsking(false);
       const brain = (answer.notes ?? []).map((n) => shelf[n]).filter(Boolean).slice(0, 4);
       picked4.current = brain;
       span.current = item ? [] : (answer.span ?? []).filter((name) => folders.some((f) => f.repo === name));
       big.current = answer.size === "큼"; // 모델의 답에서 읽는 값 i18n-ok
-      return { item, cwd, brain };
+      return { item, cwd, brain, repo: answer.repo ?? "" };
     } catch (e) {
       setAsked({ why: tr`묻지 못했다: ${String(e).slice(0, 80)}`, failed: true });
       setAsking(false);
@@ -221,6 +228,8 @@ export default function Send({ items, openIds, cwd, folders, base, notes, misses
     let item = sure ? ranked[0].item : asked?.item;
     let viaModel = !sure && !!asked?.item;
     let cwd = asked?.cwd;
+    // 모델이 답했는가(묻지 못한 것과 다르다). 답했는데 레포를 비웠으면 레포 밖 일이다
+    let answered = !!asked && !asked.failed;
     let late = false;
     if (!sure && !asked) {
       // 물어보는 몇 초를 기다리게 하지 않는다. 상자를 닫고 뒤에서 정해서 보낸다
@@ -232,13 +241,17 @@ export default function Send({ items, openIds, cwd, folders, base, notes, misses
       item = answer ? answer.item : ranked[0]?.item;
       viaModel = !!answer?.item;
       cwd = answer?.cwd;
+      answered = !!answer;
     }
     const note: RouteNote = { top: ranked[0]?.item.session.id, rank: item ? ranked.findIndex((c) => c.item === item) : -1, asked: viaModel ? item?.session.id : undefined, by: viaModel ? tr`모델이 고름` : item ? tr`글자로 맞음` : tr`이어 갈 줄기가 없어서`, brain: picked4.current, span: span.current, big: big.current, ask: asked4.current };
     draft = "";
     if (item) return onSend({ kind: "item", item }, text, note, hot(item.session.tokens), late);
-    // 새 줄기를 열 곳: 모델이 짚은 레포, 없으면 글자로 맞은 레포, 그것도 없으면 기본 폴더
-    const place = fresh.find((row) => !row.join && !row.make) ?? fresh[0];
-    onSend({ kind: "new", cwd: cwd ?? place.cwd }, text, note, false, late);
+    // 새 줄기를 열 곳. 모델이 레포를 짚었으면 거기. 모델이 답했는데 레포를 비웠으면 글자 맞춤은 쓰지 않는다:
+    // 티켓 키의 프로젝트, 없으면 기본 폴더. 모델에게 묻지 못했을 때만 글자로 맞은 레포(문턱을 넘은 것)를 쓴다
+    if (cwd) return onSend({ kind: "new", cwd }, text, { ...note, place: "model-repo" }, false, late);
+    const rows = fresh.filter((row) => !row.join && !row.make);
+    const place = (answered ? rows.find((row) => row.place !== "text-match") : rows[0]) ?? rows[0] ?? fresh[0];
+    onSend({ kind: "new", cwd: place.cwd }, text, { ...note, place: place.place }, false, late);
   };
 
   useEffect(() => void (go && auto()), []); // eslint-disable-line react-hooks/exhaustive-deps

@@ -1,5 +1,5 @@
 // 보내기: 친 글이 어느 줄기 이야기인지 글자로 맞춰 본다. 모델을 쓰지 않아 즉시 끝난다.
-import { Folder, Item, linkLabel } from "./model";
+import { type Folder, type Item, linkLabel } from "./model";
 
 /** strong: 글에 그 줄기를 콕 집는 것(티켓·PR 번호, 줄기 이름 그대로)이 들어 있다. 낱말이 겹친 것과는 다르다 */
 export type Candidate = { item: Item; score: number; reasons: string[]; strong?: boolean };
@@ -67,24 +67,31 @@ export function rank(message: string, items: Item[], openIds: Set<string>): Cand
     .sort((a, b) => Number(!!b.strong) - Number(!!a.strong) || b.score - a.score);
 }
 
-/** 새 줄기를 어느 레포에서 열지 글자로 맞춘다. 레포 이름에서 맞으면 그 레포의 세션 제목에서 맞은 것보다 세다 */
-export function rankFolders(message: string, folders: Folder[]): { folder: Folder; score: number }[] {
+/**
+ * 새 줄기를 어느 레포에서 열지 글자로 맞춘다. 레포 이름에서 맞으면 그 레포의 세션 제목에서 맞은 것보다 세다.
+ * 레포 이름이 글에 나오면 인정한다(named). 세션 제목에서만 맞은 것은 다른 낱말 두 개 넘게 맞았을 때만 인정한다:
+ * "정리", "확인" 같은 흔한 낱말 하나로 세션이 많은 레포가 1등이 되어, 레포와 상관없는 글이 그 레포에서 열렸다
+ */
+export function rankFolders(message: string, folders: Folder[]): { folder: Folder; score: number; named: boolean }[] {
   const query = words(message);
   const hays = folders.map((f) => [f.repo.toLowerCase(), f.text.toLowerCase()] as const);
   return folders
     .map((folder, i) => {
       const hits = new Map<string, number>();
+      let named = false;
       for (const { word, origin, strength } of query) {
         const inName = hays[i][0].includes(word);
         if (!inName && !hays[i][1].includes(word)) continue;
+        if (inName) named = true;
         const found = hays.filter(([name, text]) => name.includes(word) || text.includes(word)).length;
         const value = (inName ? 3 : 1) * strength * Math.log(1 + folders.length / found);
         hits.set(origin, Math.max(hits.get(origin) ?? 0, value));
       }
-      return { folder, score: [...hits.values()].reduce((a, b) => a + b, 0) };
+      return { folder, score: [...hits.values()].reduce((a, b) => a + b, 0), named, words: hits.size };
     })
-    .filter((c) => c.score > 0)
-    .sort((a, b) => b.score - a.score);
+    .filter((c) => c.score > 0 && (c.named || c.words >= 2))
+    .map(({ folder, score, named }) => ({ folder, score, named }))
+    .sort((a, b) => Number(b.named) - Number(a.named) || b.score - a.score);
 }
 
 /**

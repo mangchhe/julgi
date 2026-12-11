@@ -31,4 +31,5 @@ export default {
   "이름을 적는다": "name",
   "폴더 이름이 아직 없다. 오른쪽 칸에 이름을 적고 Enter를 누른다. 폴더 이름은 나중에 바꾸면 세션이 끊기므로 먼저 정한다.": "No folder name yet. Type one in the box on the right and press Enter. Renaming the folder later would cut the session off, so decide it first.",
   "+ 새 줄기 · {0} ({1} 프로젝트 일을 하던 곳)": "+ New stem · {0} (where {1}'s project work happened)",
+  "+ 새 줄기 · {0} (추측)": "+ New thread · {0} (guess)",
 } as Record<string, string>;
