@@ -117,7 +117,7 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
     });
   });
 
-  // 번호는 묶음(레포) 안에서 센다: ⌘1–9가 지금 묶음의 세션, ⌃1–9가 묶음
+  // 번호는 목록 위에서부터 센다(⌘1–9). 묶음 제목의 ⌃ 번호는 레포 묶음(⌃1–9)
   const numbered = openGroups(open, tasks, repoOf);
   const common = commonModel(open.map((o) => (o.sessionId ? byId.get(o.sessionId)?.model : undefined)));
   return (
