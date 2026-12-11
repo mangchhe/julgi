@@ -27,4 +27,11 @@ export default {
   "버림": "Drop",
   "환경 칸을 두 번 눌러 적용을 적는다(✓를 두 번 누르면 되돌린다) · 줄을 누르면 SQL 전체 · Julgi는 SQL을 실행하지 않는다 · 1–5 탭 · Esc 닫기": "Press an environment cell twice to record it ran (twice on ✓ to undo) · click a row for the full SQL · Julgi never runs SQL · 1–5 tabs · Esc close",
   "복사": "Copy",
+  "티켓 없음": "No ticket",
+  "버전별": "By version",
+  "티켓별": "By ticket",
+  "티켓 화면으로": "Open the ticket",
+  "{0}에 돌릴 것": "to run on {0}",
+  "{0}의 SQL {1}개": "{1} SQL from {0}",
+  "요청용 복사": "Copy for request",
 } as Record<string, string>;

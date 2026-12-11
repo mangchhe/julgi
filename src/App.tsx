@@ -4433,6 +4433,8 @@ export default function App() {
                   else if (s) openSession(s);
                 }}
                 nameOf={(id) => nameOf("c:" + id)}
+                ticketOf={(id) => ticketOfSession(id)}
+                onTicket={(key) => setTicketShown(key)}
                 onCopy={(text, what) => void navigator.clipboard.writeText(text).then(() => say(tr`복사했다 · ${what}`), () => say(tr`복사하지 못했다`))}
               />
               );

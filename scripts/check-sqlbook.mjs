@@ -61,3 +61,33 @@ console.log("sqlbook ok");
   assert.deepEqual(envsOf(xs, "int, stage, prod", ["dev"]), ["int", "stage", "prod", "dev"]);
   console.log("sql bundle ok");
 }
+
+// 문장 풀이: 표와 무엇을, 그리고 되돌리기 어려운 것
+{
+  const { explain } = await import("../src/sqlbook.ts");
+  const acts = explain(`-- 환불
+ALTER TABLE refund ADD COLUMN rounded_amount DECIMAL(12, 0) NOT NULL DEFAULT 0, DROP COLUMN old_amount;
+CREATE UNIQUE INDEX idx_refund_order ON refund (order_id);
+UPDATE refund SET rounded_amount = ROUND(amount) WHERE rounded_amount = 0;
+DELETE FROM coupon_log;
+INSERT INTO coupon (id, name) VALUES (1, 'a'), (2, 'b');
+CREATE TABLE coupon_rule (id BIGINT, name VARCHAR(20), PRIMARY KEY (id));`);
+  assert.deepEqual(acts.map((a) => [a.kind, a.table]), [["danger", "refund"], ["schema", "refund"], ["data", "refund"], ["danger", "coupon_log"], ["data", "coupon"], ["schema", "coupon_rule"]]);
+  assert.equal(acts[0].what, "+ rounded_amount decimal(12, 0), − old_amount");
+  assert.equal(acts[1].what, "+ 유일 색인 (order_id)");
+  assert.equal(acts[4].what, "행 2개 추가");
+  console.log("sql explain ok");
+}
+
+// 요청용 복사: 제목, 그다음 배포 전 → 배포 후 차례. 이미 어느 환경에 돌렸어도 넣고, 확인 전·버린 것은 뺀다
+{
+  const { requestText } = await import("../src/sqlbook.ts");
+  const xs = fold([
+    { op: "add", at: 1, id: "a", sql: "UPDATE t SET x = 1 WHERE id = 2", note: "보정", phase: "after" },
+    { op: "add", at: 2, id: "b", sql: "ALTER TABLE t ADD y INT;", note: "", phase: "before" },
+    { op: "mark", at: 3, id: "b", env: "int" },
+    { op: "add", at: 4, id: "c", sql: "DELETE FROM t", note: "", phase: "", draft: true },
+  ]);
+  assert.equal(requestText("acme · ABC-1", xs), "-- acme · ABC-1\n\n-- b (before)\nALTER TABLE t ADD y INT;\n\n-- a · 보정 (after)\nUPDATE t SET x = 1 WHERE id = 2;");
+  console.log("sql request ok");
+}

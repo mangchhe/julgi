@@ -3,7 +3,7 @@ import sqlLang from "highlight.js/lib/languages/sql";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { tr } from "./i18n";
 import { ago } from "./model";
-import { SqlEvent, SqlItem, SqlPhase, bundleFor, drafts, isProd, newId, pending, todoFor } from "./sqlbook";
+import { SqlEvent, SqlItem, SqlPhase, bundleFor, drafts, explain, isProd, newId, pending, requestText, todoFor } from "./sqlbook";
 
 hljs.registerLanguage("sql", sqlLang);
 
@@ -26,6 +26,9 @@ type Props = {
   onSession: (sessionId: string) => void;
   nameOf: (sessionId: string) => string;
   onCopy: (text: string, what: string) => void;
+  /** 담은 세션의 티켓 키(있으면). 티켓별로 묶는 데 쓴다 */
+  ticketOf: (sessionId: string) => string | undefined;
+  onTicket: (key: string) => void;
 };
 
 /**
@@ -33,7 +36,10 @@ type Props = {
  * 환경 칸을 누르면 "그 환경에 돌렸다"를 적는다(한 번 더 눌러 확인). ✓를 다시 누르면 되돌린다.
  * 확인 전(답에서 저절로 주운 것)은 맞다/버림으로 정리하고, 환경마다 안 돌린 것을 차례대로 한 덩어리로 복사한다
  */
-export default function SqlView({ repos, repo, onRepo, items, envs, filter, onFilter, onEvent, onSession, nameOf, onCopy }: Props) {
+export default function SqlView({ repos, repo, onRepo, items, envs, filter, onFilter, onEvent, onSession, nameOf, onCopy, ticketOf, onTicket }: Props) {
+  // 묶는 기준: 버전(릴리스) 또는 티켓. 티켓별로 보면 요청할 때 그 티켓의 SQL을 한 번에 복사한다
+  const [by, setBy] = useState<"ver" | "ticket">(() => (localStorage.getItem("julgi.sqlBy") === "ticket" ? "ticket" : "ver"));
+  const pickBy = (v: "ver" | "ticket") => (localStorage.setItem("julgi.sqlBy", v), setBy(v));
   const [showDropped, setShowDropped] = useState(false);
   const [openId, setOpenId] = useState("");
   // 환경 칸 두 번 누르기: 처음 누른 칸을 기억한다. 3초 지나면 잊는다
@@ -52,7 +58,13 @@ export default function SqlView({ repos, repo, onRepo, items, envs, filter, onFi
   const live = items.filter((i) => showDropped || !i.dropped);
   const prodEnv = envs.find(isProd);
   const shown = live.filter((i) => (filter === "all" ? true : filter === "draft" ? i.draft && !i.dropped : !i.dropped && !i.draft && !i.applied[filter.slice(4)]));
-  const vers = [...new Set(shown.map((i) => i.ver))].sort((a, b) => (a === "next" ? -1 : b === "next" ? 1 : b.localeCompare(a, undefined, { numeric: true })));
+  const NONE = tr`티켓 없음`;
+  const groupOf = (i: SqlItem) => (by === "ver" ? i.ver : ((i.by && ticketOf(i.by)) ?? NONE));
+  // 버전: next가 맨 위, 그다음 최근 버전. 티켓: 최근에 담은 것이 있는 티켓부터, 티켓 없음은 맨 끝
+  const latest = (g: string) => Math.max(...shown.filter((i) => groupOf(i) === g).map((i) => i.at));
+  const vers = [...new Set(shown.map(groupOf))].sort((a, b) =>
+    by === "ver" ? (a === "next" ? -1 : b === "next" ? 1 : b.localeCompare(a, undefined, { numeric: true })) : a === NONE ? 1 : b === NONE ? -1 : latest(b) - latest(a),
+  );
   const wait = pending(items);
   const toConfirm = drafts(items);
   const nextCount = items.filter((i) => i.ver === "next" && !i.dropped).length;
@@ -112,6 +124,14 @@ export default function SqlView({ repos, repo, onRepo, items, envs, filter, onFi
             <b>{f === "all" ? "" : f === "draft" ? toConfirm.length || "" : todoFor(items, f.slice(4)).length || ""}</b>
           </button>
         ))}
+        <span className="set-seg sq-by">
+          <button type="button" tabIndex={-1} className={by === "ver" ? "on" : ""} onClick={() => pickBy("ver")}>
+            {tr`버전별`}
+          </button>
+          <button type="button" tabIndex={-1} className={by === "ticket" ? "on" : ""} onClick={() => pickBy("ticket")}>
+            {tr`티켓별`}
+          </button>
+        </span>
         <label className="sq-dropped">
           <input type="checkbox" checked={showDropped} onChange={(e) => setShowDropped(e.target.checked)} /> {tr`버림 포함`}
         </label>
@@ -157,19 +177,59 @@ export default function SqlView({ repos, repo, onRepo, items, envs, filter, onFi
         </div>
         {!shown.length && <div className="wk-empty">{items.length ? tr`이 거르기에 맞는 SQL이 없다` : tr`이 레포의 장부가 비어 있다. 세션이 julgi sql add로 담거나, 위의 + SQL 추가로 넣는다`}</div>}
         {vers.map((ver) => (
-          <details key={ver} className="sq-ver" open={ver === "next" || vers.length === 1}>
+          <details key={by + ver} className="sq-ver" open={by === "ticket" ? ver !== NONE || vers.length === 1 : ver === "next" || vers.length === 1}>
             <summary>
-              {ver === "next" ? tr`next (다음 릴리스)` : ver} <small>{shown.filter((i) => i.ver === ver).length}</small>
+              {by === "ticket" && ver !== NONE ? (
+                <a onClick={(e) => (e.preventDefault(), onTicket(ver))} title={tr`티켓 화면으로`}>
+                  {ver}
+                </a>
+              ) : ver === "next" ? (
+                tr`next (다음 릴리스)`
+              ) : (
+                ver
+              )}{" "}
+              <small>{shown.filter((i) => groupOf(i) === ver).length}</small>
+              {/* 요청용 복사: 이 묶음에서 지금 보이는 것(확인 전·버린 것 빼고)을 돌릴 차례대로 한 덩어리로 */}
+              {shown.some((i) => groupOf(i) === ver && !i.draft && !i.dropped) && (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className="sq-copyall"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    const list = shown.filter((i) => groupOf(i) === ver);
+                    const title = `${repo} · ${by === "ticket" ? ver : ver === "next" ? "next" : ver}${filter.startsWith("env:") ? ` · ${tr`${filter.slice(4)}에 돌릴 것`}` : ""}`;
+                    onCopy(requestText(title, list), tr`${ver}의 SQL ${list.filter((i) => !i.draft && !i.dropped).length}개`);
+                  }}
+                >
+                  {tr`요청용 복사`}
+                </button>
+              )}
             </summary>
             {shown
-              .filter((i) => i.ver === ver)
+              .filter((i) => groupOf(i) === ver)
               .map((i) => (
                 <div key={i.id} className={"sq-item" + (i.dropped ? " dropped" : "") + (openId === i.id ? " open" : "")}>
                   <div className="sq-row" onClick={() => setOpenId(openId === i.id ? "" : i.id)}>
                     <span className="sq-note">
                       {i.draft && <em className="sq-draft">{tr`확인 전`}</em>}
                       {i.note || i.sql.split("\n").find((l) => l.trim() && !l.trim().startsWith("--")) || i.sql}
+                      {/* 문장마다 어느 표에 무엇을 하는지. 되돌리기 어려운 것은 붉게 */}
+                      <span className="sq-acts-line">
+                        {explain(i.sql).map((a, n) => (
+                          <span key={n} className={"sq-act " + a.kind}>
+                            {a.table && <b>{a.table}</b>}
+                            {a.what}
+                          </span>
+                        ))}
+                      </span>
                       <small>
+                        {by === "ver" && i.by && ticketOf(i.by) && (
+                          <a onClick={(e) => (e.stopPropagation(), onTicket(ticketOf(i.by!)!))}>
+                            {ticketOf(i.by)}
+                            {" · "}
+                          </a>
+                        )}
                         {i.id}
                         {i.by && (
                           <a onClick={(e) => (e.stopPropagation(), onSession(i.by!))} title={tr`담은 세션으로 간다`}>

@@ -104,6 +104,58 @@ export const bundleFor = (items: SqlItem[], env: string) =>
     .map((i) => `-- ${i.id}${i.note ? ` · ${i.note}` : ""}${i.phase ? ` (${i.phase})` : ""} [${i.ver}]\n${i.sql.trim().replace(/;?\s*$/, ";")}`)
     .join("\n\n");
 
+/**
+ * 문장 하나가 무엇을 하는지 한 토막으로: 어느 표에, 무엇을. kind: schema 구조 변경, data 행 변경, danger 되돌리기 어려운 것(표·열 지움, 조건 없는 UPDATE·DELETE, TRUNCATE).
+ * ponytail: 정규식으로 가르는 거친 판정이다. 문자열 안의 ;나 프로시저 본문은 잘못 자른다. 모르는 문장은 첫 낱말만 보여 준다
+ */
+export type SqlAct = { kind: "schema" | "data" | "danger"; table: string; what: string };
+const ident = (s = "") => s.replace(/[`"[\]]/g, "");
+export function explain(sql: string): SqlAct[] {
+  const body = sql.replace(/--[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  return body
+    .split(";")
+    .map((x) => x.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .map((st): SqlAct => {
+      const T = "([`\"\\[\\]\\w.]+)";
+      let m: RegExpMatchArray | null;
+      if ((m = st.match(new RegExp(`^alter table ${T} (.*)$`, "i")))) {
+        const table = ident(m[1]);
+        const parts = m[2].split(/,(?![^(]*\))/).map((x) => x.trim());
+        const what = parts.map((x) => {
+          let c: RegExpMatchArray | null;
+          if ((c = x.match(/^add (?:column )?(?:if not exists )?([`"\w]+) (\w+(?:\([^)]*\))?)/i)) && !/^(index|key|unique|primary|constraint|foreign)$/i.test(ident(c[1]))) return `+ ${ident(c[1])} ${c[2].toLowerCase()}`;
+          if ((c = x.match(/^add (?:unique )?(?:index|key) ([`"\w]+)?\s*\(([^)]*)\)/i))) return `+ 색인 (${ident(c[2])})`; // i18n-ok
+          if ((c = x.match(/^drop (?:column )?(?:if exists )?([`"\w]+)$/i))) return `− ${ident(c[1])}`;
+          if ((c = x.match(/^(?:modify|alter|change) (?:column )?([`"\w]+)/i))) return `~ ${ident(c[1])}`;
+          if ((c = x.match(/^rename (?:column )?([`"\w]+) to ([`"\w]+)/i))) return `${ident(c[1])} → ${ident(c[2])}`;
+          if ((c = x.match(/^rename to ([`"\w.]+)/i))) return `→ ${ident(c[1])}`;
+          return x.split(" ").slice(0, 3).join(" ");
+        });
+        return { kind: parts.some((x) => /^drop (?!index|key|constraint|foreign|primary)/i.test(x)) ? "danger" : "schema", table, what: what.join(", ") };
+      }
+      if ((m = st.match(new RegExp(`^create table (?:if not exists )?${T}\\s*\\(`, "i")))) return { kind: "schema", table: ident(m[1]), what: `새 표 (열 ${st.split(/,(?![^(]*\))/).length}개)` }; // i18n-ok
+      if ((m = st.match(new RegExp(`^create (unique )?index ([\\w\`"]+) on ${T}\\s*\\(([^)]*)\\)`, "i")))) return { kind: "schema", table: ident(m[3]), what: `+ ${m[1] ? "유일 " : ""}색인 (${ident(m[4])})` }; // i18n-ok
+      if ((m = st.match(new RegExp(`^drop table (?:if exists )?${T}`, "i")))) return { kind: "danger", table: ident(m[1]), what: "표 지움" }; // i18n-ok
+      if ((m = st.match(new RegExp(`^drop index ([\\w\`"]+)(?: on ${T})?`, "i")))) return { kind: "schema", table: ident(m[2] ?? ""), what: `− 색인 ${ident(m[1])}` }; // i18n-ok
+      if ((m = st.match(new RegExp(`^truncate (?:table )?${T}`, "i")))) return { kind: "danger", table: ident(m[1]), what: "행 전부 지움" }; // i18n-ok
+      if ((m = st.match(new RegExp(`^insert (?:ignore )?into ${T}`, "i")))) {
+        const rows = (st.match(/\)\s*,\s*\(/g)?.length ?? 0) + 1;
+        return { kind: "data", table: ident(m[1]), what: /\bselect\b/i.test(st) ? "행 추가 (SELECT로)" : `행 ${rows}개 추가` }; // i18n-ok
+      }
+      if ((m = st.match(new RegExp(`^update ${T} set (.*?)(?: where (.*))?$`, "i")))) {
+        const cols = [...m[2].matchAll(/([`"\w.]+)\s*=/g)].map((c) => ident(c[1]).split(".").pop()).join(", ");
+        return m[3] ? { kind: "data", table: ident(m[1]), what: `고침: ${cols} · 조건 ${m[3].slice(0, 40)}` } : { kind: "danger", table: ident(m[1]), what: `조건 없이 전부 고침: ${cols}` }; // i18n-ok
+      }
+      if ((m = st.match(new RegExp(`^delete from ${T}(?: where (.*))?$`, "i")))) return m[2] ? { kind: "data", table: ident(m[1]), what: `지움 · 조건 ${m[2].slice(0, 40)}` } : { kind: "danger", table: ident(m[1]), what: "조건 없이 전부 지움" }; // i18n-ok
+      return { kind: /^(drop|truncate)\b/i.test(st) ? "danger" : "schema", table: "", what: st.split(" ").slice(0, 4).join(" ") };
+    });
+}
+
+/** 요청하기 좋게 한 덩어리로: 머리에 제목, 그다음 돌릴 차례대로 SQL(배포 전 → 시점 없음 → 배포 후, 담은 순서) */
+export const requestText = (title: string, items: SqlItem[]) =>
+  [`-- ${title}`, ...todoFor(items.map((i) => ({ ...i, applied: {} })), "").map((i) => `\n-- ${i.id}${i.note ? ` · ${i.note}` : ""}${i.phase ? ` (${i.phase})` : ""}\n${i.sql.trim().replace(/;?\s*$/, ";")}`)].join("\n");
+
 export const newId = () => "q" + Math.random().toString(36).slice(2, 7);
 
 export const loadSql = async (repo: string) => parse(await invoke<string | null>("data_read", { name: sqlFile(repo) }).catch(() => null));
