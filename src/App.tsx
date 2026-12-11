@@ -3439,7 +3439,7 @@ export default function App() {
       }
       // 번호와 넘겨 보기는 내가 상대하는 세션만 센다. 일감을 맡은 세션은 조율 세션에 딸린 것이라 뺀다
       // 왼쪽 목록에 보이는 차례(레포 묶음 순, 일감 세션 뺌). ⌘⇧[ ]가 이 차례를 돈다
-      const tops = openGroups(open, tasksRef.current, repoOfOpen).flatMap((g) => g.keys);
+      const tops = openGroups(open, tasksRef.current, repoOfOpen, panes).flatMap((g) => g.keys);
       let handled = true;
       if (cmd && e.code === "KeyK") setOverlay(overlay === "palette" ? null : "palette");
       // ⌥⌘L: 보내기 상자를 열고 macOS 받아쓰기를 시작한다. 말이 끝나면 Enter
@@ -3491,7 +3491,7 @@ export default function App() {
       }
       // Orca와 같은 짜임: ⌘1–9 레포 묶음(워크스페이스)을 골라 그 세션들을 칸에 띄운다 · ⌃1–9 지금 묶음 안의 N번째 세션(탭)
       else if ((cmd || (e.ctrlKey && !e.metaKey && !e.altKey)) && !e.shiftKey && /^Digit[1-9]$/.test(e.code)) {
-        const groups = openGroups(open, tasksRef.current, repoOfOpen);
+        const groups = openGroups(open, tasksRef.current, repoOfOpen, panes);
         const n = Number(e.code.slice(5)) - 1;
         if (!e.ctrlKey) {
           if (groups[n]) enterRepo(groups[n].repo);
@@ -3977,7 +3977,7 @@ export default function App() {
         ref={panesEl}
         style={zoom ? undefined : { gridTemplateColumns: widths.map((w) => `minmax(0, ${w}fr)`).join(" ") }}
       >
-        {(() => { const groups = openGroups(open, tasks, repoOfOpen); return panes.map((pk, i) => {
+        {(() => { const groups = openGroups(open, tasks, repoOfOpen, panes); return panes.map((pk, i) => {
           const o = open.find((x) => x.key === pk);
           // 열림에 없는 키를 가리키는 칸은 빈 칸으로 그린다 (사용자 이름만 뜬 빈 터미널이 되지 않게)
           const key = o ? pk : null;

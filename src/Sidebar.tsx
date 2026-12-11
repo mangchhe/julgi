@@ -98,14 +98,17 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
   // PR에 일이 생긴 세션도 일하는 중이 아니면 내 차례로 본다
   const rankOf = (key: string) => (dead.includes(key) ? 2 : waiting(states[key]) || (prNews[key] && states[key]?.state !== "run") ? 0 : states[key]?.state === "run" || states[key]?.state === "hold" ? 1 : 2);
   // 번호(⌃1–⌃9)는 일감을 맡은 세션을 빼고 매긴다
-  // 번호는 연 순서대로 세션에 붙는다. 칸에 띄워도 바뀌지 않는다(칸 머리에 같은 번호가 보인다)
+  // 번호는 묶음 안에서 칸에 뜬 자리를 따른다(칸 머리에 같은 번호가 보인다). 칸 밖의 것은 그 뒤로 연 순서
   const tops = open.filter((o) => !jobOf.has(o.sessionId ?? "")).map((o, i) => ({ o, i, rank: rankOf(o.key) }));
   const counts = [0, 1].map((rank) => tops.filter((r) => r.rank === rank).length);
   // 레포별로 묶는다. 레포 순서는 처음 연 순서라 상태가 바뀌어도 줄이 뛰지 않는다. 찾을 때 프로젝트부터 떠올리기 때문이다
   const repoOfTop = repoOf;
   const repoShown = shown.map((k) => open.find((o) => o.key === k)).filter((o): o is Open => !!o).map(repoOf);
   const repoOrder = [...new Set(tops.map((t) => repoOfTop(t.o)))];
-  tops.sort((a, b) => repoOrder.indexOf(repoOfTop(a.o)) - repoOrder.indexOf(repoOfTop(b.o)));
+  // 묶음 안은 번호 차례(칸에 뜬 자리 → 칸 밖은 연 순서)로 세워 위에서부터 1, 2, 3으로 읽히게 한다
+  const numbered = openGroups(open, tasks, repoOf, shown);
+  const order = numbered.flatMap((g) => g.keys);
+  tops.sort((a, b) => repoOrder.indexOf(repoOfTop(a.o)) - repoOrder.indexOf(repoOfTop(b.o)) || order.indexOf(a.o.key) - order.indexOf(b.o.key));
   const ranked: { o: Open; i: number; rank: number; job?: Job; head: boolean; repo?: { name: string; n: number; mine: number } }[] = [];
   tops.forEach((top, n) => {
     const name = repoOfTop(top.o);
@@ -118,7 +121,6 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
   });
 
   // Orca와 같은 짜임: 묶음 제목의 ⌘ 번호가 레포 묶음(⌘1–9), 세션 줄의 번호는 묶음 안에서 센 것(⌃1–9)
-  const numbered = openGroups(open, tasks, repoOf);
   const common = commonModel(open.map((o) => (o.sessionId ? byId.get(o.sessionId)?.model : undefined)));
   return (
     <aside className="side">

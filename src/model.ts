@@ -489,7 +489,7 @@ export const forkCommand = (from: string, id: string) => `${newCommand(id)} --re
  * 열린 세션의 묶음(레포)과 번호. 묶음은 처음 연 순서, 묶음 안은 연 순서다. 일감을 맡은 세션은 맡긴 세션 아래에 들어 번호가 없다.
  * Orca와 같은 짜임이다: 레포 묶음이 워크스페이스(⌘1–⌘9), 묶음 안의 세션이 탭(⌃1–⌃9, 묶음마다 1부터). 왼쪽 목록과 칸 머리의 번호도 이것을 따른다
  */
-export function openGroups(open: Open[], tasks: Job[], repoOf: (o: Open) => string) {
+export function openGroups(open: Open[], tasks: Job[], repoOf: (o: Open) => string, panes: (string | null)[] = []) {
   const groups: { repo: string; keys: string[] }[] = [];
   for (const o of open) {
     if (tasks.some((t) => t.session && t.session === o.sessionId && open.some((l) => l.sessionId === t.lead))) continue;
@@ -498,6 +498,9 @@ export function openGroups(open: Open[], tasks: Job[], repoOf: (o: Open) => stri
     if (!g) groups.push((g = { repo, keys: [] }));
     g.keys.push(o.key);
   }
+  // 묶음 안의 차례는 칸(요리대)의 자리를 따른다: 칸에 떠 있는 것이 왼쪽부터 1, 2, 3, 그 뒤에 칸 밖의 것이 연 순서로. Orca의 탭 번호처럼
+  const at = (k: string) => (panes.includes(k) ? panes.indexOf(k) : panes.length + open.findIndex((o) => o.key === k));
+  for (const g of groups) g.keys.sort((a, b) => at(a) - at(b));
   return groups;
 }
 /** 묶음 안의 번호(⌃1–9). 1부터, 없으면 0 */
