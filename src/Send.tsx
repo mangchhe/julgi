@@ -210,6 +210,7 @@ export default function Send({ items, openIds, cwd, folders, base, notes, misses
     } catch (e) {
       setAsked({ why: tr`묻지 못했다: ${String(e).slice(0, 80)}`, failed: true });
       setAsking(false);
+      void invoke("log_line", { line: `[${new Date().toISOString()}] route_ask failed: ${String(e).slice(0, 300)}` }).catch(() => {});
       return null;
     }
   };
@@ -237,8 +238,8 @@ export default function Send({ items, openIds, cwd, folders, base, notes, misses
       draft = "";
       onLater(text);
       const answer = await ask();
-      // 묻지 못했으면 글자로 맞은 1등에게, 그것도 없으면 새 줄기로
-      item = answer ? answer.item : ranked[0]?.item;
+      // 묻지 못했으면 글자로 콕 집힌 1등에게만, 아니면 새 줄기로. 흔한 낱말이 겹친 1등은 상관없는 줄기일 수 있다
+      item = answer ? answer.item : ranked[0]?.strong ? ranked[0].item : undefined;
       viaModel = !!answer?.item;
       cwd = answer?.cwd;
       answered = !!answer;
