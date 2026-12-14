@@ -49,7 +49,8 @@ body.dragging .pane-body { pointer-events: none; }
 .pane-head { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 10px; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; border-bottom: 1px solid var(--line); flex: none; }
 .pane-head b { color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .pane-head .dot { margin-top: 0; }
-.pane-body { flex: 1; min-height: 0; padding: 6px 2px 4px 8px; }
+/* 터미널이 칸보다 클 때(크기를 다시 맞추기 전, 최소 열 수)에도 옆 칸 위로 그리지 않는다. 비치는 창에서는 겹친 것이 다 보인다 */
+.pane-body { flex: 1; min-height: 0; min-width: 0; padding: 6px 2px 4px 8px; overflow: hidden; contain: paint; }
 .pane:not(.focused) .pane-body { opacity: 0.75; }
 .pane-empty { position: absolute; inset: 26px 0 0; overflow: hidden; text-align: center; padding: 0 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--muted); }
 .pane-empty p { margin: 0; }

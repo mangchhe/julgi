@@ -11,7 +11,15 @@ registerHooks({
     }
   },
 });
-const { openGroups, numIn, rankBy, config } = await import("../src/model.ts");
+const { openGroups, numIn, rankBy, config, swapPane } = await import("../src/model.ts");
+
+// 칸이 좁아 바꿔 끼울 칸: 빈 칸 → 초점·고정이 아닌 가장 오래 안 본 칸(같으면 오른쪽) → 없으면 지금 칸
+assert.equal(swapPane(["a", "b", "c"], 0, [], { b: 5, c: 9 }), 1);
+assert.equal(swapPane(["a", "b", "c"], 0, ["b"], { b: 5, c: 9 }), 2);
+assert.equal(swapPane(["a", "b", "c"], 1, [], {}), 2);
+assert.equal(swapPane(["a", "b", null], 0, [], {}), 2);
+assert.equal(swapPane(["a", "b"], 0, ["b"], {}), 0);
+assert.equal(swapPane(["a"], 0, [], {}), 0);
 
 const o = (key, repo) => ({ key, label: key, cwd: "/" + repo, sessionId: key });
 const open = [o("a1", "api"), o("b1", "app"), o("a2", "api"), o("a3", "api"), o("a4", "api")];

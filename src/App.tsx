@@ -42,7 +42,7 @@ import { TicketWork, firstKey, onlyKey, JiraConn, setKnownKeys, Ticket, TicketFu
 import { prNo, isLab, newsOf, openPr, prOf, PrStatus, PrTarget, prUrl, repoName, ReviewAsk } from "./pr";
 import * as terms from "./terms";
 import { rank } from "./route";
-import { commonModel, openGroups, unfolded, rankBy, numIn, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Sent, Session, TermState, Thread, waiting, withPrompt } from "./model";
+import { commonModel, swapPane, openGroups, unfolded, rankBy, numIn, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Sent, Session, TermState, Thread, waiting, withPrompt } from "./model";
 import { selftest } from "./selftest";
 import { getLang, tr } from "./i18n";
 import { Block, codeBlocks } from "./codeblocks";
@@ -59,6 +59,8 @@ const TICKET_GROUPS = [
   { id: "reported", title: tr("내가 보고한 것"), hint: tr("내가 만든 안 끝난 티켓"), jql: "reporter = currentUser() AND statusCategory != Done ORDER BY updated DESC" },
 ];
 const MIN_PANE_PX = 120;
+/** 칸 하나가 고르게 나눠 이보다 좁아지면 새 칸을 내지 않고(바꿔 끼운다), 창이 줄어 이보다 좁아지면 지금 칸만 편다. 경계를 끌어 좁히는 것은 MIN_PANE_PX까지 된다 */
+const FIT_PANE_PX = 360;
 /** 이보다 빨리 끝난 터미널은 닫지 않고 남겨서 왜 끝났는지 보이게 한다 */
 const QUICK_EXIT_MS = 5000;
 /** 답을 보낸 칸은 이만큼 손을 뗀 뒤에야 다음 기다리는 세션으로 바꾼다 */
@@ -467,6 +469,8 @@ export default function App() {
   const lastCloseTry = useRef(0);
   const [info, setInfo] = useState(false);
   const [zoom, setZoom] = useState(false);
+  const [tight, setTight] = useState(false); // 창이 줄어 칸 하나가 FIT_PANE_PX보다 좁다. 넓어질 때까지 지금 칸만 편다
+  const zoomed = zoom || tight;
   const zoomBefore = useRef(false); // 코드 검토를 열기 전에 칸을 크게 펴 두었는가
   const [sidebar, setSidebar] = useState(true);
   const [fontSize, setFontSize] = useState(13);
@@ -622,6 +626,7 @@ export default function App() {
   const brainReady = useRef(false); // 브레인 파일을 다 읽었는가
   const learnAt = useRef(0);
   const shownAt = useRef<Record<string, number>>({}); // 세션을 마지막으로 칸에 띄워 본 때
+  const focusedAt = useRef<Record<string, number>>({}); // 세션을 마지막으로 초점 둔 칸에서 본 때. 칸이 좁아 바꿔 끼울 때 가장 오래 안 본 칸을 고른다
   // 재움은 내가 Julgi 앞에 있던 시간으로만 센다. 퇴근·밤사이처럼 자리를 비운 시간까지 세면 아침에 하던 일이 다 재워져 있다.
   // here: Julgi를 보고 있던 시간의 누계(ms), marks: 1분마다 [그때, 누계]
   // 재움 시계(Julgi 앞에 있던 시간). 다시 켜도 이어지게 저장해 둔다. 안 그러면 재시작할 때마다 0부터 센다
@@ -691,7 +696,20 @@ export default function App() {
   useEffect(() => {
     const id = requestAnimationFrame(() => requestAnimationFrame(() => void terms.refitShown()));
     return () => cancelAnimationFrame(id);
-  }, [panes, widths, zoom, overlay, sidebar]);
+  }, [panes, widths, zoomed, overlay, sidebar]);
+  // 창을 줄이거나 목록을 펴서 칸이 최소 폭보다 좁아지면 지금 칸만 편다. 칸은 그대로 있어서 다시 넓어지면 돌아온다
+  useEffect(() => {
+    const el = panesEl.current;
+    if (!el) return;
+    const check = () => setTight(panes.length > 1 && el.clientWidth > 0 && el.clientWidth / panes.length < FIT_PANE_PX);
+    check();
+    const watch = new ResizeObserver(check);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [panes.length]);
+  useEffect(() => {
+    if (tight) say(tr`창이 좁아 지금 칸만 편다. 넓히면 ${live.current.panes.length}칸으로 돌아온다.`);
+  }, [tight]);
 
   const say = (message: string, ms = 3500) => {
     setToast(message);
@@ -1841,8 +1859,20 @@ export default function App() {
   /** ⌘D: 지금 칸 오른쪽에 칸을 하나 더 만든다. key를 주면 그 터미널을 새 칸에 올린다.
    *  last: 방금 열어 아직 open 목록에 안 잡힌(그래서 맨 끝 번호를 받을) 세션이다. 지금 칸 옆이 아니라 맨 끝 칸에 선다 */
   const split = (key: string | null = null, last = false) => {
-    const { panes, widths, focus, open } = live.current;
+    const { panes, widths, focus, open, pinned } = live.current;
     if (panes.length >= MAX_PANES) return say(tr`칸은 ${MAX_PANES}개까지다.`);
+    // 새 칸을 내면 칸 하나가 최소 폭보다 좁아진다: 나누지 않고 가장 오래 안 본 칸을 바꿔 끼운다. 빠진 세션은 열린 채 목록에 남는다
+    const width = panesEl.current?.clientWidth ?? 0;
+    if (width && width / (panes.length + 1) < FIT_PANE_PX) {
+      if (!key) return say(tr`칸이 좁아 더 나눌 수 없다.`);
+      const to = swapPane(panes, focus, pinned, focusedAt.current);
+      const out = panes[to];
+      previous.current[to] = out;
+      setPanes(panes.map((k, i) => (i === to ? key : k)));
+      setFocus(to);
+      if (out) say(tr`칸이 좁아 ${to + 1}번 칸을 바꿨다. "${nameOf(out)}"은 목록에 남아 있다.`);
+      return;
+    }
     // 세션 번호(열린 순서) 자리에 끼운다. 3번은 1·2번 칸 뒤, 4번 칸 앞에 선다
     const rank = (k: string | null) => open.findIndex((o) => o.key === k);
     const at = key && rank(key) >= 0 ? panes.reduce((a, p, i) => (p && rank(p) >= 0 && rank(p) < rank(key) ? i + 1 : a), 0) : last ? panes.length : focus + 1;
@@ -2501,6 +2531,7 @@ export default function App() {
     if (front && states[front]?.state === "wait" && !overlay && document.hasFocus() && !document.hidden) sawReply(front, states[front].since);
     // Julgi 창을 보고 있을 때만 칸의 세션을 본 것으로 친다. 칸에 띄워 둔 채 며칠 안 보면 재운다
     if (document.hasFocus() && !document.hidden) for (const key of panes) if (key) shownAt.current[key] = now;
+    if (front) focusedAt.current[front] = now;
     const p = presence.current;
     // 틱이 밀려도(잠자기 등) 한 번에 5초 넘게 보태지 않는다
     if (document.hasFocus() && !document.hidden) p.here += Math.min(now - p.last, 5000);
@@ -4179,9 +4210,9 @@ export default function App() {
         />
       )}
       <div
-        className={"panes" + (zoom ? " zoom" : "")}
+        className={"panes" + (zoomed ? " zoom" : "")}
         ref={panesEl}
-        style={zoom ? undefined : { gridTemplateColumns: widths.map((w) => `minmax(0, ${w}fr)`).join(" ") }}
+        style={zoomed ? undefined : { gridTemplateColumns: widths.map((w) => `minmax(0, ${w}fr)`).join(" ") }}
       >
         {(() => { const groups = openGroups(open, tasks, repoOfOpen, boardKeys(panes), rankBy(states, prNews, dead, sent)); return panes.map((pk, i) => {
           const o = open.find((x) => x.key === pk);
@@ -4190,8 +4221,8 @@ export default function App() {
           // 왼쪽 목록과 ⌃1–9의 번호: 묶음 안에서 1부터 센다. 일감을 맡은 세션은 번호가 없다
           const num = numIn(groups, key);
           return (
-            <div key={i} className={"pane-slot" + (zoom && focus !== i ? " hide" : "")} ref={(el) => void (paneEls.current[i] = el)}>
-              {i > 0 && !zoom && <div className="grip" onMouseDown={(e) => drag(i, e)} onDoubleClick={() => setWidths(widths.map(() => 1))} />}
+            <div key={i} className={"pane-slot" + (zoomed && focus !== i ? " hide" : "")} ref={(el) => void (paneEls.current[i] = el)}>
+              {i > 0 && !zoomed && <div className="grip" onMouseDown={(e) => drag(i, e)} onDoubleClick={() => setWidths(widths.map(() => 1))} />}
               <Pane
                 common={commonModel(open.map((x) => (x.sessionId ? byId.get(x.sessionId)?.model : undefined)))}
                 termKey={key}
