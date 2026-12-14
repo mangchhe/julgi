@@ -2765,6 +2765,9 @@ export default function App() {
         // 칸에 떠 있는 세션은 지금 손에 잡고 있는 일이다. 재우지 않고 칸 머리에 "쉼"만 표시한다(아래)
         // 다른 레포로 넘어가며 덮어 둔 요리대도 같다. 그 레포로 돌아오면 그대로 있어야 한다
         if (onBoard(o.key)) continue;
+        // 글을 보낸 것도 쓴 것이다. 보낸 때부터 다시 센다. 잠든 세션을 글과 함께 깨우면 상태가 오기 전이라 위의 never로 잡혀 1초 만에 다시 재워졌다
+        const sentAt = sentRef.current[o.sessionId ?? ""]?.at;
+        if (sentAt && hereSince(sentAt) <= limit) continue;
         const rested = looked && (never || (st?.state === "told" && hereSince(st.since) > limit) || (st?.state === "wait" && seen.current[o.key] === st.since && hereSince(st.since) > limit));
         // 고정한 세션은 재우지 않는다. 며칠씩 이어 가는 주 세션을 그렇게 둔다
         if (rested && o.key.startsWith("c:") && !handing.includes(o.key) && !pinned.includes(o.key)) {
