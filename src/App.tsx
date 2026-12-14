@@ -59,7 +59,7 @@ const TICKET_GROUPS = [
   { id: "reported", title: tr("내가 보고한 것"), hint: tr("내가 만든 안 끝난 티켓"), jql: "reporter = currentUser() AND statusCategory != Done ORDER BY updated DESC" },
 ];
 const MIN_PANE_PX = 120;
-/** 칸 하나가 고르게 나눠 이보다 좁아지면 새 칸을 내지 않고(바꿔 끼운다), 창이 줄어 이보다 좁아지면 지금 칸만 편다. 경계를 끌어 좁히는 것은 MIN_PANE_PX까지 된다 */
+/** 새 칸을 냈을 때 칸 하나가 고르게 나눠 이보다 좁아지면 내지 않고 바꿔 끼운다. 새로 열 때만 본다: 이미 있는 칸은 창이 줄어 좁아져도 그대로 둔다 */
 const FIT_PANE_PX = 360;
 /** 이보다 빨리 끝난 터미널은 닫지 않고 남겨서 왜 끝났는지 보이게 한다 */
 const QUICK_EXIT_MS = 5000;
@@ -469,8 +469,6 @@ export default function App() {
   const lastCloseTry = useRef(0);
   const [info, setInfo] = useState(false);
   const [zoom, setZoom] = useState(false);
-  const [tight, setTight] = useState(false); // 창이 줄어 칸 하나가 FIT_PANE_PX보다 좁다. 넓어질 때까지 지금 칸만 편다
-  const zoomed = zoom || tight;
   const zoomBefore = useRef(false); // 코드 검토를 열기 전에 칸을 크게 펴 두었는가
   const [sidebar, setSidebar] = useState(true);
   const [fontSize, setFontSize] = useState(13);
@@ -696,20 +694,7 @@ export default function App() {
   useEffect(() => {
     const id = requestAnimationFrame(() => requestAnimationFrame(() => void terms.refitShown()));
     return () => cancelAnimationFrame(id);
-  }, [panes, widths, zoomed, overlay, sidebar]);
-  // 창을 줄이거나 목록을 펴서 칸이 최소 폭보다 좁아지면 지금 칸만 편다. 칸은 그대로 있어서 다시 넓어지면 돌아온다
-  useEffect(() => {
-    const el = panesEl.current;
-    if (!el) return;
-    const check = () => setTight(panes.length > 1 && el.clientWidth > 0 && el.clientWidth / panes.length < FIT_PANE_PX);
-    check();
-    const watch = new ResizeObserver(check);
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, [panes.length]);
-  useEffect(() => {
-    if (tight) say(tr`창이 좁아 지금 칸만 편다. 넓히면 ${live.current.panes.length}칸으로 돌아온다.`);
-  }, [tight]);
+  }, [panes, widths, zoom, overlay, sidebar]);
 
   const say = (message: string, ms = 3500) => {
     setToast(message);
@@ -4210,9 +4195,9 @@ export default function App() {
         />
       )}
       <div
-        className={"panes" + (zoomed ? " zoom" : "")}
+        className={"panes" + (zoom ? " zoom" : "")}
         ref={panesEl}
-        style={zoomed ? undefined : { gridTemplateColumns: widths.map((w) => `minmax(0, ${w}fr)`).join(" ") }}
+        style={zoom ? undefined : { gridTemplateColumns: widths.map((w) => `minmax(0, ${w}fr)`).join(" ") }}
       >
         {(() => { const groups = openGroups(open, tasks, repoOfOpen, boardKeys(panes), rankBy(states, prNews, dead, sent)); return panes.map((pk, i) => {
           const o = open.find((x) => x.key === pk);
@@ -4221,8 +4206,8 @@ export default function App() {
           // 왼쪽 목록과 ⌃1–9의 번호: 묶음 안에서 1부터 센다. 일감을 맡은 세션은 번호가 없다
           const num = numIn(groups, key);
           return (
-            <div key={i} className={"pane-slot" + (zoomed && focus !== i ? " hide" : "")} ref={(el) => void (paneEls.current[i] = el)}>
-              {i > 0 && !zoomed && <div className="grip" onMouseDown={(e) => drag(i, e)} onDoubleClick={() => setWidths(widths.map(() => 1))} />}
+            <div key={i} className={"pane-slot" + (zoom && focus !== i ? " hide" : "")} ref={(el) => void (paneEls.current[i] = el)}>
+              {i > 0 && !zoom && <div className="grip" onMouseDown={(e) => drag(i, e)} onDoubleClick={() => setWidths(widths.map(() => 1))} />}
               <Pane
                 common={commonModel(open.map((x) => (x.sessionId ? byId.get(x.sessionId)?.model : undefined)))}
                 termKey={key}
