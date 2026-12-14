@@ -118,6 +118,17 @@ export default function App() {
   // SQL 장부 화면에서 보는 레포와 거르기
   const [sqlRepo, setSqlRepo] = useState("");
   const [space, setSpace] = useState(""); // 보고 있는 다른 맥(스페이스) 이름. 빈 값이면 이 맥
+  // 스페이스: 같은 Tailscale 계정에서 폰에서 보기를 켠 다른 맥(저절로 찾음)과 설정에 직접 적은 것. 같은 맥이면 적은 것이 이긴다
+  const [found, setFound] = useState<[string, string][]>([]);
+  useEffect(() => {
+    const look = () => void invoke<[string, string][]>("spaces_find", { port: config.remotePort }).then(setFound, () => {});
+    look();
+    const timer = setInterval(look, 120_000);
+    return () => clearInterval(timer);
+  }, []);
+  const hostOf = (url: string) => url.replace(/^https?:\/\/([^:/]+).*/, "$1");
+  const written = spacesOf(config.remoteSpaces);
+  const spaces = [...written, ...found.filter(([, url]) => !written.some(([, w]) => hostOf(w) === hostOf(url)))];
   const [sqlFilter, setSqlFilter] = useState<SqlFilter>("all");
   const [awaySince, setAwaySince] = useState(0); // 브리핑이 "그동안"의 기준으로 삼는 때
   const [threads, setThreads] = useState<Thread[]>([]);
@@ -1975,7 +1986,7 @@ export default function App() {
       .map((s) => ({ id: s.id, name: s.title.slice(0, 60), repo: s.repo, at: s.mtime * 1000 }));
     const places = [...(base ? [{ repo: tr`기본 폴더 · ${repoOf(base)}`, cwd: base }] : []), ...folders.slice(0, 40).map((f) => ({ repo: f.repo, cwd: f.cwd }))];
     const sql = Object.entries(sqlRef.current).map(([repo, { items }]) => ({ repo, pending: pending(items).length, before: pending(items).filter((i) => i.phase === "before").length, drafts: drafts(items).length }));
-    void invoke("remote_publish", { state: JSON.stringify({ at: Date.now(), theme: terms.colors(), spaces: spacesOf(config.remoteSpaces), sessions, sleeping, folders: places, sql, acts: acts.slice(-30).reverse().map((a) => ({ at: a.at, kind: tr(a.kind), text: a.text.slice(0, 160) })), usage: config.usage || config.codexUsage ? (usageRef.current ?? []).map((u) => ({ name: u.name, used: u.used })) : [], ruleRuns: acts.filter((a) => a.kind === "대신 답함" && new Date(a.at).toDateString() === new Date().toDateString()).length }) }); // i18n-ok
+    void invoke("remote_publish", { state: JSON.stringify({ at: Date.now(), theme: terms.colors(), spaces, sessions, sleeping, folders: places, sql, acts: acts.slice(-30).reverse().map((a) => ({ at: a.at, kind: tr(a.kind), text: a.text.slice(0, 160) })), usage: config.usage || config.codexUsage ? (usageRef.current ?? []).map((u) => ({ name: u.name, used: u.used })) : [], ruleRuns: acts.filter((a) => a.kind === "대신 답함" && new Date(a.at).toDateString() === new Date().toDateString()).length }) }); // i18n-ok
   };
   /**
    * 작업 보드의 줄. 한 줄기에 열린 세션이 여럿이면 가장 최근 것 하나로 센다.
@@ -4109,7 +4120,6 @@ export default function App() {
       .catch(() => {});
   }, [waitCount]);
 
-  const spaces = spacesOf(config.remoteSpaces);
   const spaceUrl = spaces.find(([name]) => name === space)?.[1];
 
   return (

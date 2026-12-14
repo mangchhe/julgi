@@ -332,7 +332,7 @@ export default {
   "열린 목록을 연 순서로": "Keep the open list in opening order",
   "끄면(기본) 칸 밖 세션을 내 차례 → 일하는 중 → 쉬는 것 순으로 세운다. 켜면 모두 연 순서라 ⌃1–9 번호가 안 바뀐다": "Off (default): sessions outside panes go needs you → working → resting. On: all in opening order, so ⌃1–9 numbers never move",
   "스페이스": "Spaces",
-  "다른 맥의 Julgi를 이름 붙여 적는다. 위쪽 막대에서 골라 그 맥의 세션을 보고 답하고 일을 던진다. 주소는 그 맥에서 폰에서 보기를 켜면 나오는 것이다. 쉼표로 여럿을 적는다": "Other Macs running Julgi, each with a name. Pick one in the top bar to see its sessions, answer them and throw it work. The address is the one that Mac shows when Phone view is on. Separate several with commas",
+  "같은 Tailscale 계정의 다른 맥은 그 맥에서 폰에서 보기만 켜면 저절로 위쪽 막대에 올라온다. 여기에는 이름을 바꾸거나 계정이 다른 맥을 적을 때만 \"이름=주소\"로 적는다. 쉼표로 여럿을 적는다": "Other Macs on the same Tailscale account show up in the top bar on their own once Phone view is on there. Write \"name=address\" here only to rename one or to add a Mac on another account. Separate several with commas",
   "주소 복사": "Copy address",
   "복사했다": "Copied",
 } as Record<string, string>;

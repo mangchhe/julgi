@@ -146,31 +146,52 @@ fn token() -> String {
     made
 }
 
+/// tailscale 명령을 돌려 표준 출력을 준다. 깔려 있지 않으면 None
+fn tailscale(args: &[&str]) -> Option<Vec<u8>> {
+    ["tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/opt/homebrew/bin/tailscale", "/usr/local/bin/tailscale"].iter().find_map(|bin| Command::new(bin).args(args).output().ok().map(|out| out.stdout))
+}
+
+fn tailnet_status() -> Option<serde_json::Value> {
+    serde_json::from_slice(&tailscale(&["status", "--json"])?).ok()
+}
+
 /// 이 맥의 Tailscale 주소. Tailscale이 꺼져 있거나 없으면 None
 fn tailnet_ip() -> Option<String> {
-    for bin in ["tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/opt/homebrew/bin/tailscale", "/usr/local/bin/tailscale"] {
-        let Ok(out) = Command::new(bin).args(["ip", "-4"]).output() else { continue };
-        let text = String::from_utf8_lossy(&out.stdout);
-        if let Some(ip) = text.lines().map(str::trim).find(|l| l.starts_with("100.") && l.parse::<IpAddr>().is_ok()) {
-            return Some(ip.to_owned());
+    let text = String::from_utf8(tailscale(&["ip", "-4"])?).ok()?;
+    text.lines().map(str::trim).find(|l| l.starts_with("100.") && l.parse::<IpAddr>().is_ok()).map(str::to_owned)
+}
+
+/// 요청한 기기가 이 맥과 같은 Tailscale 계정의 기기인가. 그런 기기는 토큰 없이 들인다 (내 폰, 내 다른 맥).
+/// 태그를 단 기기(서버 등)는 사람 계정이 아니라서 들이지 않는다. 10분 동안 기억한다
+fn same_owner(peer: Option<IpAddr>) -> bool {
+    static SEEN: LazyLock<Mutex<HashMap<IpAddr, (bool, std::time::Instant)>>> = LazyLock::new(Default::default);
+    let Some(ip) = peer.filter(|ip| !ip.is_loopback()) else { return false };
+    if let Some((ok, at)) = SEEN.lock().ok().and_then(|seen| seen.get(&ip).copied()) {
+        if at.elapsed() < Duration::from_secs(600) {
+            return ok;
         }
     }
-    None
+    let me = tailnet_status().and_then(|s| s["Self"]["UserID"].as_u64());
+    let who: Option<serde_json::Value> = tailscale(&["whois", "--json", &ip.to_string()]).and_then(|out| serde_json::from_slice(&out).ok());
+    let ok = match (me, who) {
+        (Some(me), Some(who)) => who["UserProfile"]["ID"].as_u64() == Some(me) && who["Node"]["Tags"].as_array().is_none_or(|tags| tags.is_empty()),
+        _ => false,
+    };
+    if let Ok(mut seen) = SEEN.lock() {
+        seen.insert(ip, (ok, std::time::Instant::now()));
+    }
+    ok
 }
 
 /// 이 맥의 Tailscale 이름(예: macbook.tail1234.ts.net). 이름으로 찾기(MagicDNS)가 켜져 있을 때만 준다.
 /// 숫자 주소보다 알아보기 쉽고, 주소가 바뀌어도 그대로다
 fn tailnet_name() -> Option<String> {
-    for bin in ["tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/opt/homebrew/bin/tailscale", "/usr/local/bin/tailscale"] {
-        let Ok(out) = Command::new(bin).args(["status", "--json"]).output() else { continue };
-        let Ok(value) = serde_json::from_slice::<serde_json::Value>(&out.stdout) else { continue };
-        if value.get("CurrentTailnet").and_then(|t| t.get("MagicDNSEnabled")).and_then(|v| v.as_bool()) != Some(true) {
-            return None;
-        }
-        let name = value.get("Self")?.get("DNSName")?.as_str()?.trim_end_matches('.').to_owned();
-        return (!name.is_empty()).then_some(name);
+    let value = tailnet_status()?;
+    if value["CurrentTailnet"]["MagicDNSEnabled"].as_bool() != Some(true) {
+        return None;
     }
-    None
+    let name = value["Self"]["DNSName"].as_str()?.trim_end_matches('.').to_owned();
+    (!name.is_empty()).then_some(name)
 }
 
 /// 이 맥의 이름(시스템 설정 → 일반 → 정보의 이름). 못 읽으면 빈 값
@@ -239,7 +260,7 @@ fn serve(server: &Server, token: &str) {
             continue;
         }
         let given = request.headers().iter().find(|h| h.field.equiv("x-julgi-token")).map(|h| h.value.as_str().to_owned()).or_else(|| param(&url, "t").map(str::to_owned));
-        if given.as_deref() != Some(token) {
+        if given.as_deref() != Some(token) && !same_owner(request.remote_addr().map(|a| a.ip())) {
             let _ = request.respond(json("{\"error\":\"token\"}".into(), 401));
             continue;
         }
@@ -410,4 +431,40 @@ pub fn remote_publish(state: String) {
     if let Ok(mut held) = STATE.lock() {
         *held = state;
     }
+}
+
+/// 같은 Tailscale 계정의 다른 맥 가운데 폰에서 보기를 켠 것들: (맥 이름, 주소). 스페이스에 저절로 올라온다.
+/// 주소에 토큰은 없다. 그 맥이 이 맥을 같은 계정으로 알아보고 들인다(same_owner)
+#[tauri::command(async)]
+pub fn spaces_find(port: u16) -> Vec<(String, String)> {
+    let Some(status) = tailnet_status() else { return Vec::new() };
+    let me = status["Self"]["UserID"].as_u64();
+    let peers: Vec<(String, String)> = status["Peer"]
+        .as_object()
+        .map(|peers| {
+            peers
+                .values()
+                .filter(|p| p["Online"].as_bool() == Some(true) && p["OS"] == "macOS" && p["UserID"].as_u64() == me)
+                .filter_map(|p| Some((p["TailscaleIPs"][0].as_str()?.to_owned(), p["DNSName"].as_str().unwrap_or("").trim_end_matches('.').to_owned())))
+                .collect()
+        })
+        .unwrap_or_default();
+    let asks: Vec<_> = peers.into_iter().map(|(ip, dns)| std::thread::spawn(move || peer_mac(&ip, port).map(|name| (name, format!("http://{}:{port}/", if dns.is_empty() { &ip } else { &dns }))))).collect();
+    asks.into_iter().filter_map(|ask| ask.join().ok().flatten()).collect()
+}
+
+/// 그 맥의 폰에서 보기에 물어 맥 이름을 받는다. 꺼져 있거나 들이지 않으면 None
+fn peer_mac(ip: &str, port: u16) -> Option<String> {
+    let addr = format!("{ip}:{port}").parse().ok()?;
+    let mut conn = std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(1500)).ok()?;
+    conn.set_read_timeout(Some(Duration::from_secs(3))).ok()?;
+    write!(conn, "GET /api/state HTTP/1.1\r\nHost: {ip}\r\nConnection: close\r\n\r\n").ok()?;
+    let mut reply = String::new();
+    conn.read_to_string(&mut reply).ok()?;
+    let (head, body) = reply.split_once("\r\n\r\n")?;
+    if !head.starts_with("HTTP/1.1 200") {
+        return None;
+    }
+    let state: serde_json::Value = serde_json::from_str(body).ok()?;
+    Some(state["mac"].as_str().filter(|n| !n.is_empty()).unwrap_or(ip).to_owned())
 }

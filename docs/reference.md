@@ -15,7 +15,7 @@ Read this before you run it. Everything here can be turned off or narrowed in se
 - **Usage display reads Claude Code's login token.** It reads it from the keychain and sends it only to `api.anthropic.com/api/oauth/usage`. This endpoint is undocumented and may stop working. Off by default.
 - **The model list for rules reads Claude Code's login token too.** Opening the Auto-reply tab asks `api.anthropic.com/v1/models` which models this login can use, with the same token, sent nowhere else.
 - **Simple permission prompts can be answered for you** (`autoAllow`, off by default). `look` lets read-only commands through (git status/diff/log, ls, gh and glab views); `check` adds test and build runners, which run scripts from the project. They are passed to Claude Code as permission rules at launch. Commands that read file contents (cat, grep) are not included; add them in `allowRules` if you want them.
-- **Phone view opens one port** (default 4747). It accepts only the Tailscale range (100.64.0.0/10) and this Mac, and the token in the URL (`~/.julgi/remote-token`) must match. Off by default.
+- **Phone view opens one port** (default 4747). It accepts only the Tailscale range (100.64.0.0/10) and this Mac, and the device must be on the same Tailscale account (checked with `tailscale whois`; tagged devices are not let in) or bring the token in the URL (`~/.julgi/remote-token`). Off by default.
 - **Sessions can read the repos on the map without asking** (a `Read` permission passed through `--settings`). Editing another repo still asks.
 - **Julgi answers the "do you trust this folder" prompt for some folders**: the default folder, folders in `autoTrust`, and repos you named through `mapRoot` or `repos`.
 - **Julgi answers "Resume this conversation?" with resume** when it reopens a session (`autoResume`). Reopening a session means continuing it; without this a session put to sleep and woken again stops at that prompt each time.
@@ -63,7 +63,7 @@ Change them in `⌘,`; they apply at once and are saved to `~/.julgi/config.json
 | `check` | on | A larger model rereads the change after the briefing |
 | `reviewHour`, `reviewDay` | 12, 1 | When the daily and weekly housekeeping runs (0 is Sunday) |
 | `remote`, `remotePort` | off, 4747 | Phone view |
-| `remoteSpaces` | none | Spaces: other Macs to switch to from the top bar (`name=phone view address`, comma separated). Not exported |
+| `remoteSpaces` | none | Spaces: other Macs to switch to from the top bar and the phone view. Macs on the same Tailscale account with Phone view on are found on their own; write `name=address` (comma separated) only to rename one or add another. Not exported |
 | `usage` | off | Show Claude subscription limits in the status bar |
 | `codexUsage` | on | Show Codex limits next to them, read from the last values Codex CLI wrote to its transcripts (no network) |
 | `memoryLimitGb` | 8 | Sleep idle sessions when total memory passes this. 0 disables |
