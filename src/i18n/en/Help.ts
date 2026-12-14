@@ -14,7 +14,7 @@ export default {
   "경계 끌기": "Drag a border",
   "칸 너비 바꾸기 (두 번 누르면 고르게)": "Change pane width (double-click to even them out)",
   "지금 칸만 크게 / 되돌리기": "Maximize the current pane / restore",
-  "지금 폴더에서 새 Claude 세션 (지금 칸에) / 셸 (오른쪽 새 칸에)": "New Claude session in the current folder (in this pane) / shell (in a new pane on the right)",
+  "지금 폴더에서 새 Claude 세션: 지금 칸에 / 오른쪽 새 칸에 / 셸 (오른쪽 새 칸에)": "New Claude session in the current folder: in this pane / in a new pane on the right / shell (in a new pane on the right)",
   "화면에서 내리기: 세션은 열린 채로 왼쪽 목록에 남는다 · 셸은 끄고 칸도 닫기": "Take off screen: the session stays open in the list on the left · a shell is closed with its pane",
   "지금 세션 재우기: 끄고 목록에서 내린다. ⌘K로 다시 열면 이어진다": "Put this session to sleep: stop it and drop it from the list. Reopen it with ⌘K to continue",
   "어느 앱에서든 Julgi 창 꺼내기 / 넣기 (⌘, 설정에서 바꾼다)": "Show / hide the Julgi window from any app (change it in ⌘, Settings)",

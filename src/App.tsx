@@ -809,9 +809,15 @@ export default function App() {
     if (live.current.threads.find((t) => t.sessions.includes(s.id))?.done) keptOpen.current.add("c:" + s.id);
     openTerm({ key: "c:" + s.id, label: s.title, cwd: s.cwd, sessionId: s.id }, resumeCommand(s.id), false, add);
   };
-  const newSession = (cwd: string) => {
+  /** ⌘N: 지금 칸에 연다. beside(⌘⇧N)면 셸처럼 오른쪽에 칸을 내서 연다. 지금 칸이 비었거나 칸이 꽉 찼으면 지금 칸에 연다 */
+  const newSession = (cwd: string, beside = false) => {
     const id = crypto.randomUUID();
-    openTerm({ key: "c:" + id, label: tr`새 세션 · ${repoOf(cwd)}`, cwd, sessionId: id }, newCommand(id), true);
+    const o: Open = { key: "c:" + id, label: tr`새 세션 · ${repoOf(cwd)}`, cwd, sessionId: id };
+    const { panes, focus } = live.current;
+    if (!beside || !panes[focus] || panes.length >= MAX_PANES) return openTerm(o, newCommand(id), true);
+    terms.create({ key: o.key, cwd, command: newCommand(id) });
+    setOpen((list) => [...list, o]);
+    split(o.key);
   };
   /** ⌘T: 셸은 보던 것 옆에 칸을 하나 더 내서 연다. 지금 칸이 비었거나 칸이 꽉 찼으면 지금 칸에 연다 */
   const newShell = (cwd: string, command?: string, label?: string) => {
@@ -3729,7 +3735,7 @@ export default function App() {
       else if (cmd && !e.shiftKey && e.code === "KeyE") {
         if (key) a.toggleReview(key);
       }
-      else if (cmd && !e.shiftKey && e.code === "KeyN") a.newSession(cwd);
+      else if (cmd && e.code === "KeyN") a.newSession(cwd, e.shiftKey);
       else if (cmd && !e.shiftKey && e.code === "KeyT") a.newShell(cwd);
       else if (cmd && !e.shiftKey && e.code === "KeyI") setInfo((v) => !v);
       else if (cmd && !e.shiftKey && e.code === "KeyB") setSidebar((v) => !v);
