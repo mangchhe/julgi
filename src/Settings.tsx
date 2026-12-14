@@ -329,6 +329,10 @@ const showKey = (combo: string) =>
 export const SOURCE_NAMES: Record<string, string> = { time: tr("정한 시간"), ticket: tr("티켓 소식"), review: tr("리뷰 요청"), event: tr("바깥 이벤트") };
 
 export default function Settings({ onChange, onClose, remoteUrl, onConnect, onConnectLab, argoLogin = [], onRun, startAt, rules, onRules, crew, onCrew, onWakeBot, runLabel, onOpenRun, bg, onBg }: Props) {
+  // 폰에서 보기 주소(토큰까지). 다른 맥의 스페이스 칸에 붙여 넣는다
+  const [copied, setCopied] = useState(false);
+  const copyRemote = () =>
+    void navigator.clipboard.writeText(remoteUrl?.match(/https?:\S+/)?.[0]?.replace(/\)$/, "") ?? remoteUrl ?? "").then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)), () => {});
   const [at, setAt] = useState(() => Math.max(0, FIRST_OF[SECTIONS.findIndex((s) => s.id === startAt)] ?? 0));
   // Jira가 연결돼 있으면 그 Jira의 상태 이름을 읽어 "옮길 상태" 칸에서 고르게 한다. 워크플로가 프로젝트마다 달라서
   // 목록은 전체 상태이고, 실제로 옮길 수 있는지는 그 티켓의 지금 상태에 달려 있다
@@ -536,9 +540,14 @@ export default function Settings({ onChange, onClose, remoteUrl, onConnect, onCo
                       <div className="set-remote">
                         {remoteUrl.startsWith("http") && <span className="set-qr" title={tr("폰 카메라로 찍는다")} dangerouslySetInnerHTML={{ __html: qrSvg(remoteUrl) }} />}
                         <div>
-                          <button type="button" tabIndex={-1} className="set-url" title={tr("누르면 복사한다")} onClick={() => void navigator.clipboard.writeText(remoteUrl.match(/https?:\S+/)?.[0]?.replace(/\)$/, "") ?? remoteUrl).catch(() => {})}>
+                          <button type="button" tabIndex={-1} className="set-url" title={tr("누르면 복사한다")} onClick={copyRemote}>
                             {remoteUrl}
                           </button>
+                          {remoteUrl.startsWith("http") && (
+                            <button type="button" tabIndex={-1} className="set-copy" onClick={copyRemote}>
+                              {copied ? tr("복사했다") : tr("주소 복사")}
+                            </button>
+                          )}
                           {remoteUrl.startsWith("http") && <div className="set-note">{tr("폰 카메라로 QR을 찍어 연 뒤, 공유 단추에서 \"홈 화면에 추가\"를 누르면 다음부터는 아이콘으로 들어온다. 주소를 외울 일이 없다.")}</div>}
                         </div>
                       </div>

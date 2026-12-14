@@ -333,4 +333,6 @@ export default {
   "끄면(기본) 칸 밖 세션을 내 차례 → 일하는 중 → 쉬는 것 순으로 세운다. 켜면 모두 연 순서라 ⌃1–9 번호가 안 바뀐다": "Off (default): sessions outside panes go needs you → working → resting. On: all in opening order, so ⌃1–9 numbers never move",
   "스페이스": "Spaces",
   "다른 맥의 Julgi를 이름 붙여 적는다. 위쪽 막대에서 골라 그 맥의 세션을 보고 답하고 일을 던진다. 주소는 그 맥에서 폰에서 보기를 켜면 나오는 것이다. 쉼표로 여럿을 적는다": "Other Macs running Julgi, each with a name. Pick one in the top bar to see its sessions, answer them and throw it work. The address is the one that Mac shows when Phone view is on. Separate several with commas",
+  "주소 복사": "Copy address",
+  "복사했다": "Copied",
 } as Record<string, string>;
