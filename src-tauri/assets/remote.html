@@ -34,7 +34,7 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 
 /* 위 막대: 화면 이름을 크게. 내리면 흐린 바탕으로 붙는다 */
 .top { position: sticky; top: 0; z-index: 5; margin: 0 -18px; padding: calc(12px + env(safe-area-inset-top, 0px)) 18px 10px; display: flex; align-items: center; gap: 10px; background: color-mix(in srgb, var(--bg) 86%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px); }
-.top h1 { flex: 1; min-width: 0; margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top h1 { flex: 1; min-width: 0; margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .top.small h1 { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; text-align: center; }
 .top .back { display: flex; align-items: center; gap: 1px; color: var(--accent); font-size: 17px; padding: 6px 10px 6px 0; margin-left: -6px; }
 .top .back svg { width: 22px; height: 22px; }
@@ -47,19 +47,19 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .view { padding-bottom: calc(var(--bar) + 92px + env(safe-area-inset-bottom, 0px)); animation: in 0.18s ease-out; }
 @keyframes in { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { .view, .sheet, .pulse { animation: none !important; } }
-h2 { margin: 26px 2px 10px; font-size: 13px; font-weight: 700; color: var(--muted); letter-spacing: 0.01em; display: flex; align-items: baseline; gap: 6px; }
+h2 { margin: 20px 2px 8px; font-size: 13px; font-weight: 700; color: var(--muted); letter-spacing: 0.01em; display: flex; align-items: baseline; gap: 6px; }
 h2 i { font-style: normal; font-weight: 500; color: var(--faint); }
 h2.mine { color: var(--wait); }
 .card { background: var(--surface); border-radius: 18px; box-shadow: var(--shadow); overflow: hidden; }
 
 /* 홈 맨 위의 요약: 지금 나를 기다리는 것이 몇 개인가 */
-.hero { padding: 18px 18px 16px; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; }
-.hero .big { font-size: 44px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; color: var(--wait); font-variant-numeric: tabular-nums; }
+.hero { padding: 14px 16px 12px; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; }
+.hero .big { font-size: 32px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; color: var(--wait); font-variant-numeric: tabular-nums; }
 .hero.calm .big { color: var(--ok); }
 .hero .big, .hero .what { grid-column: 1; }
 .hero .what { font-size: 16px; font-weight: 700; margin-top: 6px; }
 .hero .rest { grid-column: 1 / -1; font-size: 13.5px; color: var(--muted); }
-.hero img { width: 72px; height: 72px; grid-row: 1 / 3; grid-column: 2; }
+.hero img { width: 48px; height: 48px; grid-row: 1 / 3; grid-column: 2; }
 .meters { grid-column: 1 / -1; display: grid; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .meter { display: grid; grid-template-columns: 74px 1fr 40px; align-items: center; gap: 10px; font-size: 12.5px; color: var(--muted); }
 .meter span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -69,7 +69,7 @@ h2.mine { color: var(--wait); }
 .meter.hot i u { background: var(--wait); }
 
 /* 나를 기다리는 세션: 무엇을 기다리는지까지 보인다 */
-.need { display: block; width: 100%; text-align: left; padding: 15px 16px; }
+.need { display: block; width: 100%; text-align: left; padding: 12px 14px; }
 .need + .need { border-top: 1px solid var(--line); }
 .need:active, .row:active { background: var(--sunk); }
 .need .name { display: flex; align-items: flex-start; gap: 10px; }
@@ -79,9 +79,9 @@ h2.mine { color: var(--wait); }
 .pill { flex: none; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 3px 9px; background: var(--sunk); color: var(--muted); white-space: nowrap; }
 .pill.mine { background: var(--wait-soft); color: var(--wait); }
 .pill.run { background: var(--accent-soft); color: var(--accent); }
-.row { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 13px 16px; min-height: 62px; }
+.row { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 14px; min-height: 52px; }
 .row + .row { border-top: 1px solid var(--line); }
-.row b { display: block; font-weight: 600; font-size: 16px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.row b { display: block; font-weight: 600; font-size: 15px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .row small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
 .dot.mine { background: var(--wait); }
@@ -219,6 +219,22 @@ h2.mine { color: var(--wait); }
 #diff-body pre i.d { background: color-mix(in srgb, var(--wait) 16%, transparent); }
 #diff-body pre i.h { color: var(--accent); }
 #diff-body .meta { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+.hop { display: flex; gap: 6px; overflow-x: auto; margin: 0 -18px 10px; padding: 2px 18px 4px; scrollbar-width: none; }
+.hop::-webkit-scrollbar { display: none; }
+.hop button { flex: none; display: flex; align-items: center; gap: 6px; max-width: 46vw; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 6px 11px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.hop button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hop button .dot { flex: none; width: 8px; height: 8px; }
+.hop button.on { border-color: var(--accent); color: var(--ink); background: var(--accent-soft); }
+.hop button.mine { color: var(--wait); border-color: color-mix(in srgb, var(--wait) 45%, var(--line)); }
+.hop i { flex: none; align-self: center; width: 1px; height: 18px; background: var(--line); }
+h2 .repo-mine { color: var(--wait); font-weight: 700; }
+details.slept > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; }
+details.slept > summary h2 { margin-right: 0; }
+details.slept[open] > summary + .card { margin-top: 0; }
+details.slept > summary::-webkit-details-marker { display: none; }
+details.slept > summary::after { content: "▸"; margin-left: 6px; color: var(--faint); font-size: 12px; }
+details.slept[open] > summary::after { content: "▾"; }
+.toast.call { cursor: pointer; background: var(--wait); color: #fff; }
 .toast { position: fixed; left: 50%; top: calc(14px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--bg); border-radius: 999px; padding: 10px 19px; font-size: 14.5px; font-weight: 700; z-index: 12; box-shadow: 0 8px 24px rgb(0 0 0 / 0.3); white-space: nowrap; animation: in 0.18s ease-out; }
 </style>
 </head>
@@ -234,6 +250,7 @@ h2.mine { color: var(--wait); }
   <main id="all" class="view" hidden></main>
   <main id="acts" class="view" hidden></main>
   <main id="one" class="view" hidden>
+    <div class="hop" id="hop"></div>
     <div class="status" id="one-status"></div>
     <div class="me" id="one-me" hidden></div>
     <details class="steps" id="one-steps" hidden><summary></summary><ol></ol></details>
@@ -310,6 +327,7 @@ const EN = {
   "토큰이 맞지 않는다. 맥의 Julgi 설정(⌘,)에 나온 주소로 다시 연다.": "The token does not match. Reopen with the address shown in Julgi's settings (⌘,) on the Mac.",
   "보냈다": "Sent", "보내지 못했다": "Could not send",
   "던졌다. 곧 세션이 열린다": "Sent. A session will open soon", "던지지 못했다": "Could not send",
+  "기타": "Other", "내 차례 {0}": "{0} my turn", "잠든 세션 {0}": "Sleeping {0}", "{0}: 내 차례": "{0}: your turn",
 };
 const T = (ko, ...vals) => ((KO ? ko : EN[ko]) ?? ko).replace(/\{(\d+)\}/g, (_, i) => String(vals[i] ?? ""));
 document.documentElement.lang = KO ? "ko" : "en";
@@ -337,13 +355,15 @@ let toastTimer = 0;
 /** 폰에서 막 보낸 말. 세션이 일을 시작했다고 알려 오기 전까지 화면에 먼저 그려 둔다 */
 let sent = null;
 const sentTo = (s) => !!sent && sent.key === s.key;
-const toast = (text) => { $("toast").textContent = text; $("toast").hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => ($("toast").hidden = true), 2200); };
+/** go: 누르면 그 세션으로 간다. 다른 세션이 나를 부를 때 쓴다 */
+let toastGo = "";
+const toast = (text, go) => { toastGo = go || ""; $("toast").textContent = text; $("toast").classList.toggle("call", !!go); $("toast").hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => ($("toast").hidden = true), go ? 6000 : 2200); };
 const mine = (s) => s.state === "wait" || s.state === "ask";
 const busy = (s) => s.state === "run" || s.state === "hold";
 const kindOf = (s) => (mine(s) ? "mine" : busy(s) ? "run" : "");
 const CHEV = '<svg class="chev" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 4 6 6-6 6"/></svg>';
 const QUICK = [T("응, 진행해"), T("계속해"), T("아니, 멈춰"), T("다시 설명해 줘")];
-const metaOf = (s) => [s.repo, s.since ? ago(s.since) : "", s.changed].filter(Boolean).join(" · ");
+const metaOf = (s, bare) => [bare ? "" : s.repo, s.since ? ago(s.since) : "", s.changed].filter(Boolean).join(" · ");
 const pill = (s) => el("span", "pill " + kindOf(s), s.state === "ask" ? T("확인이 필요함") : s.label || T("열려 있음"));
 /** 고르기(권한 묻기 따위)를 단추로. 누를 때 본 고르기를 함께 보내서, 그새 물음이 바뀌었으면 맥이 받지 않는다 */
 const choiceSig = (s) => (s.choices || []).map((c) => c.label).join("|");
@@ -516,7 +536,9 @@ function loadSteps(s) {
     box.dataset.stamp = stamp;
     const me = steps[0] && steps[0][0] === "me" ? steps.shift()[1] : "";
     // 보낸 말이 기록에 올라왔으면 미리 그린 것을 거둔다
-    if (sentTo(s) && (me.startsWith(sent.text.slice(0, 40)) || Date.now() - sent.at > 20000)) sent = null;
+    // 기록에 먼저 적히고 맥이 "일하는 중"을 알아채는 것은 1~2초 늦다. 그 사이에 거두면 지난 답이 잠깐 다시 보인다.
+    // 그래서 세션의 상태가 실제로 바뀐 뒤에(일하는 중이거나, 상태가 바뀐 시각이 보낼 때와 다르면) 거둔다
+    if (sentTo(s) && ((me.startsWith(sent.text.slice(0, 40)) && (busy(s) || s.since !== sent.since)) || Date.now() - sent.at > 20000)) sent = null;
     paintTurn(s, me, steps, fresh);
   }, () => {});
 }
@@ -636,9 +658,9 @@ function paintPlaces() {
   $("throw-send").disabled = !$("throw-text").value.trim() || !where;
 }
 
-const rowOf = (s) => {
+const rowOf = (s, bare) => {
   const b = el("button", "row"); b.type = "button";
-  const text = el("span"); text.append(el("b", "", s.name), el("small", "", metaOf(s)));
+  const text = el("span"); text.append(el("b", "", s.name), el("small", "", metaOf(s, bare === true)));
   b.append(el("span", "dot " + kindOf(s) + (busy(s) ? " pulse" : "")), text, pill(s));
   b.addEventListener("click", () => show("one", s.key));
   return b;
@@ -695,9 +717,33 @@ const sleepRow = (z) => {
   b.addEventListener("click", () => api("/api/wake", { id: z.id }).then(() => { wantWake = z.id; toast(T("깨우는 중. 열리면 바로 보여 준다")); }, () => toast(T("깨우지 못했다"))));
   return b;
 };
+const order = (x) => (mine(x) ? 0 : busy(x) ? 1 : 2);
+/** 레포 차례: 나를 부르는 레포, 일하는 레포, 나머지. 같으면 처음 나온 차례(맥의 왼쪽 목록과 같은 묶음) */
+const byRepo = (list) => {
+  const repos = [...new Set(list.map((x) => x.repo || ""))];
+  const rank = (r) => Math.min(...list.filter((x) => (x.repo || "") === r).map(order));
+  return repos.sort((a, b) => rank(a) - rank(b)).map((r) => [r, list.filter((x) => (x.repo || "") === r).sort((a, b) => order(a) - order(b))]);
+};
+let sleptOpen = false;
 function paintAll() {
   const s = state.sessions;
-  const nodes = [...section(T("내 차례"), "mine", s.filter(mine), rowOf), ...section(T("일하는 중"), "", s.filter(busy), rowOf), ...section(T("열려 있음"), "", s.filter((x) => !mine(x) && !busy(x)), rowOf), ...section(T("잠든 세션"), "", state.sleeping || [], sleepRow)];
+  const nodes = [];
+  for (const [repo, rows] of byRepo(s)) {
+    const head = el("h2", "", repo || T("기타"));
+    const calls = rows.filter(mine).length;
+    if (calls) head.append(el("span", "repo-mine", T("내 차례 {0}", calls)));
+    head.append(el("i", "", String(rows.length)));
+    const card = el("div", "card"); card.append(...rows.map((x) => rowOf(x, true)));
+    nodes.push(head, card);
+  }
+  const slept = state.sleeping || [];
+  if (slept.length) {
+    const d = el("details", "slept"); d.open = sleptOpen;
+    const sum = el("summary"); const head = el("h2", "", T("잠든 세션 {0}", slept.length)); sum.append(head);
+    const card = el("div", "card"); card.append(...slept.map(sleepRow));
+    d.append(sum, card); d.addEventListener("toggle", () => (sleptOpen = d.open));
+    nodes.push(d);
+  }
   if (!s.length) { const none = el("div", "empty"); const img = el("img"); img.src = "/mascot.png"; img.alt = ""; none.append(img, el("b", "", T("열려 있는 세션이 없다")), document.createTextNode(T("새 일을 던지면 맥에서 세션이 열린다."))); nodes.push(none); }
   $("all").replaceChildren(...nodes);
 }
@@ -710,6 +756,33 @@ function paintActs() {
     nodes.push(card);
   } else nodes.push(el("div", "empty", T("아직 한 일이 없다")));
   $("acts").replaceChildren(...nodes);
+}
+/** 세션 화면 위의 줄: 나를 부르는 세션, 그다음 같은 레포의 세션, 그다음 다른 레포. 누르면 목록을 거치지 않고 바로 옮긴다 */
+function paintHop() {
+  const list = state.sessions, cur = list.find((x) => x.key === picked);
+  const repo = cur ? cur.repo : "";
+  const rank = (x) => (mine(x) && x.key !== picked ? 0 : x.repo === repo ? 1 : 2);
+  const rows = [...list].sort((a, b) => rank(a) - rank(b) || order(a) - order(b));
+  const sig = JSON.stringify([picked, rows.map((x) => [x.key, x.state, x.name])]);
+  if ($("hop").dataset.sig === sig) return;
+  $("hop").dataset.sig = sig;
+  const nodes = [];
+  rows.forEach((x, i) => {
+    if (i && rank(rows[i - 1]) !== rank(x)) nodes.push(el("i"));
+    const b = el("button", (x.key === picked ? "on " : "") + (mine(x) ? "mine" : "")); b.type = "button";
+    b.append(el("span", "dot " + kindOf(x) + (busy(x) ? " pulse" : "")), el("span", "", x.name));
+    b.addEventListener("click", () => hop(x.key));
+    nodes.push(b);
+  });
+  $("hop").hidden = rows.length < 2;
+  $("hop").replaceChildren(...nodes);
+  $("hop").querySelector(".on")?.scrollIntoView({ inline: "center", block: "nearest" });
+}
+/** 다른 세션으로 옮긴다. 뒤로 가기는 목록으로 가게 기록을 쌓지 않고 바꿔 적는다 */
+function hop(key) {
+  if (key === picked) return;
+  show("one", key, true);
+  history.replaceState(null, "", location.pathname + location.search + "#s=" + encodeURIComponent(key));
 }
 function paint() {
   const old = !state || Date.now() - state.at > 12000;
@@ -746,6 +819,7 @@ function paint() {
       // 단추가 많으면 다음 줄로 넘긴다. 한 줄에 우겨 넣으면 맨 끝의 터미널 단추가 화면 밖으로 밀려 안 보인다
       $("one-status").replaceChildren(...(s ? [pill(s), el("span", "", [metaOf(s), s.model].filter(Boolean).join(" · ")), ...(flip ? [flip] : []), ...acts] : [el("span", "", T("이 세션은 닫혔다"))]));
     }
+    paintHop();
     const csig = s ? choiceSig(s) : "";
     if ($("choices").dataset.sig !== csig) {
       $("choices").dataset.sig = csig;
@@ -765,8 +839,16 @@ function paint() {
     else paintActs();
   }
 }
+let calledBefore = null;
 const pull = () => api("/api/state").then((s) => {
   delete $("banner").dataset.auth; if (s && s.sessions) state = s;
+  // 새로 내 차례가 된 세션을 알린다. 처음 받은 상태는 알리지 않는다. 보고 있는 세션은 이미 눈앞이다
+  if (state && state.sessions) {
+    const now = new Set(state.sessions.filter(mine).map((x) => x.key));
+    const fresh = calledBefore ? state.sessions.filter((x) => now.has(x.key) && !calledBefore.has(x.key) && !(view === "one" && picked === x.key)) : [];
+    calledBefore = now;
+    if (fresh.length && !document.hidden) { toast(T("{0}: 내 차례", fresh[0].name.slice(0, 28)), fresh[0].key); try { navigator.vibrate && navigator.vibrate(60); } catch (e) {} }
+  }
   // 깨운 세션이 열렸으면 그 세션으로 간다
   const woke = wantWake && state && state.sessions.find((x) => x.id === wantWake);
   if (woke) { wantWake = ""; show("one", woke.key); return; }
@@ -778,7 +860,7 @@ function send(text) {
   if (!text || !picked || $("answer").dataset.busy) return;
   $("answer").dataset.busy = "1"; $("answer-send").disabled = true;
   const key = picked;
-  api("/api/answer", { target: key, text }).then(() => { store.set("draft:" + key, ""); $("answer-text").value = ""; grow($("answer-text")); sent = { key, text, at: Date.now() }; shownFor = ""; const s = state && state.sessions.find((x) => x.key === key); if (s) { loadReply(s); paintTurn(s, "", [], true); } pull(); }, () => { toast(T("보내지 못했다")); $("answer-send").disabled = !$("answer-text").value.trim(); }).finally(() => delete $("answer").dataset.busy);
+  api("/api/answer", { target: key, text }).then(() => { store.set("draft:" + key, ""); $("answer-text").value = ""; grow($("answer-text")); sent = { key, text, at: Date.now(), since: (state && state.sessions.find((x) => x.key === key) || {}).since }; shownFor = ""; const s = state && state.sessions.find((x) => x.key === key); if (s) { loadReply(s); paintTurn(s, "", [], true); } pull(); }, () => { toast(T("보내지 못했다")); $("answer-send").disabled = !$("answer-text").value.trim(); }).finally(() => delete $("answer").dataset.busy);
 }
 $("answer-text").addEventListener("input", (e) => { grow(e.target); $("answer-send").disabled = !e.target.value.trim(); });
 $("answer").addEventListener("submit", (e) => { e.preventDefault(); send($("answer-text").value.trim()); });
@@ -815,6 +897,7 @@ $("attach-file").addEventListener("change", async (e) => {
   } catch (err) { toast(T("그림을 올리지 못했다")); }
 });
 $("new").addEventListener("click", () => show("throw"));
+$("toast").addEventListener("click", () => { if (!toastGo) return; const k = toastGo; $("toast").hidden = true; toastGo = ""; view === "one" ? hop(k) : show("one", k); });
 for (const b of document.querySelectorAll(".tab")) b.addEventListener("click", () => show(b.dataset.tab));
 // 폰의 뒤로 가기(스와이프)가 세션 하나와 새 일 판을 닫게, 화면을 주소의 # 뒤에 적는다
 const route = () => {
