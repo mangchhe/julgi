@@ -1835,3 +1835,10 @@ body.dragging .pane-body { pointer-events: none; }
 .sq-by button { font: inherit; font-size: 12.5px; color: var(--muted); background: none; border: 0; padding: 3px 11px; cursor: pointer; }
 .sq-by button.on { color: var(--ink); font-weight: 600; background: var(--accent-soft); }
 .side .grp.idle-fold { font-size: 11px; opacity: 0.75; padding-left: 22px; }
+/* 옆줄이 좁아도 아래 단추들은 한 줄에 둔다. 모자라면 설정·한 일의 글자가 잘리고, 대신 답하기(봇) 단추는 오른쪽 끝에 그대로 남는다 */
+.side-foot { flex-wrap: nowrap; }
+.side-foot button { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; }
+.side-foot svg, .side-foot .side-rules { flex: none; }
+.side-foot .side-rules { overflow: visible; }
+.grp-fold { font-style: normal; display: inline-block; width: 12px; margin-right: 2px; color: var(--muted); cursor: pointer; }
+.grp-fold:hover { color: var(--fg, inherit); }

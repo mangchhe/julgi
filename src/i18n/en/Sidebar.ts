@@ -57,6 +57,7 @@ export default {
   "갈라짐": "Split",
   "이 대화가 두 갈래로 갈라졌다. 두 곳에서 같은 세션을 이어 열어 각자 자기 갈래만 안다. 한쪽을 닫고, 다른 갈래에서 한 일을 알려 준다": "This conversation split in two: the same session was resumed in two places and each side knows only its own branch. Close one and tell the other what was done there",
   "이 레포의 세션만 칸에 띄운다": "Show only this repo's sessions in the panes",
+  "묶음 접기·펴기. 접으면 맨 아래로 가고 ⌘ 번호를 비운다": "Fold or unfold this group. A folded group moves to the bottom and gives up its ⌘ number",
   "칸에 올라와 있지 않은 최근 세션과 줄기. 일은 ⌘L로 보내면 맞는 세션을 찾아 깨운다": "Recent sessions and threads that are not open. Send work with ⌘L and Julgi wakes the right one",
   "잠든 것": "Asleep",
   "PR 소식 {0}": "{0} PR updates",

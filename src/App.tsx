@@ -42,7 +42,7 @@ import { TicketWork, firstKey, onlyKey, JiraConn, setKnownKeys, Ticket, TicketFu
 import { prNo, isLab, newsOf, openPr, prOf, PrStatus, PrTarget, prUrl, repoName, ReviewAsk } from "./pr";
 import * as terms from "./terms";
 import { rank } from "./route";
-import { commonModel, openGroups, rankBy, numIn, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Sent, Session, TermState, Thread, waiting, withPrompt } from "./model";
+import { commonModel, openGroups, unfolded, rankBy, numIn, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Sent, Session, TermState, Thread, waiting, withPrompt } from "./model";
 import { selftest } from "./selftest";
 import { getLang, tr } from "./i18n";
 import { Block, codeBlocks } from "./codeblocks";
@@ -3678,7 +3678,8 @@ export default function App() {
         const groups = openGroups(open, tasksRef.current, repoOfOpen, boardKeys(panes), rankNow());
         const n = Number(e.code.slice(5)) - 1;
         if (!e.ctrlKey) {
-          if (groups[n]) enterRepo(groups[n].repo);
+          const g = unfolded(groups)[n];
+          if (g) enterRepo(g.repo);
         } else {
           const here = repoOfKey(key) || repoNow();
           const target = (groups.find((g) => g.repo === here) ?? groups[0])?.keys[n];

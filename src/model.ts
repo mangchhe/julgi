@@ -524,8 +524,17 @@ export function openGroups(open: Open[], tasks: Job[], repoOf: (o: Open) => stri
     const [x, y] = [at(a), at(b)];
     return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
   });
-  return groups;
+  // 접은 레포 묶음은 맨 아래로 가고 ⌘ 번호를 받지 않는다(unfolded 참고)
+  return groups.sort((a, b) => +foldedRepos.has(a.repo) - +foldedRepos.has(b.repo));
 }
+/** 접은 레포 묶음. 다시 켜도 기억한다 */
+export const foldedRepos = new Set<string>(JSON.parse(globalThis.localStorage?.getItem("julgi.foldRepos") ?? "[]"));
+export const toggleFold = (repo: string) => {
+  if (!foldedRepos.delete(repo)) foldedRepos.add(repo);
+  localStorage.setItem("julgi.foldRepos", JSON.stringify([...foldedRepos]));
+};
+/** ⌘1–9가 가리키는 묶음: 접은 것을 뺀 차례 */
+export const unfolded = <T extends { repo: string }>(groups: T[]) => groups.filter((g) => !foldedRepos.has(g.repo));
 /** 묶음 안의 번호(⌃1–9). 1부터, 없으면 0 */
 export const numIn = (groups: { keys: string[] }[], key: string | null) => {
   for (const g of groups) if (key && g.keys.includes(key)) return g.keys.indexOf(key) + 1;

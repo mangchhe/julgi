@@ -5,7 +5,7 @@ import BotFace, { faceOf, tintOf } from "./BotFace";
 import type { Bot } from "./bots.ts";
 import { Rule } from "./triageAsk.ts";
 import { tr } from "./i18n";
-import { hueOf, commonModel, openGroups, rankBy, numIn, modelName, Change, Job, ago, config, elsewhere, hot, Item, kilo, Open, Sent, Session, STATE_LABEL, TermState, Thread } from "./model";
+import { hueOf, commonModel, foldedRepos, toggleFold, openGroups, rankBy, numIn, modelName, Change, Job, ago, config, elsewhere, hot, Item, kilo, Open, Sent, Session, STATE_LABEL, TermState, Thread } from "./model";
 
 /** 이름을 붙였거나 세션이 이어진 줄기는 폴더와 상관없이 이 묶음으로 맨 위에 모은다 */
 const THREADS = "줄기"; // 묶음의 열쇠다. 보여 줄 때만 옮긴다 i18n-ok
@@ -131,7 +131,10 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
   // 레포별로 묶는다. 레포 순서는 처음 연 순서라 상태가 바뀌어도 줄이 뛰지 않는다. 찾을 때 프로젝트부터 떠올리기 때문이다
   const repoOfTop = repoOf;
   const repoShown = shown.map((k) => open.find((o) => o.key === k)).filter((o): o is Open => !!o).map(repoOf);
-  const repoOrder = [...new Set(tops.map((t) => repoOfTop(t.o)))];
+  // 접은 묶음은 맨 아래로, ⌘ 번호 없이
+  const [, setFolds] = useState(0);
+  const repoOrder = [...new Set(tops.map((t) => repoOfTop(t.o)))].sort((a, b) => +foldedRepos.has(a) - +foldedRepos.has(b));
+  const keyOf = (repo: string) => (foldedRepos.has(repo) ? -1 : repoOrder.indexOf(repo));
   // 묶음 안은 번호 차례(칸에 뜬 자리 → 칸 밖은 연 순서)로 세워 위에서부터 1, 2, 3으로 읽히게 한다
   const numbered = openGroups(open, tasks, repoOf, board, rankBoth);
   // 마우스가 목록 위에 있으면 줄을 옮기지 않는다. 누르려던 줄이 도망가지 않게. 마우스가 나가면 그때 옮긴다
@@ -233,21 +236,22 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
               {repo && repoOrder.length > 1 && (
                 <div className={"grp repo go" + (repoShown.includes(repo.name) ? " on" : "")} onClick={() => onRepo(repo.name)} title={tr`이 레포의 세션만 칸에 띄운다`}>
                   <span>
-                    {repoOrder.indexOf(repo.name) < 9 && <kbd className="grp-key">⌘{repoOrder.indexOf(repo.name) + 1}</kbd>}
+                    <i className="grp-fold" onClick={(e) => (e.stopPropagation(), toggleFold(repo.name), setFolds((n) => n + 1))} title={tr`묶음 접기·펴기. 접으면 맨 아래로 가고 ⌘ 번호를 비운다`}>{foldedRepos.has(repo.name) ? "▸" : "▾"}</i>
+                    {keyOf(repo.name) >= 0 && keyOf(repo.name) < 9 && <kbd className="grp-key">⌘{keyOf(repo.name) + 1}</kbd>}
                     {repo.name || tr`기타`}
                     {repo.mine > 0 && <em className="g0"> · {tr`내 차례`} {repo.mine}</em>}
                   </span>
                   <span className="n">{repo.n}</span>
                 </div>
               )}
-              {fold !== undefined && (
+              {fold !== undefined && !foldedRepos.has(repoOfTop(o)) && (
                 <div className="grp repo fold idle-fold" onClick={toggleIdle} title={tr`칸에도 없고 쉬고 있는 세션. 일은 ⌘L로 보내면 맞는 세션을 찾아 깨운다`}>
                   <span>
                     {idleOpen ? "▾" : "▸"} {tr`10번부터 쉬는 세션 ${fold}개`}
                   </span>
                 </div>
               )}
-            {(!rest || idleOpen) && <div
+            {(!rest || idleOpen) && !(repoOrder.length > 1 && foldedRepos.has(repoOfTop(o))) && <div
               data-k={o.key}
               className={"row" + (job ? " child" : "") + (o.key === current ? " on" : pane >= 0 ? " vis" : "") + (pane >= 0 ? " in-pane" : board.includes(o.key) || job || rankOf(o.key) === 0 || sent[o.sessionId ?? ""] ? "" : " idle")}
               title={job ? job.ask.split("\n")[0] : (threadOf(o.sessionId)?.name ?? s?.title ?? o.label)}
