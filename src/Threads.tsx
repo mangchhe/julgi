@@ -50,9 +50,15 @@ type Props = {
 };
 
 type Cell = { id: string; name: string; repo: string; tokens: number; mtime: number; state: string; label: string };
-type Row = { thread: Thread; cells: Cell[]; about: string; mtime: number; group: string; repos: number };
+type Row = { thread: Thread; cells: Cell[]; about: string; mtime: number; group: string; state: "wait" | "run" | "rest" | "done"; repos: number };
 
-const GROUPS = ["내 차례", "일하는 중", "쉬는 중", "끝냄"]; // i18n-ok
+const STATE = { wait: "내 차례", run: "일하는 중", rest: "쉬는 중", done: "끝냄" }; // i18n-ok
+/** 마지막으로 만진 때로 묶는다. 일을 오가다 돌아왔을 때 "아까 하던 것"이 맨 위에 오게 */
+const bucket = (mtime: number) => {
+  const day = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
+  const days = Math.round((day(Date.now()) - day(mtime * 1000)) / 86_400_000);
+  return days <= 0 ? "오늘" : days === 1 ? "어제" : days < 7 ? "이번 주" : "그 전"; // i18n-ok
+};
 /** 요약에 섞인 마크다운 기호를 걷어 한 문단으로 만든다 */
 const plain = (text: string) => text.replace(/[#*`>|]/g, " ").replace(/\s+/g, " ").trim();
 
@@ -102,10 +108,12 @@ export default function Threads({ repos, nameOf, onShow, map, drawing, onRedraw,
       const lastSession = last && byId.get(last.id);
       // 가장 최근 세션의 요약이 "지금 어디까지"에 가장 가깝다. 없으면 줄기 기억(인계 글)의 앞머리
       const about = plain((last && memories[last.id]) || lastSession?.recap || memories[thread.id] || "");
-      const group = thread.done ? "끝냄" : cells.some((c) => waiting({ state: c.state, since: 0 })) ? "내 차례" : cells.some((c) => c.state === "run") ? "일하는 중" : "쉬는 중"; // i18n-ok
-      return { thread, cells, about, mtime: Math.max(0, ...cells.map((c) => c.mtime)), group, repos: new Set(cells.map((c) => c.repo)).size };
+      const state = thread.done ? "done" : cells.some((c) => waiting({ state: c.state, since: 0 })) ? "wait" : cells.some((c) => c.state === "run") ? "run" : "rest";
+      const mtime = Math.max(0, ...cells.map((c) => c.mtime));
+      return { thread, cells, about, mtime, state, group: thread.done ? STATE.done : bucket(mtime), repos: new Set(cells.map((c) => c.repo)).size };
     });
-    return out.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || b.mtime - a.mtime);
+    // 끝낸 것은 맨 아래, 나머지는 최근에 만진 순서
+    return out.sort((a, b) => Number(a.state === "done") - Number(b.state === "done") || b.mtime - a.mtime);
   }, [threads, byId, memories, open, states]);
 
   // 스킬마다 최근 30일의 쓰임을 센다. 상태는 이 숫자로만 정한다
@@ -162,7 +170,7 @@ export default function Threads({ repos, nameOf, onShow, map, drawing, onRedraw,
   const [cell, setCell] = useState(-1); // -1: 그 줄기의 지금(맨 뒤) 세션
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => box.current?.focus(), []);
-  useEffect(() => void box.current?.querySelector(".th-row.on")?.scrollIntoView({ block: "nearest" }), [sel]);
+  useEffect(() => void box.current?.querySelector(".stm-row.on")?.scrollIntoView({ block: "nearest" }), [sel]);
   const at = Math.min(sel, rows.length - 1);
   const row = rows[at];
   const cellAt = row ? (cell < 0 ? row.cells.length - 1 : Math.min(cell, row.cells.length - 1)) : 0;
@@ -199,8 +207,8 @@ export default function Threads({ repos, nameOf, onShow, map, drawing, onRedraw,
     e.preventDefault();
   };
 
-  const count = (group: string) => rows.filter((r) => r.group === group).length;
-  const mine = count("내 차례"), busy = count("일하는 중"); // i18n-ok
+  const count = (state: Row["state"]) => rows.filter((r) => r.state === state).length;
+  const mine = count("wait"), busy = count("run");
   const body = (
       <div className={"threads" + (embedded ? " in" : "")} ref={box} tabIndex={-1} onKeyDown={onKey} onMouseDown={(e) => e.stopPropagation()}>
         {!embedded && <div className="th-head">
@@ -224,7 +232,7 @@ export default function Threads({ repos, nameOf, onShow, map, drawing, onRedraw,
           </button>
           {mine > 0 && <span className="waitcount">{tr`내 차례 ${mine}`}</span>}
           {busy > 0 && <span className="th-run">{tr`일하는 중 ${busy}`}</span>}
-          <span className="th-dim th-hint">{tab === "stems" ? tr("상자 하나가 세션 하나. 왼쪽이 먼저 한 것, 오른쪽이 지금 하는 것") : tab === "brain" ? tr`한 번이라도 쓰인 노트 ${usedNotes} / ${notes.length} · 석 달 넘게 안 쓰인 것 ${staleNotes}` : tab === "git" ? tr("레포마다 어느 브랜치에 있고 무엇이 안 올라갔는지. 줄을 누르면 브랜치와 MR이 펴진다") : tab === "map" ? tr("세션이 다른 레포를 봐야 할 때 이 지도를 보고 찾아간다") : tab === "nums" ? tr("매일과 매주 점검하고 판마다 기록을 남긴다") : tr`최근 30일 · 쓰인 스킬 ${skillRows.filter((r) => r.uses > 0).length} / ${skillRows.length} · 부른 횟수 ${skillRows.reduce((a, r) => a + r.uses, 0)}`}</span>
+          <span className="th-dim th-hint">{tab === "stems" ? tr("최근에 만진 순서. 줄기를 고르면 오른쪽에 어디까지 했는지 나온다") : tab === "brain" ? tr`한 번이라도 쓰인 노트 ${usedNotes} / ${notes.length} · 석 달 넘게 안 쓰인 것 ${staleNotes}` : tab === "git" ? tr("레포마다 어느 브랜치에 있고 무엇이 안 올라갔는지. 줄을 누르면 브랜치와 MR이 펴진다") : tab === "map" ? tr("세션이 다른 레포를 봐야 할 때 이 지도를 보고 찾아간다") : tab === "nums" ? tr("매일과 매주 점검하고 판마다 기록을 남긴다") : tr`최근 30일 · 쓰인 스킬 ${skillRows.filter((r) => r.uses > 0).length} / ${skillRows.length} · 부른 횟수 ${skillRows.reduce((a, r) => a + r.uses, 0)}`}</span>
         </div>}
         {tab === "brain" && (
           <div className="br">
@@ -377,82 +385,95 @@ export default function Threads({ repos, nameOf, onShow, map, drawing, onRedraw,
             ))}
           </div>
         )}
-        <div className="th-list" hidden={tab !== "stems"}>
-          {rows.length === 0 && <div className="side-none">{tr("아직 줄기가 없다. ⌘I에서 이름을 붙이거나, 큰 세션을 갈아타면 생긴다.")}</div>}
-          {rows.map((r, i) => (
-            <div key={r.thread.id}>
-              {(i === 0 || rows[i - 1].group !== r.group) && <div className={"th-group g" + GROUPS.indexOf(r.group)}>{tr(r.group)}</div>}
-              <div className={"th-row" + (i === at ? " on" : "") + (r.thread.done ? " done" : "")} onClick={() => (setSel(i), setCell(-1))} onDoubleClick={() => onPick(r.cells[r.cells.length - 1].id)}>
-                <div className="th-what">
-                  <div className="th-name">{r.thread.name}</div>
-                  <div className="th-meta">
-                    {[...new Set(r.cells.map((c) => c.repo))].join(" + ")} · {tr`세션 ${r.cells.length}개`}
-                  </div>
-                  {progress[r.thread.id] ? (
-                    <ProgressLines p={progress[r.thread.id]} />
-                  ) : (
-                    <div className="th-about">{r.about.slice(0, 190) || tr("요약이 아직 없다")}</div>
-                  )}
-                  {tasks.some((t) => r.thread.sessions.includes(t.lead)) && (
-                    <div className="th-tasks">
-                      {tasks
-                        .filter((t) => r.thread.sessions.includes(t.lead))
-                        .slice(-6)
-                        .map((t) => (
-                          <button
-                            key={t.id}
-                            type="button"
-                            tabIndex={-1}
-                            className={"th-task k-" + t.status.replace(" ", "")}
-                            title={t.result ? t.result.slice(0, 400) : t.ask}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (t.session) onPick(t.session);
-                            }}
-                          >
-                            <b>{tr(t.status)}</b>
-                            <span>
-                              {t.repo} · {t.ask.split("\n")[0].slice(0, 46)}
-                              {t.redo > 0 && " · " + tr`다시 ${t.redo}번`}
-                            </span>
-                          </button>
-                        ))}
+        <div className="stm" hidden={tab !== "stems"}>
+          <div className="stm-list">
+            {rows.length === 0 && <div className="side-none">{tr("아직 줄기가 없다. ⌘I에서 이름을 붙이거나, 큰 세션을 갈아타면 생긴다.")}</div>}
+            {rows.map((r, i) => {
+              const p = progress[r.thread.id];
+              // 한 줄만 보여 준다면 다시 잡을 때 가장 쓸모 있는 것: 막힌 것, 없으면 남은 것, 그것도 없으면 한 것
+              const [label, line] = p?.blocked ? [tr("막힌 것"), p.blocked] : p?.left ? [tr("남은 것"), p.left] : p?.done ? [tr("한 것"), p.done] : ["", r.about.slice(0, 160) || tr("요약이 아직 없다")];
+              return (
+                <div key={r.thread.id}>
+                  {(i === 0 || rows[i - 1].group !== r.group) && <div className="stm-group">{tr(r.group)}</div>}
+                  <div className={"stm-row s-" + r.state + (i === at ? " on" : "") + (p?.blocked ? " stuck" : "")} onClick={() => (setSel(i), setCell(-1))} onDoubleClick={() => onPick(r.cells[r.cells.length - 1].id)}>
+                    <span className="stm-dot" aria-hidden="true" />
+                    <div className="stm-main">
+                      <div className="stm-top">
+                        <span className="stm-name">{r.thread.name}</span>
+                        <span className="stm-when">{r.mtime ? ago(r.mtime) : ""}</span>
+                      </div>
+                      <div className="stm-line">
+                        {label && <i>{label}</i>}
+                        {line}
+                      </div>
+                      <div className="stm-meta">
+                        <b>{tr(STATE[r.state])}</b> · {[...new Set(r.cells.map((c) => c.repo))].join(" + ")}
+                        {r.cells.length > 1 && " · " + tr`세션 ${r.cells.length}개`}
+                      </div>
                     </div>
-                  )}
+                  </div>
                 </div>
-                <div className="th-cells">
-                  {r.cells.map((c, j) => (
-                    <span key={c.id} className="th-step">
-                      {j > 0 && (
-                        <span className="th-arrow" aria-hidden="true">
-                          →
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        tabIndex={-1}
-                        className={"th-cell s-" + c.state + (i === at && j === cellAt ? " picked" : "")}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (i === at && j === cellAt) return onPick(c.id);
-                          setSel(i);
-                          setCell(j);
-                        }}
-                      >
-                        <span className="th-cname">
-                          {r.cells.length > 1 && <i>{j === r.cells.length - 1 ? tr("지금") : j + 1}</i>}
-                          {c.name}
-                        </span>
-                        <span className="th-state">{[c.label, kilo(c.tokens), c.mtime ? ago(c.mtime) : "", r.repos > 1 ? c.repo : ""].filter(Boolean).join(" · ")}</span>
-                      </button>
-                    </span>
-                  ))}
-                  
-                </div>
-                <div className="th-when">{r.mtime ? ago(r.mtime) : ""}</div>
+              );
+            })}
+          </div>
+          {row && (
+            <div className={"stm-side s-" + row.state}>
+              <div className="stm-badge">{tr(STATE[row.state])}</div>
+              <div className="stm-title">{row.thread.name}</div>
+              <div className="stm-meta">
+                {[...new Set(row.cells.map((c) => c.repo))].join(" + ")} · {tr`세션 ${row.cells.length}개`}
+                {row.mtime ? " · " + ago(row.mtime) : ""}
               </div>
+              {progress[row.thread.id] ? (
+                // 다시 잡을 때 필요한 순서: 무엇을 하려던 일인지, 다음에 할 것, 막힌 것, 해 둔 것
+                ([
+                  [tr("목표"), progress[row.thread.id].goal, ""],
+                  [tr("남은 것"), progress[row.thread.id].left, " next"],
+                  [tr("막힌 것"), progress[row.thread.id].blocked, " stuck"],
+                  [tr("한 것"), progress[row.thread.id].done, ""],
+                ] as [string, string, string][])
+                  .filter(([, text]) => text)
+                  .map(([label, text, cls]) => (
+                    <div key={label} className={"stm-sec" + cls}>
+                      <div className="stm-k">{label}</div>
+                      <div className="stm-v">{text}</div>
+                    </div>
+                  ))
+              ) : (
+                <div className="stm-sec">
+                  <div className="stm-v">{row.about.slice(0, 600) || tr("요약이 아직 없다")}</div>
+                </div>
+              )}
+              <div className="stm-k">{tr`세션 ${row.cells.length}개`}</div>
+              <div className="stm-cells">
+                {row.cells.map((c, j) => (
+                  <button key={c.id} type="button" tabIndex={-1} className={"th-cell s-" + c.state + (j === cellAt ? " picked" : "")} onClick={() => (j === cellAt ? onPick(c.id) : setCell(j))}>
+                    <span className="th-cname">
+                      {row.cells.length > 1 && <i>{j === row.cells.length - 1 ? tr("지금") : j + 1}</i>}
+                      {c.name}
+                    </span>
+                    <span className="th-state">{[c.label, kilo(c.tokens), c.mtime ? ago(c.mtime) : "", row.repos > 1 ? c.repo : ""].filter(Boolean).join(" · ")}</span>
+                  </button>
+                ))}
+              </div>
+              {tasks.some((t) => row.thread.sessions.includes(t.lead)) && (
+                <div className="th-tasks">
+                  {tasks
+                    .filter((t) => row.thread.sessions.includes(t.lead))
+                    .slice(-6)
+                    .map((t) => (
+                      <button key={t.id} type="button" tabIndex={-1} className={"th-task k-" + t.status.replace(" ", "")} title={t.result ? t.result.slice(0, 400) : t.ask} onClick={() => t.session && onPick(t.session)}>
+                        <b>{tr(t.status)}</b>
+                        <span>
+                          {t.repo} · {t.ask.split("\n")[0].slice(0, 46)}
+                          {t.redo > 0 && " · " + tr`다시 ${t.redo}번`}
+                        </span>
+                      </button>
+                    ))}
+                </div>
+              )}
             </div>
-          ))}
+          )}
         </div>
         {embedded ? (
           <Hint text={tab === "stems" ? tr("↑↓ 줄기 고르기 · ←→ 줄기 안의 세션 고르기 · Enter 그 세션으로 · 1–5 탭 · Tab 다음 · Esc 닫기") : tab === "brain" ? tr("↑↓ 노트 고르기 · ⌫ 지우기 · 1–5 탭 · Tab 다음 · Esc 닫기") : tr("1–5 탭 · Tab 다음 · Esc 닫기")} />
