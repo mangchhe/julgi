@@ -624,7 +624,8 @@ export default function App() {
   const shownAt = useRef<Record<string, number>>({}); // 세션을 마지막으로 칸에 띄워 본 때
   // 재움은 내가 Julgi 앞에 있던 시간으로만 센다. 퇴근·밤사이처럼 자리를 비운 시간까지 세면 아침에 하던 일이 다 재워져 있다.
   // here: Julgi를 보고 있던 시간의 누계(ms), marks: 1분마다 [그때, 누계]
-  const presence = useRef({ here: 0, last: Date.now(), marks: [] as [number, number][] });
+  // 재움 시계(Julgi 앞에 있던 시간). 다시 켜도 이어지게 저장해 둔다. 안 그러면 재시작할 때마다 0부터 센다
+  const presence = useRef({ here: 0, marks: [] as [number, number][], ...JSON.parse(localStorage.getItem("julgi.presence") ?? "{}"), last: Date.now() });
   /** t부터 지금까지 Julgi 앞에 있던 시간. 켜기 전의 t면 켠 뒤 있던 시간 전부 */
   const hereSince = (t: number) => {
     const p = presence.current;
@@ -2493,7 +2494,10 @@ export default function App() {
     // 틱이 밀려도(잠자기 등) 한 번에 5초 넘게 보태지 않는다
     if (document.hasFocus() && !document.hidden) p.here += Math.min(now - p.last, 5000);
     p.last = now;
-    if (!p.marks.length || now - p.marks[p.marks.length - 1][0] >= 60_000) p.marks = [...p.marks, [now, p.here] as [number, number]].filter(([when]) => now - when < 7 * 86_400_000);
+    if (!p.marks.length || now - p.marks[p.marks.length - 1][0] >= 60_000) {
+      p.marks = [...p.marks, [now, p.here] as [number, number]].filter(([when]) => now - when < 7 * 86_400_000);
+      localStorage.setItem("julgi.presence", JSON.stringify({ here: p.here, marks: p.marks }));
+    }
     for (const o of open) {
       const was = lastStates.current[o.key]?.state;
       const is = states[o.key]?.state;
@@ -2711,7 +2715,8 @@ export default function App() {
     const limit = config.sleepHours * 3_600_000;
     const resting = config.sleepHours > 0 ? panes.filter((k): k is string => !!k && k.startsWith("c:") && !pinned.includes(k) && hereSince(now - terms.idle(k)) > limit && (!states[k] || ["told", "wait"].includes(states[k].state)) && (!states[k] || hereSince(states[k].since) > limit)) : [];
     if (resting.join() !== live.current.rested.join()) setRested(resting);
-    if (config.sleepHours > 0)
+    // 켠 직후 1분은 재우지 않는다. 덮어 둔 요리대를 되살리기 전이라 칸 위의 세션을 칸 밖으로 잘못 볼 수 있다
+    if (config.sleepHours > 0 && now - startedAt.current > 60_000)
       for (const o of open) {
         const st = states[o.key];
         // 답을 본 뒤 오래 쉰 세션. 그리고 Julgi를 다시 켠 뒤 한 번도 띄우지 않아 상태조차 없는 세션:
