@@ -19,6 +19,9 @@ SQL
 - `--before`: must run before the code is deployed (columns or tables the new code expects). `--after`: runs after the deploy (dropping old columns, data fixes). Leave it out if unsure.
 - Describe what and why in one line. If order matters, add them in the order they must run.
 - Julgi also picks up SQL blocks from replies on its own as "to confirm". Adding it yourself is still better because it carries the timing and the reason. If a picked one is right, `julgi sql ok <id>`; if it was a discarded idea, `julgi sql drop <id>`.
+- SQL you ran straight from a file (`psql -f x.sql`) or a tool may not be picked up, or only as "run detected" with no content. In the turn where you run SQL on an environment, add it yourself with `julgi sql add` and `mark` it right away.
+- There is one ledger per repo, and `julgi sql` writes to the ledger of the repo you are in. For SQL against another repo's database, call it from that repo's folder: `(cd ../that-repo && ~/.julgi/bin/julgi sql add …)`.
+- If the statement you actually ran carries a connection string, a secret or the whole environment setup (`\set`, session variables, the target to connect to), do not add it as it is. Keep only the SQL, in a form that can be run again on another environment.
 
 ## After running it
 
