@@ -42,7 +42,7 @@ import { TicketWork, firstKey, onlyKey, JiraConn, setKnownKeys, Ticket, TicketFu
 import { prNo, isLab, newsOf, openPr, prOf, PrStatus, PrTarget, prUrl, repoName, ReviewAsk } from "./pr";
 import * as terms from "./terms";
 import { rank } from "./route";
-import { commonModel, swapPane, openGroups, unfolded, rankBy, numIn, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Sent, Session, TermState, Thread, waiting, withPrompt } from "./model";
+import { commonModel, swapPane, openGroups, unfolded, rankBy, numIn, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, foldedRepos, toggleFold, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Sent, Session, TermState, Thread, waiting, withPrompt } from "./model";
 import { selftest } from "./selftest";
 import { getLang, tr } from "./i18n";
 import { Block, codeBlocks } from "./codeblocks";
@@ -764,6 +764,8 @@ export default function App() {
     const showing = panes.filter((k): k is string => !!k && repoOfKey(k) === now);
     if (showing.length) repoPanes.current[now] = showing;
     lastRepo.current = repo;
+    // 들어간 레포의 묶음이 접혀 있으면 편다. 접힌 채면 거기서 일하는 세션이 목록 맨 아래에 묻힌다
+    if (foldedRepos.has(repo)) toggleFold(repo);
     const mine = open.filter((o) => repoOfOpen(o) === repo).map((o) => o.key);
     let next = (repoPanes.current[repo] ?? []).filter((k) => mine.includes(k));
     if (!next.length) next = [...mine].sort((a, b) => Number(waiting(states[b])) - Number(waiting(states[a]))).slice(0, 2);
