@@ -73,6 +73,8 @@ type Props = {
 };
 
 export default function Sidebar({ open, items, threads, byId, states, tasks, changes, pinned, dead, loading, current, shown, board, sent, repoOf, onRepo, onShow, onClose, onOpenSession, onSearch, prOf, prNews, sleepNews, ticketOf, work, onWork, scripts, turn, rules, ruleRuns, crewRows, onCrew, faceBy, onQueue, onRules, onSettings, onHistory }: Props) {
+  const shownOpen = open.find((o) => shown.includes(o.key));
+  const repoShown0 = shownOpen ? repoOf(shownOpen) : ""; // 지금 칸에 뜬 레포
   const openIds = new Set(open.map((o) => o.sessionId));
   const cutoff = Date.now() / 1000 - config.recentDays * 86400;
   const [scriptsOpen, setScriptsOpen] = useState(false);
@@ -98,6 +100,12 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
     }
     lastTop.current = next;
   });
+  // 초점이 다른 칸이나 레포로 가면(⌘1–9, ⌃1–9, ⌘[ ]) 목록도 그 줄이 보이게 따라간다. 칸이 비었으면 그 레포 묶음의 제목으로
+  useLayoutEffect(() => {
+    const list = listEl.current;
+    const row = (current && [...(list?.querySelectorAll<HTMLElement>("[data-k]") ?? [])].find((el) => el.dataset.k === current)) || list?.querySelector(".grp.repo.on");
+    row?.scrollIntoView({ block: "nearest" });
+  }, [current, repoShown0]);
   const scripted = scripts.filter((s) => s.mtime >= cutoff && !openIds.has(s.id));
 
   // 잠든 것: 줄기는 맨 위에 따로, 나머지는 작업이 있으면 작업으로, 없으면 프로젝트로 묶는다. 묶음은 최근에 쓴 순서.
