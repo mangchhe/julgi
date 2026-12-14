@@ -278,6 +278,7 @@ const SECTIONS: { id: string; title: string; hint: string; needs?: "jira" | "arg
     hint: tr("폰으로 보기"),
     rows: [
     { kind: "toggle", key: "remote", label: tr("폰에서 보기"), note: tr("Tailscale 망 안에서만 열리는 작은 웹 화면을 띄운다. 폰에서 내 차례인 세션에 답하고 새 일을 던진다. 켜면 아래에 주소가 나온다(누르면 복사). 주소에 든 토큰을 아는 기기만 들어온다") },
+    { kind: "text", key: "remoteSpaces", label: tr("스페이스"), note: tr("다른 맥의 Julgi를 이름 붙여 적는다. 위쪽 막대에서 골라 그 맥의 세션을 보고 답하고 일을 던진다. 주소는 그 맥에서 폰에서 보기를 켜면 나오는 것이다. 쉼표로 여럿을 적는다"), hint: "회사=http://work-mac.tail1234.ts.net:4747/?t=…" }, // i18n-ok
     ],
   },
   {

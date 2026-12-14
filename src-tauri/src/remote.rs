@@ -173,6 +173,12 @@ fn tailnet_name() -> Option<String> {
     None
 }
 
+/// 이 맥의 이름(시스템 설정 → 일반 → 정보의 이름). 못 읽으면 빈 값
+fn mac_name() -> String {
+    static NAME: OnceLock<String> = OnceLock::new();
+    NAME.get_or_init(|| Command::new("scutil").args(["--get", "ComputerName"]).output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned()).unwrap_or_default()).clone()
+}
+
 /// Tailscale 망(100.64.0.0/10)이나 이 맥 자신에게서 온 것인가
 fn trusted(peer: Option<IpAddr>) -> bool {
     match peer {
@@ -272,7 +278,14 @@ fn serve(server: &Server, token: &str) {
             continue;
         }
         let reply = match (request.method(), path) {
-            (Method::Get, "/api/state") => json(STATE.lock().map(|s| if s.is_empty() { "{}".to_owned() } else { s.clone() }).unwrap_or_else(|_| "{}".into()), 200),
+            (Method::Get, "/api/state") => {
+                // 폰에 집 맥, 회사 맥처럼 여럿을 걸어 두면 화면만으로는 어느 맥인지 모른다. 맥 이름을 같이 준다
+                let mut state: serde_json::Value = STATE.lock().ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| serde_json::json!({}));
+                if let Some(map) = state.as_object_mut().filter(|m| !m.is_empty()) {
+                    map.insert("mac".into(), mac_name().into());
+                }
+                json(state.to_string(), 200)
+            }
             (Method::Get, "/api/reply") => {
                 let id = param(&url, "id").unwrap_or("");
                 // 세션 id는 글자와 숫자와 하이픈뿐이다. 경로로 쓰이니 다른 글자는 받지 않는다

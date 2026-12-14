@@ -381,6 +381,8 @@ export const config = {
   remote: false,
   /** 폰용 화면의 포트 */
   remotePort: 4747,
+  /** 스페이스: 다른 맥의 Julgi(폰에서 보기를 켠 것)를 위쪽 막대에서 골라 본다. "이름=주소, 이름=주소" */
+  remoteSpaces: "",
   /** 세션이 파일을 고치거나 명령을 돌릴 때 허락을 묻지 않게 띄운다(--dangerously-skip-permissions). off: 묻는다, mine: 내가 연 세션만 안 묻는다, all: Julgi가 알아서 띄운 세션(일감, 스킬, 폰에서 던진 일)까지 전부 */
   skipPermissions: "off",
   /** 늘 허락하는 종류는 묻지 않고 넘긴다. off: 전부 묻는다, look: 살펴보기만 하는 명령(git status, ls, gh pr view…), check: 거기에 시험과 빌드까지 */
@@ -555,3 +557,7 @@ export function swapPane(panes: (string | null)[], focus: number, pinned: string
   });
   return at;
 }
+
+/** 스페이스 목록 "이름=주소, …"를 [이름, 주소]로. 주소는 그 맥의 폰에서 보기 주소(토큰 포함) */
+export const spacesOf = (text: string) =>
+  text.split(",").map((pair) => pair.split("=")).filter(([name, ...url]) => name.trim() && /^https?:\/\//.test(url.join("=").trim())).map(([name, ...url]) => [name.trim(), url.join("=").trim()] as [string, string]);

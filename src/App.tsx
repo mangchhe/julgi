@@ -42,7 +42,7 @@ import { TicketWork, firstKey, onlyKey, JiraConn, setKnownKeys, Ticket, TicketFu
 import { prNo, isLab, newsOf, openPr, prOf, PrStatus, PrTarget, prUrl, repoName, ReviewAsk } from "./pr";
 import * as terms from "./terms";
 import { rank } from "./route";
-import { commonModel, swapPane, openGroups, unfolded, rankBy, numIn, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Sent, Session, TermState, Thread, waiting, withPrompt } from "./model";
+import { commonModel, swapPane, openGroups, unfolded, rankBy, numIn, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, spacesOf, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Sent, Session, TermState, Thread, waiting, withPrompt } from "./model";
 import { selftest } from "./selftest";
 import { getLang, tr } from "./i18n";
 import { Block, codeBlocks } from "./codeblocks";
@@ -117,6 +117,7 @@ export default function App() {
   const [workTab, setWorkTab] = useState<"list" | "board" | "sql" | ThreadsTab>("list");
   // SQL 장부 화면에서 보는 레포와 거르기
   const [sqlRepo, setSqlRepo] = useState("");
+  const [space, setSpace] = useState(""); // 보고 있는 다른 맥(스페이스) 이름. 빈 값이면 이 맥
   const [sqlFilter, setSqlFilter] = useState<SqlFilter>("all");
   const [awaySince, setAwaySince] = useState(0); // 브리핑이 "그동안"의 기준으로 삼는 때
   const [threads, setThreads] = useState<Thread[]>([]);
@@ -1974,7 +1975,7 @@ export default function App() {
       .map((s) => ({ id: s.id, name: s.title.slice(0, 60), repo: s.repo, at: s.mtime * 1000 }));
     const places = [...(base ? [{ repo: tr`기본 폴더 · ${repoOf(base)}`, cwd: base }] : []), ...folders.slice(0, 40).map((f) => ({ repo: f.repo, cwd: f.cwd }))];
     const sql = Object.entries(sqlRef.current).map(([repo, { items }]) => ({ repo, pending: pending(items).length, before: pending(items).filter((i) => i.phase === "before").length, drafts: drafts(items).length }));
-    void invoke("remote_publish", { state: JSON.stringify({ at: Date.now(), theme: terms.colors(), sessions, sleeping, folders: places, sql, acts: acts.slice(-30).reverse().map((a) => ({ at: a.at, kind: tr(a.kind), text: a.text.slice(0, 160) })), usage: config.usage || config.codexUsage ? (usageRef.current ?? []).map((u) => ({ name: u.name, used: u.used })) : [], ruleRuns: acts.filter((a) => a.kind === "대신 답함" && new Date(a.at).toDateString() === new Date().toDateString()).length }) }); // i18n-ok
+    void invoke("remote_publish", { state: JSON.stringify({ at: Date.now(), theme: terms.colors(), spaces: spacesOf(config.remoteSpaces), sessions, sleeping, folders: places, sql, acts: acts.slice(-30).reverse().map((a) => ({ at: a.at, kind: tr(a.kind), text: a.text.slice(0, 160) })), usage: config.usage || config.codexUsage ? (usageRef.current ?? []).map((u) => ({ name: u.name, used: u.used })) : [], ruleRuns: acts.filter((a) => a.kind === "대신 답함" && new Date(a.at).toDateString() === new Date().toDateString()).length }) }); // i18n-ok
   };
   /**
    * 작업 보드의 줄. 한 줄기에 열린 세션이 여럿이면 가장 최근 것 하나로 센다.
@@ -4108,6 +4109,9 @@ export default function App() {
       .catch(() => {});
   }, [waitCount]);
 
+  const spaces = spacesOf(config.remoteSpaces);
+  const spaceUrl = spaces.find(([name]) => name === space)?.[1];
+
   return (
     <div className={"app" + (sidebar ? "" : " no-side")} style={sidebar ? { gridTemplateColumns: `${sideW}px minmax(0, 1fr)` } : undefined}>
       {sidebar && <div className="side-grip" style={{ left: sideW - 3 }} title={tr`끌어서 목록 너비 바꾸기 · 두 번 누르면 처음 너비로`} onMouseDown={dragSide} onDoubleClick={() => saveSideW(270)} />}
@@ -4120,6 +4124,15 @@ export default function App() {
           <svg width="15" height="13" viewBox="0 0 15 13" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><rect x="0.65" y="0.65" width="13.7" height="11.7" rx="2.2" /><line x1="5.2" y1="0.8" x2="5.2" y2="12.2" /></svg>
         </button>
         <span className="topbar-fill" data-tauri-drag-region />
+        {spaces.length > 0 && (
+          <span className="spaces">
+            {[["", tr`이 맥`], ...spaces.map(([name]) => [name, name])].map(([name, label]) => (
+              <button key={name} type="button" className={"space-btn" + (space === name ? " on" : "")} onClick={() => setSpace(name)}>
+                {label}
+              </button>
+            ))}
+          </span>
+        )}
         <button
           type="button"
           className="panel-btn"
@@ -4130,6 +4143,8 @@ export default function App() {
           <svg width="15" height="13" viewBox="0 0 15 13" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><rect x="0.65" y="0.65" width="13.7" height="11.7" rx="2.2" /><line x1="9.8" y1="0.8" x2="9.8" y2="12.2" /></svg>
         </button>
       </div>
+      {/* 다른 맥을 보는 동안은 그 맥의 폰 화면이 이 맥의 화면을 덮는다. 고르는 것은 위쪽 막대 */}
+      {spaceUrl && <iframe key={spaceUrl} className="space-view" src={spaceUrl} title={space} />}
       {sidebar && (
         <Sidebar
           open={open}

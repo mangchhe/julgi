@@ -32,6 +32,15 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 [hidden] { display: none !important; }
 .app { max-width: 640px; margin: 0 auto; min-height: 100dvh; padding: 0 max(18px, env(safe-area-inset-right, 0px)) 0 max(18px, env(safe-area-inset-left, 0px)); }
 
+/* 스페이스: 맥 Julgi에 적어 둔 다른 맥들. 맨 위 줄에서 고르면 그 맥의 화면이 이 화면을 덮는다 */
+:root { --sp: 0px; }
+body.has-spaces { --sp: calc(env(safe-area-inset-top, 0px) + 40px); padding-top: var(--sp); }
+body.has-spaces .top { top: var(--sp); padding-top: 10px; }
+.spaces { position: fixed; top: 0; left: 0; right: 0; z-index: 20; height: var(--sp); padding: env(safe-area-inset-top, 0px) 12px 0; display: flex; align-items: center; gap: 4px; overflow-x: auto; background: var(--bg); border-bottom: 1px solid var(--line); }
+.spaces button { flex: none; font-size: 14px; padding: 4px 12px; border-radius: 99px; color: var(--muted); }
+.spaces button.on { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.space-frame { position: fixed; top: var(--sp); left: 0; right: 0; bottom: 0; z-index: 19; width: 100%; height: calc(100% - var(--sp)); border: 0; background: var(--bg); }
+
 /* 위 막대: 화면 이름을 크게. 내리면 흐린 바탕으로 붙는다 */
 .top { position: sticky; top: 0; z-index: 5; margin: 0 -18px; padding: calc(12px + env(safe-area-inset-top, 0px)) 18px 10px; display: flex; align-items: center; gap: 10px; background: color-mix(in srgb, var(--bg) 86%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px); }
 .top h1 { flex: 1; min-width: 0; margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -239,6 +248,8 @@ details.slept[open] > summary::after { content: "▾"; }
 </style>
 </head>
 <body>
+<nav class="spaces" id="spaces" hidden></nav>
+<iframe class="space-frame" id="space-frame" hidden></iframe>
 <div class="app">
   <header class="top" id="top">
     <button type="button" id="back" class="back" hidden><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 4-6 6 6 6"/></svg><span id="back-text"></span></button>
@@ -301,7 +312,7 @@ const $ = (id) => document.getElementById(id);
 // 글의 언어: 폰의 언어가 한국어면 한국어, 아니면 영어. 한국어 글이 원문이고 사전의 열쇠다. 값의 자리는 {0}
 const KO = /^ko/i.test(navigator.language || "");
 const EN = {
-  "뒤로": "Back", "연결됨": "Connected", "연결 끊김": "Offline",
+  "뒤로": "Back", "이 맥": "This Mac", "연결됨": "Connected", "연결 끊김": "Offline",
   "홈": "Home", "세션": "Sessions", "한 일": "Activity", "새 일": "New task", "닫기": "Close",
   "답 쓰기": "Write a reply", "이 세션에 보낼 답": "Reply to send to this session", "보내기": "Send",
   "어디서": "Where", "시킬 일": "What to do", "예: 로그인 실패 로그 원인 찾아줘": "e.g. Find the cause of the login failure logs",
@@ -789,11 +800,11 @@ function paint() {
   $("conn").classList.toggle("off", old);
   $("conn").setAttribute("aria-label", old ? T("연결 끊김") : T("연결됨"));
   if (!$("banner").dataset.auth) { $("banner").hidden = !state || !old; if (state && old) $("banner").textContent = state.at ? T("맥의 Julgi가 {0}부터 응답하지 않는다.", ago(state.at)) : T("맥의 Julgi에서 아직 상태를 받지 못했다."); }
-  $("title").textContent = view === "home" ? "Julgi" : view === "all" ? T("세션") : view === "acts" ? T("한 일") : "";
+  $("title").textContent = view === "home" ? state?.mac || "Julgi" : view === "all" ? T("세션") : view === "acts" ? T("한 일") : "";
   if (!state) { if (view !== "one") $(view).replaceChildren(el("div", "skel"), el("div", "skel"), el("div", "skel")); return; }
   const waiting = state.sessions.filter(mine).length;
   $("badge").hidden = !waiting; $("badge").textContent = String(waiting);
-  document.title = waiting ? `(${waiting}) Julgi` : "Julgi";
+  document.title = (waiting ? `(${waiting}) ` : "") + (state.mac || "Julgi");
   if (view === "one") {
     const s = state.sessions.find((x) => x.key === picked);
     $("title").textContent = s ? s.name : T("세션");
@@ -839,9 +850,32 @@ function paint() {
     else paintActs();
   }
 }
+// 스페이스. 다른 맥의 화면 안(맥 Julgi의 스페이스나 여기서 연 것)에서는 줄을 다시 그리지 않는다. 겹쳐 그려진다
+const embedded = window.top !== window;
+let space = ""; try { space = localStorage.getItem("julgi-space") || ""; } catch (e) {}
+let spacesSig = "";
+function paintSpaces() {
+  const list = (!embedded && state && state.spaces) || [];
+  const url = (list.find(([name]) => name === space) || [])[1] || "";
+  const sig = JSON.stringify([list, space, state && state.mac]);
+  if (sig === spacesSig) return;
+  spacesSig = sig;
+  document.body.classList.toggle("has-spaces", list.length > 0);
+  $("spaces").hidden = !list.length;
+  $("spaces").replaceChildren(...[["", (state && state.mac) || T("이 맥")], ...list].map(([name, label]) => {
+    const b = el("button", space === name ? "on" : "", name ? name : label);
+    b.type = "button";
+    b.addEventListener("click", () => { space = name; try { localStorage.setItem("julgi-space", name); } catch (e) {} paintSpaces(); });
+    return b;
+  }));
+  const frame = $("space-frame");
+  if (frame.getAttribute("src") !== (url || null)) url ? frame.setAttribute("src", url) : frame.removeAttribute("src");
+  frame.hidden = !url;
+}
 let calledBefore = null;
 const pull = () => api("/api/state").then((s) => {
   delete $("banner").dataset.auth; if (s && s.sessions) state = s;
+  paintSpaces();
   // 새로 내 차례가 된 세션을 알린다. 처음 받은 상태는 알리지 않는다. 보고 있는 세션은 이미 눈앞이다
   if (state && state.sessions) {
     const now = new Set(state.sessions.filter(mine).map((x) => x.key));
