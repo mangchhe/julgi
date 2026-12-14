@@ -42,7 +42,7 @@ import { TicketWork, firstKey, onlyKey, JiraConn, setKnownKeys, Ticket, TicketFu
 import { prNo, isLab, newsOf, openPr, prOf, PrStatus, PrTarget, prUrl, repoName, ReviewAsk } from "./pr";
 import * as terms from "./terms";
 import { rank } from "./route";
-import { commonModel, swapPane, openGroups, unfolded, rankBy, numIn, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, spacesOf, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Sent, Session, TermState, Thread, waiting, withPrompt } from "./model";
+import { commonModel, swapPane, openGroups, unfolded, rankBy, numIn, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Sent, Session, TermState, Thread, waiting, withPrompt } from "./model";
 import { selftest } from "./selftest";
 import { getLang, tr } from "./i18n";
 import { Block, codeBlocks } from "./codeblocks";
@@ -118,17 +118,14 @@ export default function App() {
   // SQL 장부 화면에서 보는 레포와 거르기
   const [sqlRepo, setSqlRepo] = useState("");
   const [space, setSpace] = useState(""); // 보고 있는 다른 맥(스페이스) 이름. 빈 값이면 이 맥
-  // 스페이스: 같은 Tailscale 계정에서 폰에서 보기를 켠 다른 맥(저절로 찾음)과 설정에 직접 적은 것. 같은 맥이면 적은 것이 이긴다
-  const [found, setFound] = useState<[string, string][]>([]);
+  // 스페이스: 같은 Tailscale 계정에서 폰에서 보기를 켠 다른 맥들. 저절로 찾는다
+  const [spaces, setSpaces] = useState<[string, string][]>([]);
   useEffect(() => {
-    const look = () => void invoke<[string, string][]>("spaces_find", { port: config.remotePort }).then(setFound, () => {});
+    const look = () => void invoke<[string, string][]>("spaces_find", { port: config.remotePort }).then(setSpaces, () => {});
     look();
     const timer = setInterval(look, 120_000);
     return () => clearInterval(timer);
   }, []);
-  const hostOf = (url: string) => url.replace(/^https?:\/\/([^:/]+).*/, "$1");
-  const written = spacesOf(config.remoteSpaces);
-  const spaces = [...written, ...found.filter(([, url]) => !written.some(([, w]) => hostOf(w) === hostOf(url)))];
   const [sqlFilter, setSqlFilter] = useState<SqlFilter>("all");
   const [awaySince, setAwaySince] = useState(0); // 브리핑이 "그동안"의 기준으로 삼는 때
   const [threads, setThreads] = useState<Thread[]>([]);

@@ -63,7 +63,6 @@ Change them in `⌘,`; they apply at once and are saved to `~/.julgi/config.json
 | `check` | on | A larger model rereads the change after the briefing |
 | `reviewHour`, `reviewDay` | 12, 1 | When the daily and weekly housekeeping runs (0 is Sunday) |
 | `remote`, `remotePort` | off, 4747 | Phone view |
-| `remoteSpaces` | none | Spaces: other Macs to switch to from the top bar and the phone view. Macs on the same Tailscale account with Phone view on are found on their own; write `name=address` (comma separated) only to rename one or add another. Not exported |
 | `usage` | off | Show Claude subscription limits in the status bar |
 | `codexUsage` | on | Show Codex limits next to them, read from the last values Codex CLI wrote to its transcripts (no network) |
 | `memoryLimitGb` | 8 | Sleep idle sessions when total memory passes this. 0 disables |
