@@ -667,6 +667,40 @@ fn steps_of(tail: &str) -> Vec<(String, String)> {
     out
 }
 
+/// 이번 차례(내가 마지막으로 말한 뒤)에 세션이 부른 도구들: (이름, 입력). 도구로 바로 돌린 SQL을 장부에 줍는 데 쓴다.
+fn turn_tools_of(tail: &str) -> Vec<(String, Value)> {
+    let mut tools = Vec::new();
+    for line in tail.lines() {
+        let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+        if v["isSidechain"] == true || v["isMeta"] == true || v["isCompactSummary"] == true {
+            continue;
+        }
+        let content = &v["message"]["content"];
+        if v["type"] == "user" {
+            let text = match content.as_str() {
+                Some(text) => text.to_string(),
+                None => content.as_array().into_iter().flatten().filter_map(|part| part["text"].as_str()).collect::<Vec<_>>().join("\n"),
+            };
+            if !text.trim().is_empty() && !text.trim_start().starts_with('<') {
+                tools.clear();
+            }
+        } else if v["type"] == "assistant" {
+            for part in content.as_array().into_iter().flatten().filter(|part| part["type"] == "tool_use") {
+                tools.push((part["name"].as_str().unwrap_or("").to_string(), part["input"].clone()));
+            }
+        }
+    }
+    tools
+}
+
+#[tauri::command(async)]
+pub fn turn_tools(session_id: String) -> Vec<(String, Value)> {
+    let found = fs::read_dir(home().join(".claude/projects")).ok().and_then(|dirs| dirs.flatten().map(|project| project.path().join(format!("{session_id}.jsonl"))).find(|path| path.is_file()));
+    let Some(path) = found else { return Vec::new() };
+    let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    read_range(&path, size.saturating_sub(TAIL_BYTES), TAIL_BYTES).map(|tail| turn_tools_of(&tail)).unwrap_or_default()
+}
+
 pub fn steps(session_id: &str) -> Vec<(String, String)> {
     let found = fs::read_dir(home().join(".claude/projects")).ok().and_then(|dirs| dirs.flatten().map(|project| project.path().join(format!("{session_id}.jsonl"))).find(|path| path.is_file()));
     let Some(path) = found else { return Vec::new() };
@@ -899,5 +933,25 @@ mod order_tests {
         // 함께 부른 도구: 한쪽은 결과 하나로 끝난다
         let tools = [row("p", "", 0), row("r1", "p", 1), row("r2", "p", 1), row("x", "r2", 2), row("y", "x", 3), row("z", "y", 4)];
         assert!(!split_live(&tools));
+    }
+}
+
+#[cfg(test)]
+mod turn_tools_tests {
+    use super::*;
+
+    #[test]
+    fn only_tools_after_my_last_message() {
+        let tail = [
+            r#"{"type":"user","message":{"content":"first"}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"old"}}]}}"#,
+            r#"{"type":"user","message":{"content":"second"}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"ok"},{"type":"tool_use","name":"Write","input":{"file_path":"a.sql","content":"x"}}]}}"#,
+            r#"{"type":"user","message":{"content":[{"type":"tool_result","content":"<done>"}]}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"psql -f a.sql"}}]}}"#,
+        ]
+        .join("\n");
+        let names: Vec<String> = turn_tools_of(&tail).into_iter().map(|(n, _)| n).collect();
+        assert_eq!(names, ["Write", "Bash"]);
     }
 }

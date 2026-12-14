@@ -10,11 +10,11 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type SqlPhase = "before" | "after" | "";
 export type SqlEvent =
-  | { op: "add"; at: number; id: string; sql: string; note: string; phase: SqlPhase; by?: string; draft?: boolean }
+  | { op: "add"; at: number; id: string; sql: string; note: string; phase: SqlPhase; by?: string; draft?: boolean; ran?: boolean }
   | { op: "mark" | "unmark"; at: number; id: string; env: string; by?: string }
   | { op: "ok" | "drop"; at: number; id: string }
   | { op: "cut"; at: number; ver: string };
-export type SqlItem = { id: string; sql: string; note: string; phase: SqlPhase; ver: string; at: number; by?: string; draft: boolean; dropped: boolean; applied: Record<string, number> };
+export type SqlItem = { id: string; sql: string; note: string; phase: SqlPhase; ver: string; at: number; by?: string; draft: boolean; ran: boolean; dropped: boolean; applied: Record<string, number> };
 
 /** 레포 이름을 파일 이름에 쓸 수 있게 */
 const safe = (repo: string) => repo.replace(/[^\w.-]/g, "_");
@@ -28,7 +28,7 @@ export function fold(events: SqlEvent[]): SqlItem[] {
   for (const e of events) {
     if (e.op === "add") {
       if (byId.has(e.id)) continue;
-      const item: SqlItem = { id: e.id, sql: e.sql, note: e.note, phase: e.phase, ver: "next", at: e.at, by: e.by, draft: !!e.draft, dropped: false, applied: {} };
+      const item: SqlItem = { id: e.id, sql: e.sql, note: e.note, phase: e.phase, ver: "next", at: e.at, by: e.by, draft: !!e.draft, ran: !!e.ran, dropped: false, applied: {} };
       items.push(item);
       byId.set(e.id, item);
     } else if (e.op === "cut") {
@@ -84,6 +84,50 @@ export function extract(reply: string): string[] {
     out.push(body);
   }
   return out;
+}
+
+export type Ran = { sql: string; file?: string };
+const CLIENT = /\b(psql|mysql|mariadb|sqlite3|pgcli|mycli|tsh\s+db\s+connect)\b/;
+const HEREDOC = /<<-?\s*(['"]?)(\w+)\1[^\n]*\n([\s\S]*?)\n\s*\2\s*(?:\n|$)/g;
+/** 도구로 실행한 SQL에서 남길 것만: psql 메타 명령(\c, \set …) 줄과 접속 문자열이 든 줄은 버린다 */
+const clean = (sql: string) =>
+  sql
+    .split("\n")
+    .filter((l) => !/^\s*\\/.test(l) && !/:\/\/[^\s/@]*:[^\s/@]*@/.test(l))
+    .join("\n")
+    .trim();
+const writes = (sql: string) => WRITE.test(sql);
+const base = (path: string) => path.replace(/^['"]|['"]$/g, "").split("/").pop() ?? path;
+/**
+ * 이번 차례의 도구 호출에서 DB 클라이언트로 실행한 쓰기 SQL을 줍는다. 세션이 julgi sql add를 잊었을 때를 위한 것이다.
+ * 명령에 보이는 SQL(heredoc, 따옴표 인자)만 담고 접속 정보·환경변수는 버린다. 파일로 넘겼으면 같은 차례에 그 파일을 쓴 기록에서 내용을 찾고,
+ * 못 찾으면 sql 없이 file만 남긴다. 그 차례에 julgi sql add를 불렀으면 세션이 이미 챙긴 것이라 아무것도 줍지 않는다.
+ * ponytail: 셸을 정규식으로 훑는 거친 판정이다. 따옴표 안의 이스케이프, 변수로 만든 SQL은 놓친다
+ */
+export function ranSql(tools: [string, Record<string, unknown>][]): Ran[] {
+  const cmds = tools.filter(([n]) => n === "Bash").map(([, i]) => String(i.command ?? ""));
+  if (cmds.some((c) => /\bjulgi\s+sql\s+add\b/.test(c))) return [];
+  // 이 차례에 쓴 파일: Write 도구와 cat/tee > 파일 <<EOF
+  const files = new Map<string, string>();
+  for (const [n, i] of tools) if (n === "Write" && typeof i.file_path === "string") files.set(base(i.file_path), String(i.content ?? ""));
+  for (const c of cmds)
+    for (const m of c.matchAll(/(?:cat|tee)\s*(?:-a\s*)?>?\s*(\S+)\s*<<-?\s*(['"]?)(\w+)\2[^\n]*\n([\s\S]*?)\n\s*\3\s*(?:\n|$)/g)) files.set(base(m[1]), m[4]);
+  const out: Ran[] = [];
+  for (const c of cmds) {
+    if (!CLIENT.test(c)) continue;
+    // 파일로 쓰는 heredoc은 SQL을 실행한 게 아니다
+    for (const m of c.matchAll(HEREDOC)) if (!/(cat|tee)\s*(-a\s*)?>?\s*\S+\s*<<-?\s*['"]?\w+['"]?[^\n]*$/.test(c.slice(0, m.index! + m[0].indexOf("\n")))) out.push({ sql: clean(m[3]) });
+    const noHeredoc = c.replace(HEREDOC, "\n");
+    for (const m of noHeredoc.matchAll(/(["'])([\s\S]*?)\1/g)) out.push({ sql: clean(m[2]) });
+    // -f 파일, --file=파일, < 파일, cat 파일 | … (mysql의 -f는 --force라 다음 낱말이 -로 시작하면 파일이 아니다)
+    const refs = [...noHeredoc.matchAll(/(?:\s-f\s*|--file[= ]|<\s*)([^\s|;&<>]+)/g), ...noHeredoc.matchAll(/\bcat\s+([^\s|;&<>]+)\s*\|/g)].map((m) => m[1].replace(/^['"]|['"]$/g, ""));
+    for (const file of refs.filter((f) => !f.startsWith("-") && !f.startsWith("/dev/") && !f.startsWith("&"))) {
+      const body = files.get(base(file));
+      out.push(body === undefined ? { sql: "", file } : { sql: clean(body), file });
+    }
+  }
+  const seen = new Set<string>();
+  return out.filter((r) => (r.sql ? writes(r.sql) : !!r.file) && !seen.has(r.sql ? norm(r.sql) : r.file!) && !!seen.add(r.sql ? norm(r.sql) : r.file!));
 }
 
 /** 환경 차례: 설정에 적은 것 먼저(그 순서), 그다음 이 레포에 이어진 Argo 앱의 환경, 그다음 장부에만 적힌 환경 */
@@ -181,7 +225,7 @@ export function render(repo: string, items: SqlItem[], envs: string[], ko: boole
     lines.push(`|---|---|---|${allEnvs.map(() => "---|").join("")}`);
     for (const i of rows) {
       const when = i.phase === "before" ? t("배포 전", "before") : i.phase === "after" ? t("배포 후", "after") : ""; // i18n-ok
-      const note = (i.draft ? t("(확인 전) ", "(to confirm) ") : "") + (i.note || i.sql.split("\n")[0]).replace(/\|/g, "\\|").slice(0, 80); // i18n-ok
+      const note = (i.draft && i.ran ? t("(실행됨·장부에 없었음) ", "(ran, not in ledger) ") : i.draft ? t("(확인 전) ", "(to confirm) ") : "") + (i.note || i.sql.split("\n")[0]).replace(/\|/g, "\\|").slice(0, 80); // i18n-ok
       lines.push(`| ${i.id} | ${note} | ${when} | ${allEnvs.map((e) => (i.applied[e] ? `✓ ${day(i.applied[e])}` : "")).join(" | ")}${allEnvs.length ? " |" : ""}`);
     }
     lines.push("");

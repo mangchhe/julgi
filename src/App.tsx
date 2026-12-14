@@ -1,5 +1,5 @@
 import FileView, { FileTarget, openOutside } from "./FileView";
-import { SqlEvent, SqlItem, SqlPhase, appendSql, drafts, envsOf, extract, fold, isProd, loadSql, newId, norm, pending, render, sqlBoard } from "./sqlbook";
+import { SqlEvent, SqlItem, SqlPhase, appendSql, drafts, envsOf, extract, fold, isProd, loadSql, newId, norm, pending, ranSql, render, sqlBoard } from "./sqlbook";
 import SqlView, { ALL_REPOS, SqlFilter } from "./SqlView";
 import Hint from "./Hint";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -1644,17 +1644,22 @@ export default function App() {
     return items;
   };
   /** 세션이 방금 끝낸 답에서 스키마·데이터를 바꾸는 SQL을 주워 "확인 전"으로 담는다. 같은 SQL은 다시 담지 않는다.
-   *  세션이 julgi sql add로 적는 것을 잊어도 남게 하려는 것이다 */
+   *  세션이 julgi sql add로 적는 것을 잊어도 남게 하려는 것이다. 이번 차례에 도구(psql 등)로 실제 실행한 쓰기 SQL은 "실행됨·장부에 없었음"으로 담는다 */
   const captureSql = async (dir: string, sessionId: string) => {
     const reply = await invoke<string | null>("last_reply", { sessionId }).catch(() => null);
-    const found = reply ? extract(reply) : [];
+    const tools = (await invoke<[string, Record<string, unknown>][] | null>("turn_tools", { sessionId }).catch(() => null)) ?? [];
+    const ran = ranSql(tools);
+    const found = [...ran.map((r) => ({ ...r, ran: true })), ...(reply ? extract(reply) : []).map((sql) => ({ sql, ran: false, file: undefined }))];
     if (!found.length) return;
     const repo = await sqlKeyOf(dir);
     if (!repo) return;
-    const have = new Set((await sqlSave(repo)).map((i) => norm(i.sql)));
-    const fresh = found.filter((sql) => !have.has(norm(sql)));
-    for (const sql of fresh) await sqlSave(repo, { op: "add", at: Date.now(), id: newId(), sql, note: "", phase: "", by: sessionId, draft: true });
-    if (fresh.length) record("SQL", tr`"${nameOf("c:" + sessionId).slice(0, 40)}"의 답에서 SQL ${fresh.length}개를 장부(${repo})에 담음 · 확인 전`, sessionId); // i18n-ok
+    const have = new Set((await sqlSave(repo)).filter((i) => i.sql).map((i) => norm(i.sql)));
+    const fresh = found.filter((f) => !f.sql || (!have.has(norm(f.sql)) && !!have.add(norm(f.sql))));
+    for (const f of fresh)
+      await sqlSave(repo, { op: "add", at: Date.now(), id: newId(), sql: f.sql, note: f.sql ? "" : tr`SQL 실행 감지됨, 내용 확인 필요: ${f.file ?? ""}`, phase: "", by: sessionId, draft: true, ran: f.ran });
+    const ranN = fresh.filter((f) => f.ran).length;
+    if (ranN) record("SQL", tr`"${nameOf("c:" + sessionId).slice(0, 40)}"가 실행한 SQL ${ranN}개가 장부에 없어 장부(${repo})에 담음 · 확인 전`, sessionId); // i18n-ok
+    if (fresh.length > ranN) record("SQL", tr`"${nameOf("c:" + sessionId).slice(0, 40)}"의 답에서 SQL ${fresh.length - ranN}개를 장부(${repo})에 담음 · 확인 전`, sessionId); // i18n-ok
   };
   // 열린 세션들의 레포 장부를 읽어 둔다(내 차례·폰·PR 머지 경고가 쓴다). 모인 것이 없는 레포는 건너뛴다
   useEffect(() => {

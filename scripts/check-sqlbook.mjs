@@ -90,3 +90,28 @@ CREATE TABLE coupon_rule (id BIGINT, name VARCHAR(20), PRIMARY KEY (id));`);
   assert.equal(requestText("acme · ABC-1", xs), "-- acme · ABC-1\n\n-- b (before)\nALTER TABLE t ADD y INT;\n\n-- a · 보정 (after)\nUPDATE t SET x = 1 WHERE id = 2;");
   console.log("sql request ok");
 }
+
+// 도구로 바로 돌린 SQL 줍기: DB 클라이언트로 실행한 쓰기 SQL만, 접속 정보 없이. 파일은 같은 차례에 쓴 기록에서 찾는다
+{
+  const { ranSql } = await import("../src/sqlbook.ts");
+  const bash = (command) => ["Bash", { command }];
+  // heredoc으로 psql에 넘긴 UPDATE → 담김
+  assert.deepEqual(ranSql([bash("PGPASSWORD=s3cret psql -h db.local -U app app <<'SQL'\nUPDATE member SET score = 1 WHERE id = 7;\nSQL")]), [{ sql: "UPDATE member SET score = 1 WHERE id = 7;" }]);
+  // psql -c "select ..." → 안 담김. \copy ... to 도
+  assert.deepEqual(ranSql([bash('psql "$DB_URL" -c "select count(*) from member"'), bash("psql -c \"\\copy member to 'm.csv' csv\"")]), []);
+  // psql -f 파일 + 같은 차례에 그 파일을 쓴 기록 → 파일 내용
+  assert.deepEqual(ranSql([["Write", { file_path: "/tmp/s/fix.sql", content: "DELETE FROM coupon WHERE id = 3;\n" }], bash("psql -h db -f /tmp/s/fix.sql")]), [{ sql: "DELETE FROM coupon WHERE id = 3;", file: "/tmp/s/fix.sql" }]);
+  assert.deepEqual(ranSql([bash("cat > fix.sql <<'EOF'\nALTER TABLE t ADD c INT;\nEOF\nmysql -uroot app < fix.sql")]), [{ sql: "ALTER TABLE t ADD c INT;", file: "fix.sql" }]);
+  // psql -f 파일 + 쓴 기록 없음 → 내용 없이 감지만
+  assert.deepEqual(ranSql([bash("psql -h db -f ./scratch/fix.sql")]), [{ sql: "", file: "./scratch/fix.sql" }]);
+  // 프록시 경유 → 담김
+  assert.deepEqual(ranSql([bash('echo "update orders set state = \'done\' where id = 9" | tsh db connect --db-user=app --db-name=shop shop-db')]), [{ sql: "update orders set state = 'done' where id = 9" }]);
+  // 접속 문자열에 비밀번호 → SQL만, 비밀번호 없음
+  const withPw = ranSql([bash("psql 'postgres://app:hunter2@db:5432/app' -c \"insert into flag (k) values ('x')\" <<'SQL'\n\\c postgres://app:hunter2@db/other\nupdate flag set v = 1 where k = 'x';\nSQL")]);
+  assert.ok(withPw.length === 2 && !JSON.stringify(withPw).includes("hunter2"), JSON.stringify(withPw));
+  // 같은 차례에 julgi sql add로 이미 담음 → 줍지 않음
+  assert.deepEqual(ranSql([bash("~/.julgi/bin/julgi sql add --after \"보정\" <<'SQL'\nUPDATE member SET score = 1 WHERE id = 7;\nSQL"), bash("psql app <<'SQL'\nUPDATE member SET score = 1 WHERE id = 7;\nSQL")]), []);
+  // DB 클라이언트가 없는 명령, mysql -f(--force), 같은 SQL 두 번 → 하나
+  assert.deepEqual(ranSql([bash('grep -n "update member set" src/a.ts'), bash('mysql -f -uroot -e "drop table tmp_x" app'), bash('mysql -uroot -e "drop table tmp_x" app')]), [{ sql: "drop table tmp_x" }]);
+  console.log("sql ran ok");
+}

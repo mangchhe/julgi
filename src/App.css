@@ -1804,6 +1804,7 @@ body.dragging .pane-body { pointer-events: none; }
 .sq-note small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sq-note small a { color: var(--accent); cursor: pointer; }
 .sq-draft { font-style: normal; font-size: 11px; font-weight: 600; color: var(--wait); margin-right: 6px; }
+.sq-draft.ran { background: color-mix(in srgb, var(--wait) 16%, transparent); padding: 0 4px; border-radius: 3px; }
 .sq-phase { font-style: normal; font-size: 11.5px; font-weight: 600; padding: 1px 7px; border-radius: 5px; color: var(--muted); background: var(--surface); }
 .sq-phase.before { color: var(--wait); background: color-mix(in srgb, var(--wait) 14%, transparent); }
 .sq-env { font: 12px ui-monospace, Menlo, monospace; color: var(--muted); background: none; border: 1px dashed transparent; border-radius: 6px; padding: 3px 0; cursor: pointer; text-align: center; }

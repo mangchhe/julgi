@@ -1,4 +1,6 @@
 export default {
+  "세션이 도구로 실행했는데 julgi sql add로 담지 않은 것": "The session ran this with a tool but did not add it with julgi sql add",
+  "실행됨 · 장부에 없었음": "Ran · was not in ledger",
   "{0}에 {1} 적용 · 다시 눌러 되돌린다": "Applied to {0} at {1} · press again to undo",
   "{0}에 돌렸으면 누른다(한 번 더 눌러 확인)": "Press once it ran on {0} (press again to confirm)",
   "되돌릴까?": "Undo?",

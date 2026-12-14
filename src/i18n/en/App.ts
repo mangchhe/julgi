@@ -245,6 +245,8 @@ export default {
   "리뷰 요청 · {0}": "Review request · {0}",
   "끝낸 티켓 · 2주": "Finished tickets · 2 weeks",
   "\"{0}\"의 답에서 SQL {1}개를 장부({2})에 담음 · 확인 전": "Picked {1} SQL statement(s) from the reply of \"{0}\" into the {2} ledger · to confirm",
+  "\"{0}\"가 실행한 SQL {1}개가 장부에 없어 장부({2})에 담음 · 확인 전": "\"{0}\" ran {1} SQL statement(s) that were not in the ledger; added them to the {2} ledger · to confirm",
+  "SQL 실행 감지됨, 내용 확인 필요: {0}": "SQL run detected, check what it was: {0}",
   "확인 전": "To confirm",
   "배포 전": "Before deploy",
   "배포 후": "After deploy",

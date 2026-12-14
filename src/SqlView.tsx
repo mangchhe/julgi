@@ -257,7 +257,7 @@ export default function SqlView({ repos, repo, onRepo, items, envs, filter, onFi
                 <div key={uid(i)} className={"sq-item" + (i.dropped ? " dropped" : "") + (openId === uid(i) ? " open" : "")}>
                   <div className="sq-row" onClick={() => setOpenId(openId === uid(i) ? "" : uid(i))}>
                     <span className="sq-note">
-                      {i.draft && <em className="sq-draft">{tr`확인 전`}</em>}
+                      {i.draft && (i.ran ? <em className="sq-draft ran" title={tr`세션이 도구로 실행했는데 julgi sql add로 담지 않은 것`}>{tr`실행됨 · 장부에 없었음`}</em> : <em className="sq-draft">{tr`확인 전`}</em>)}
                       {i.note || i.sql.split("\n").find((l) => l.trim() && !l.trim().startsWith("--")) || i.sql}
                       {/* 문장마다 어느 표에 무엇을 하는지. 되돌리기 어려운 것은 붉게 */}
                       <span className="sq-acts-line">
