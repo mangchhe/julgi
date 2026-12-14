@@ -1,4 +1,6 @@
 export default {
+  "다른 레포의 장부로 옮긴다": "Move to another repo's ledger",
+  "옮기기…": "Move to…",
   "세션이 도구로 실행했는데 julgi sql add로 담지 않은 것": "The session ran this with a tool but did not add it with julgi sql add",
   "실행됨 · 장부에 없었음": "Ran · was not in ledger",
   "{0}에 {1} 적용 · 다시 눌러 되돌린다": "Applied to {0} at {1} · press again to undo",

@@ -16,6 +16,8 @@ export type SqlFilter = "all" | "draft" | `env:${string}`;
 type Props = {
   /** 장부가 있는 레포들 */
   repos: string[];
+  /** 옮길 수 있는 레포: 장부가 있거나 열린 세션이 있는 레포 */
+  targets: string[];
   repo: string;
   onRepo: (repo: string) => void;
   /** 보는 레포의 것(모든 레포면 전부). 줄마다 어느 레포 것인지 붙어 있다 */
@@ -42,7 +44,7 @@ type Props = {
  * 환경 칸을 누르면 "그 환경에 돌렸다"를 적는다(한 번 더 눌러 확인). ✓를 다시 누르면 되돌린다.
  * 확인 전(답에서 저절로 주운 것)은 맞다/버림으로 정리하고, 환경마다 안 돌린 것을 차례대로 한 덩어리로 복사한다
  */
-export default function SqlView({ repos, repo, onRepo, items, envs, filter, onFilter, onEvent, onSession, nameOf, onCopy, ticketOf, onTicket, onClose }: Props) {
+export default function SqlView({ repos, targets, repo, onRepo, items, envs, filter, onFilter, onEvent, onSession, nameOf, onCopy, ticketOf, onTicket, onClose }: Props) {
   // 묶는 기준: 버전(릴리스) 또는 티켓. 티켓별로 보면 요청할 때 그 티켓의 SQL을 한 번에 복사한다
   // 모든 레포를 볼 때는 레포별로 묶는 것이 기본이다. 한 레포만 볼 때 레포별은 버전별과 같다
   const all = repo === ALL_REPOS;
@@ -298,6 +300,28 @@ export default function SqlView({ repos, repo, onRepo, items, envs, filter, onFi
                           <button type="button" tabIndex={-1} onClick={(e) => (e.stopPropagation(), onEvent({ op: "drop", at: Date.now(), id: i.id }, i.repo))}>
                             {tr`버림`}
                           </button>
+                          {/* 세션의 작업 폴더와 SQL을 돌린 레포가 다를 때: 다른 레포 장부로 옮긴다(거기에 담고 여기서는 버림) */}
+                          {targets.some((r) => r !== i.repo) && (
+                            <select
+                              tabIndex={-1}
+                              value=""
+                              title={tr`다른 레포의 장부로 옮긴다`}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={(e) => {
+                                const to = e.target.value;
+                                if (!to) return;
+                                onEvent({ op: "add", at: i.at, id: i.id, sql: i.sql, note: i.note, phase: i.phase, by: i.by, draft: true, ran: i.ran }, to);
+                                onEvent({ op: "drop", at: Date.now(), id: i.id }, i.repo);
+                              }}
+                            >
+                              <option value="">{tr`옮기기…`}</option>
+                              {targets.filter((r) => r !== i.repo).map((r) => (
+                                <option key={r} value={r}>
+                                  {r}
+                                </option>
+                              ))}
+                            </select>
+                          )}
                         </>
                       )}
                     </span>

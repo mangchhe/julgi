@@ -4515,6 +4515,7 @@ export default function App() {
               <SqlView
                 onClose={() => setOverlay(null)}
                 repos={[...new Set([...ledgers, ...(repo === ALL_REPOS ? [] : [repo])])]}
+                targets={Object.keys(sqlRef.current).sort()}
                 repo={repo}
                 onRepo={(r) => void openSql(r, sqlFilter.startsWith("env:") || sqlFilter === "draft" ? sqlFilter : "all")}
                 items={rows}
