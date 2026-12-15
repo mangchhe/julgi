@@ -26,3 +26,13 @@ assert.equal(resolvePath("/abs/x", "/work", "/Users/me"), "/abs/x");
 assert.equal(resolvePath("./src/a.ts", "/work/", "/Users/me"), "/work/src/a.ts");
 assert.equal(resolvePath("src/a.ts", "/work", "/Users/me"), "/work/src/a.ts");
 console.log("paths ok");
+
+// 줄이 바뀌어 끊긴 경로: 다음 목록의 "-"가 붙은 것과 윗줄 끝의 ":"를 빼고도 찾아본다
+{
+  const { pathGuesses } = await import("../src/paths.ts");
+  const g = pathGuesses("/tmp/a/b.png-", "/tmp/a/b.png", ":", "-");
+  assert.ok(g.includes("/tmp/a/b.png"));
+  assert.ok(!g.some((p) => p.startsWith(":")));
+  const h = pathGuesses("/b/c.png-", "/b/c.png", ":/tmp/a", "-");
+  assert.ok(h.includes("/tmp/a/b/c.png"));
+}

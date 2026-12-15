@@ -1,7 +1,7 @@
 // 터미널 풀. 터미널은 칸과 따로 산다. 칸에는 보이는 것만 끼우고,
 // 안 보이는 터미널은 화면 밖에 세워 둔 채 계속 돌린다. 그래서 전환이 즉시다.
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { findPaths, resolvePath } from "./paths.ts";
+import { findPaths, pathGuesses, resolvePath } from "./paths.ts";
 import { listen } from "@tauri-apps/api/event";
 import { ITheme, Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -187,7 +187,8 @@ export function create(spec: TermSpec) {
         let out = "";
         for (let dy = dir; on && Math.abs(dy) <= 6; dy += dir) {
           const row = near(dy);
-          const tok = row.match(dir > 0 ? /^[^\s"'`()]+/ : /[^\s"'`()]+$/)?.[0] ?? "";
+          // 다음 줄이 목록("- ", "* ", "1. ")으로 시작하면 그 기호는 경로의 끝 토막이 아니다
+          const tok = (row.match(dir > 0 ? /^[^\s"'`()]+/ : /[^\s"'`()]+$/)?.[0] ?? "").replace(/^(?:[-*•]|\d+[.)])$/, "");
           out = dir > 0 ? out + tok : tok + out;
           if (!tok || tok !== row) break;
         }
@@ -206,7 +207,8 @@ export function create(spec: TermSpec) {
           const tail = joined ? "" : grow(1, end === own.length).replace(/(:\d+)*\.*$/, "");
           const head = grow(-1, start === text.search(/\S/));
           void (async () => {
-            for (const p of [head && tail && head + path + tail, tail && path + tail, head && head + path, path]) {
+            const plain = findPaths(own).find((p) => p.start === start)?.path;
+            for (const p of pathGuesses(path, plain, head, tail)) {
               const found = p && (await find(p));
               // Julgi 안에서 펴 본다. 글이 아닌 것(그림, 폴더)은 그 창이 밖의 앱으로 넘긴다
               if (found) return openFile({ path: found, line });

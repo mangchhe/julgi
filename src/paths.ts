@@ -40,3 +40,15 @@ export function resolvePath(path: string, cwd: string, home: string): string {
   if (path.startsWith("/")) return path;
   return `${cwd.replace(/\/$/, "")}/${path.replace(/^\.\//, "")}`;
 }
+
+/**
+ * 줄이 바뀌어 끊긴 경로를 ⌘ 클릭했을 때 찾아볼 후보들. 앞에 둔 것부터 찾는다.
+ * joined: 아랫줄 첫 토막까지 붙여 찾은 경로, plain: 이 줄 글만으로 찾은 경로, head: 윗줄 끝 토막, tail: 아랫줄 첫 토막.
+ * 이웃 줄의 토막이 경로가 아닐 때가 있다(다음 목록의 "-", 윗줄 끝의 ":"). 그래서 붙인 것과 안 붙인 것을 모두 낸다
+ */
+export function pathGuesses(joined: string, plain: string | undefined, head: string, tail: string): string[] {
+  // 윗줄 끝 토막 앞에 붙은 문장 부호(": ")는 경로가 아니다
+  const h = head.replace(/^[^\p{L}\p{N}_.@+\-/~]+/u, "");
+  const bodies = [...new Set([joined, plain].filter((b): b is string => !!b))];
+  return [...new Set(bodies.flatMap((b) => [h && tail && h + b + tail, tail && b + tail, h && h + b, b]).filter(Boolean))];
+}
