@@ -238,6 +238,8 @@ export default function App() {
   // 내가 ⌘L로 보낸 일: 세션 ID → 보낸 때(ms), 보낸 글 첫 줄, 새 줄기인가. 결과가 나온 뒤 그 칸을 보면 지운다
   const [sent, setSent] = useState<Record<string, Sent>>({});
   const sentRef = useRef(sent);
+  /** 세션이 스스로 끝난 시각들. 여럿이 한꺼번에 끝났는지 본다 */
+  const exits = useRef<number[]>([]);
   const saveSent = (next: Record<string, Sent>) => {
     sentRef.current = next;
     setSent(next);
@@ -2784,9 +2786,29 @@ export default function App() {
     close(key);
   };
   const exited = (key: string) => {
-    if (terms.age(key) > QUICK_EXIT_MS) return close(key);
-    terms.note(key, tr("바로 끝났다. 위 내용을 확인하고 ⌘W로 닫는다."));
-    setDead((list) => [...list, key]);
+    if (terms.age(key) <= QUICK_EXIT_MS) {
+      terms.note(key, tr("바로 끝났다. 위 내용을 확인하고 ⌘W로 닫는다."));
+      setDead((list) => [...list, key]);
+      return;
+    }
+    // 2초 기다려 같이 끝난 세션이 몇인지 본다. 여럿이 한꺼번에 끝났으면 내가 끈 것이 아니다(메모리 압박 등으로 죽었다).
+    // 그때는 탭을 닫지 않고 터미널만 이어 열기로 바꿔 둔다. 다시 볼 때 뜬다. 칸에 떠 있는 것은 바로 띄운다
+    const at = Date.now();
+    exits.current = [...exits.current.filter((t) => at - t < 10_000), at];
+    setTimeout(() => {
+      const o = live.current.open.find((x) => x.key === key);
+      if (!o) return;
+      const burst = exits.current.filter((t) => Math.abs(t - at) < 2000).length;
+      if (burst >= 3 && o.sessionId) {
+        record("끝남", tr`"${nameOf(key)}" · 세션 ${burst}개가 한꺼번에 끝나서 탭을 두고 다시 볼 때 이어 연다`, o.sessionId); // i18n-ok
+        terms.dispose(key);
+        terms.create({ key, cwd: o.cwd, command: resumeCommand(o.sessionId) });
+        if (live.current.panes.includes(key)) terms.wake(key);
+        return;
+      }
+      record("끝남", tr`"${nameOf(key)}" · 세션이 끝나서 탭을 닫음`, o.sessionId); // i18n-ok
+      close(key);
+    }, 2000);
   };
   const nextWaiting = () => {
     const { open, states, panes, focus, prNews } = live.current;

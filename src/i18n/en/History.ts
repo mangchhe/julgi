@@ -7,6 +7,7 @@ export default {
   "갈아탐": "Handoff",
   "갈래": "Branch",
   "재움": "Put to sleep",
+  "끝남": "Ended",
   "읽음": "Read",
   "알람": "Alert",
   "끝냄": "Finished",
