@@ -146,9 +146,12 @@ fn token() -> String {
     made
 }
 
-/// tailscale 명령을 돌려 표준 출력을 준다. 깔려 있지 않으면 None
+/// tailscale 명령을 돌려 표준 출력을 준다. 깔려 있지 않거나 실패하면 None.
+/// 앱에서 띄운 Tailscale.app 실행 파일은 TERM이 없으면 CLI가 아니라 앱으로 뜨려다 "이미 떠 있다"며 끝난다. TAILSCALE_BE_CLI로 CLI로 돌린다
 fn tailscale(args: &[&str]) -> Option<Vec<u8>> {
-    ["tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/opt/homebrew/bin/tailscale", "/usr/local/bin/tailscale"].iter().find_map(|bin| Command::new(bin).args(args).output().ok().map(|out| out.stdout))
+    ["tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/opt/homebrew/bin/tailscale", "/usr/local/bin/tailscale"]
+        .iter()
+        .find_map(|bin| Command::new(bin).args(args).env("TAILSCALE_BE_CLI", "1").output().ok().filter(|out| out.status.success()).map(|out| out.stdout))
 }
 
 fn tailnet_status() -> Option<serde_json::Value> {
