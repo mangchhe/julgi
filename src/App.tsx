@@ -121,9 +121,18 @@ export default function App() {
   // 스페이스: 같은 Tailscale 계정에서 폰에서 보기를 켠 다른 맥들. 저절로 찾는다
   const [spaces, setSpaces] = useState<[string, string][]>([]);
   useEffect(() => {
-    const look = () => void invoke<[string, string][]>("spaces_find", { port: config.remotePort }).then(setSpaces, () => {});
+    // 다른 맥은 Tailscale 중계로 붙어 한 번씩 답을 놓친다. 한 번 놓쳤다고 빼지 않고, 마지막으로 찾은 지 5분이 지나야 뺀다
+    const found: Record<string, { url: string; at: number }> = {};
+    const look = () =>
+      void invoke<[string, string][]>("spaces_find", { port: config.remotePort }).then((list) => {
+        const now = Date.now();
+        for (const [name, url] of list) found[name] = { url, at: now };
+        for (const name of Object.keys(found)) if (now - found[name].at > 300_000) delete found[name];
+        const next = Object.entries(found).map(([name, { url }]) => [name, url] as [string, string]);
+        setSpaces((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
+      }, () => {});
     look();
-    const timer = setInterval(look, 120_000);
+    const timer = setInterval(look, 60_000);
     return () => clearInterval(timer);
   }, []);
   const [sqlFilter, setSqlFilter] = useState<SqlFilter>("all");
