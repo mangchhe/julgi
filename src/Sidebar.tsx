@@ -5,7 +5,7 @@ import BotFace, { faceOf, tintOf } from "./BotFace";
 import type { Bot } from "./bots.ts";
 import { Rule } from "./triageAsk.ts";
 import { tr } from "./i18n";
-import { hueOf, commonModel, foldedRepos, toggleFold, openGroups, rankBy, numIn, modelName, Change, Job, ago, config, elsewhere, hot, Item, kilo, Open, Sent, Session, STATE_LABEL, TermState, Thread } from "./model";
+import { hueOf, commonModel, foldedRepos, toggleFold, openGroups, rankBy, numIn, modelName, Change, Job, ago, config, elsewhere, hot, Item, kilo, Open, Sent, sentDone, Session, STATE_LABEL, TermState, Thread } from "./model";
 
 /** 이름을 붙였거나 세션이 이어진 줄기는 폴더와 상관없이 이 묶음으로 맨 위에 모은다 */
 const THREADS = "줄기"; // 묶음의 열쇠다. 보여 줄 때만 옮긴다 i18n-ok
@@ -151,6 +151,10 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
   const order = keep ? frozen.current : live;
   frozen.current = order;
   tops.sort((a, b) => repoOrder.indexOf(repoOfTop(a.o)) - repoOrder.indexOf(repoOfTop(b.o)) || order.indexOf(a.o.key) - order.indexOf(b.o.key));
+  // 맡긴 일: 결과 나온 것이 위, 그 안에서는 오래된 것부터
+  const given = open
+    .flatMap((o) => (o.sessionId && sent[o.sessionId] && !shown.includes(o.key) ? [{ o, mine: sent[o.sessionId], done: sentDone(sent[o.sessionId], states[o.key]) }] : []))
+    .sort((a, b) => Number(b.done) - Number(a.done) || a.mine.at - b.mine.at);
   // 접을 세션: 번호가 9를 넘고(⌃1–9로 못 감), 쉬는 중이고, 어느 칸(덮어 둔 칸 포함)에도 없고, 지금 보는 것도 보낸 일도 아닌 것
   const restful = (k: string) => rankOf(k) === 2 && !board.includes(k) && k !== current && !sent[k.slice(2)];
   const ranked: { o: Open; i: number; rank: number; job?: Job; head: boolean; repo?: { name: string; n: number; mine: number }; rest?: boolean; fold?: number }[] = [];
@@ -213,6 +217,31 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
           </button>
         ))}
       </div>
+      {/* 맡긴 일: 지금 칸에 안 보이는 것만. 목록은 레포별이라 다른 레포에 맡긴 일이 아래에 묻힌다. 여기는 스크롤과 상관없이 늘 보인다 */}
+      {given.length > 0 && (
+        <div className="side-given">
+          <div className="grp">
+            <span>{tr`맡긴 일`}</span>
+            <span className="n">{given.length}</span>
+          </div>
+          <div className="given-rows">
+            {given.map(({ o, mine, done }) => {
+              const st = states[o.key];
+              return (
+                <button key={o.key} type="button" className={"given-row" + (done ? " done" : "")} onClick={() => onShow(o.key)} title={mine.text || tr`눌러서 그 세션으로 간다`}>
+                  <span className={"dot " + (done ? st!.state : "run")} />
+                  <span>
+                    <b>{threadOf(o.sessionId)?.name ?? byId.get(o.sessionId!)?.title ?? o.label}</b>
+                    <small>
+                      <em>{!done ? tr`일하는 중` : st?.state === "ask" ? tr`확인이 필요함` : tr`✓ 결과`}</em> · {repoOf(o)} · {ago((done ? st!.since : mine.at) / 1000)}
+                    </small>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <div
         className="side-list"
         ref={listEl}
@@ -273,9 +302,9 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
                   {s?.split && <em className="row-split" title={tr`이 대화가 두 갈래로 갈라졌다. 두 곳에서 같은 세션을 이어 열어 각자 자기 갈래만 안다. 한쪽을 닫고, 다른 갈래에서 한 일을 알려 준다`}>{tr`갈라짐`}</em>}
                   {(() => {
                     // 내가 보낸 일: 일하는 중이면 "보냄", 끝났는데 아직 안 봤으면 "결과". 색만이 아니라 글자로도 구분한다
-                    const mine = !job && o.sessionId ? sent[o.sessionId] : undefined;
+                    const mine = !job && pane < 0 && o.sessionId ? sent[o.sessionId] : undefined;
                     if (!mine) return null;
-                    const done = !!st && st.state !== "run" && st.state !== "hold";
+                    const done = sentDone(mine, st);
                     return (
                       <em className={"row-sent" + (done ? " done" : "")} title={`${mine.new ? tr`새 일로 보냄` : tr`이어 보냄`} · ${ago(mine.at / 1000)}\n${mine.text}`}>
                         {done ? tr`✓ 결과` : tr`↗ 보냄`}
@@ -357,7 +386,7 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
                       {(changes[o.cwd].brief?.found?.length ?? 0) > 0 && <em> !{changes[o.cwd].brief!.found!.length}</em>}
                     </span>
                   )}
-                  {!job && o.sessionId && sent[o.sessionId] && <span className="faint"> · {tr`보냄 ${ago(sent[o.sessionId].at / 1000)}`}</span>}
+                  {!job && pane < 0 && o.sessionId && sent[o.sessionId] && <span className="faint"> · {tr`보냄 ${ago(sent[o.sessionId].at / 1000)}`}</span>}
                   {s?.model && common && s.model !== common && <span className="odd-model" title={s.model}> · {modelName(s.model)}</span>}
                   {s && hot(s.tokens) && <span className="hot" title={tr`세션이 크다. 다음에 보낼 때 갈아탄다`}> · {kilo(s.tokens)}</span>}
                 </div>

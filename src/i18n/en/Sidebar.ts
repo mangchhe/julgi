@@ -68,4 +68,6 @@ export default {
   "✓ 결과": "✓ Result",
   "↗ 보냄": "↗ Sent",
   "보냄 {0}": "sent {0}",
+  "맡긴 일": "Work you gave",
+  "눌러서 그 세션으로 간다": "Click to go to that session",
 } as Record<string, string>;

@@ -11,7 +11,7 @@ registerHooks({
     }
   },
 });
-const { openGroups, numIn, rankBy, config, swapPane } = await import("../src/model.ts");
+const { openGroups, numIn, rankBy, sentDone, config, swapPane } = await import("../src/model.ts");
 
 // 칸이 좁아 바꿔 끼울 칸: 빈 칸 → 초점·고정이 아닌 가장 오래 안 본 칸(같으면 오른쪽) → 없으면 지금 칸
 assert.equal(swapPane(["a", "b", "c"], 0, [], { b: 5, c: 9 }), 1);
@@ -45,4 +45,10 @@ assert.deepEqual(rankBy({}, {}, [], { x9: {} })("c:x9")[0], 1);
 config.listByOpen = true;
 assert.deepEqual(openGroups(more, [], repoOf, ["a3"], rank)[0].keys, ["a3", "a1", "a2", "a4", "a5", "a6"]);
 config.listByOpen = false;
+// 맡긴 일의 결과: 맡긴 뒤에 바뀐 상태만 친다. 맡기는 순간 남아 있던 지난 답은 결과가 아니다
+const gave = { at: 100, text: "", new: false };
+assert.equal(sentDone(gave, { state: "wait", since: 50 }), false);
+assert.equal(sentDone(gave, { state: "run", since: 150 }), false);
+assert.equal(sentDone(gave, { state: "wait", since: 200 }), true);
+assert.equal(sentDone(gave, undefined), false);
 console.log("open groups ok");

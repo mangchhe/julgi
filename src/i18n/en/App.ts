@@ -121,7 +121,7 @@ export default {
   "{0} 폴더를 믿는다고 대신 답함": "Answered that the folder {0} is trusted",
   "\"{0}\" · 세션들의 메모리가 {1}GB로 한도 {2}GB를 넘어서 (이 세션 {3}MB)": "\"{0}\" · sessions use {1}GB of memory, over the {2}GB limit (this session {3}MB)",
   "\"{0}\" · 칸에서 직접 재움": "\"{0}\" · put to sleep from its pane",
-  "\"{0}\" · 답을 본 뒤 Julgi 앞에 있던 시간으로 {1}시간 넘게 쉬어서": "\"{0}\" · idle for over {1}h of your time at Julgi after its reply was seen",
+  "\"{0}\" · 답을 본 뒤 Julgi 앞에 있던 시간으로 {1}시간 넘게 쉬어서. 탭은 남김": "\"{0}\" · idle for over {1}h of your time at Julgi after its reply was seen. Its row stays",
   "\"{0}\" · 세션 {1}개가 한꺼번에 끝나서 탭을 두고 다시 볼 때 이어 연다": "\"{0}\" · {1} sessions ended at once, so the tab stays and resumes when you look at it",
   "\"{0}\" · 세션이 끝나서 탭을 닫음": "\"{0}\" · the session ended, so its tab was closed",
   "바로 끝났다. 위 내용을 확인하고 ⌘W로 닫는다.": "It ended right away. Check the output above and close with ⌘W.",
@@ -286,4 +286,7 @@ export default {
   "칸이 좁아 더 나눌 수 없다.": "The panes are too narrow to split again.",
   "칸이 좁아 {0}번 칸을 바꿨다. \"{1}\"은 목록에 남아 있다.": "Panes are too narrow, so pane {0} was swapped. \"{1}\" stays in the list.",
   "이 맥": "This Mac",
+  "\"{0}\" · {1}일 넘게 안 써서 목록에서 뺌": "\"{0}\" · unused for over {1} days, removed from the list",
+  "\"{0}\"에 볼 것이 있다": "\"{0}\" has something for you",
+  "가서 보기": "Go there",
 } as Record<string, string>;

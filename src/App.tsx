@@ -42,7 +42,7 @@ import { TicketWork, firstKey, onlyKey, JiraConn, setKnownKeys, Ticket, TicketFu
 import { prNo, isLab, newsOf, openPr, prOf, PrStatus, PrTarget, prUrl, repoName, ReviewAsk } from "./pr";
 import * as terms from "./terms";
 import { rank } from "./route";
-import { commonModel, swapPane, openGroups, unfolded, rankBy, numIn, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, foldedRepos, toggleFold, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Sent, Session, TermState, Thread, waiting, withPrompt } from "./model";
+import { commonModel, swapPane, openGroups, unfolded, rankBy, numIn, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, foldedRepos, toggleFold, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Sent, sentDone, Session, TermState, Thread, waiting, withPrompt } from "./model";
 import { selftest } from "./selftest";
 import { getLang, tr } from "./i18n";
 import { Block, codeBlocks } from "./codeblocks";
@@ -1583,6 +1583,11 @@ export default function App() {
       record("다시 누름", tr`"${nameOf(key).slice(0, 40)}"에 보낸 말이 5초 동안 안 들어가서 Enter를 다시 눌렀다: ${message.split("\n")[0].slice(0, 60)}`, idOfKey(key)); // i18n-ok
     }, 5000);
   };
+  /** 있던 세션에 내가 일을 시켰다(⌘J·작업 보드의 답, 칸에 직접 친 것). 결과를 볼 때까지 왼쪽 "맡긴 일"에 둔다 */
+  const given = (key: string, text = "") => {
+    const id = idOfKey(key);
+    if (id) saveSent({ ...sentRef.current, [id]: { at: Date.now(), text: text.split("\n").find((l) => l.trim())?.slice(0, 120) ?? "", new: false } });
+  };
   const deliver = (key: string, text: string) => {
     const o = live.current.open.find((x) => x.key === key);
     if (!o) return;
@@ -2345,7 +2350,7 @@ export default function App() {
     const outbox = (text = message) => invoke<string>("data_write", { name: `outbox/${crypto.randomUUID()}.md`, text });
     // 내가 보낸 일만 목록에 "보냄"으로 표시한다. 세션이나 일감이 넘긴 것은 아니다(늦게 정해 보낸 것은 내 것)
     const markSent = (id: string, isNew: boolean) => {
-      if (quiet && !note.late) return;
+      if (quiet && !note.late && note.by !== "폰에서 던짐") return; // i18n-ok
       saveSent({ ...sentRef.current, [id]: { at: Date.now(), text: message.split("\n").find((l) => l.trim())?.slice(0, 120) ?? "", new: isNew } });
     };
     if (target.kind === "new") {
@@ -2570,6 +2575,8 @@ export default function App() {
       // 일을 시작할 때 그 폴더의 변경 상태를 적어 둔다. 끝났을 때 달라졌으면 이 세션이 고친 것이다
       if (was !== "run" && is === "run") {
         const key = o.key;
+        // 보던 칸에 내가 쳐서 시작한 일도 맡긴 일이다. 다른 레포로 넘어가도 왼쪽 "맡긴 일"에 남는다
+        if (key === front && was && document.hasFocus() && now - terms.keyAt(key) < 15_000) given(key);
         void invoke<[number, number, number, string, number] | null>("repo_stat", { path: dirOf(o) }).then((stat) => void (turnSig.current[key] = stat?.[3] ?? ""), () => {});
         if (o.sessionId) turnAt.current[`${dirOf(o)}|${o.sessionId}`] = Date.now();
         // 그리고 그 순간을 찍어 둔다. 끝났을 때의 것과 견주면 이번 답에서 바뀐 것만 나온다
@@ -2596,7 +2603,8 @@ export default function App() {
     // 보낸 일의 결과가 나온 뒤 그 칸을 보고 있으면 "보냄" 표시를 내린다. 일하는 중에 본 것은 안 친다
     const looked = !overlay && document.hasFocus() ? idOfKey(panes[live.current.focus] ?? "") : undefined;
     const lookedState = looked ? states["c:" + looked]?.state : undefined;
-    if (looked && sentRef.current[looked] && lookedState && lookedState !== "run" && lookedState !== "hold") {
+    const mine = looked ? sentRef.current[looked] : undefined;
+    if (looked && mine && lookedState && lookedState !== "run" && lookedState !== "hold" && (sentDone(mine, states["c:" + looked]) || now - mine.at > 60_000)) {
       const { [looked]: _, ...rest } = sentRef.current;
       saveSent(rest);
     }
@@ -2748,7 +2756,7 @@ export default function App() {
     if (config.memoryLimitGb > 0 && total > config.memoryLimitGb && mem.at > mem.sleptAt && now - startedAt.current > 120_000) {
       const idle = (o: Open) => Math.min(terms.idle(o.key), now - (shownAt.current[o.key] ?? 0));
       const can = open
-        .filter((o) => o.key.startsWith("c:") && !panes.includes(o.key) && !handing.includes(o.key) && !pinned.includes(o.key))
+        .filter((o) => o.key.startsWith("c:") && terms.opened(o.key) && !terms.drafting(o.key) && !panes.includes(o.key) && !handing.includes(o.key) && !pinned.includes(o.key))
         // 답까지 본 세션이거나, 켠 뒤로 한 번도 안 띄운 세션만
         .filter((o) => (states[o.key] ? states[o.key].state === "told" || (states[o.key].state === "wait" && seen.current[o.key] === states[o.key].since) : true) && idle(o) > 600_000)
         .sort((a, b) => idle(b) - idle(a));
@@ -2757,7 +2765,7 @@ export default function App() {
       if (pick) {
         mem.sleptAt = now;
         record("재움", tr`"${nameOf(pick.key)}" · 세션들의 메모리가 ${total.toFixed(1)}GB로 한도 ${config.memoryLimitGb}GB를 넘어서 (이 세션 ${((mem.rows[pick.key]?.[0] ?? 0) / 1024).toFixed(0)}MB)`, pick.sessionId); // i18n-ok
-        close(pick.key);
+        nap(pick);
       }
     }
     // 칸에 떠 있는데 오래 손대지 않은 세션: 대화도, 상태도 재울 시간만큼 그대로다. 칸을 보는 것은 쓴 것으로 치지 않는다
@@ -2768,10 +2776,17 @@ export default function App() {
     if (config.sleepHours > 0 && now - startedAt.current > 60_000)
       for (const o of open) {
         const st = states[o.key];
-        // 답을 본 뒤 오래 쉰 세션. 그리고 Julgi를 다시 켠 뒤 한 번도 띄우지 않아 상태조차 없는 세션:
-        // 이런 것은 목록에만 올라 있어서, 대화가 마지막으로 바뀐 때로 쉬었는지를 본다. 안 그러면 영영 열림에 남는다
         const last = (live.current.byId.get(o.sessionId ?? "")?.mtime ?? 0) * 1000;
-        const never = !st && last > 0 && hereSince(last) > limit && now - startedAt.current > 60_000;
+        // 터미널이 꺼진 탭(이미 재웠거나 켠 뒤로 안 띄움)은 그대로 둔다. "목록에 보이는 기간"을 넘긴 것만 목록에서 뺀다
+        if (!terms.opened(o.key)) {
+          if (o.key.startsWith("c:") && last > 0 && now - last > config.recentDays * 86_400_000 && !onBoard(o.key) && !pinned.includes(o.key) && !sentRef.current[o.sessionId ?? ""]) {
+            record("재움", tr`"${nameOf(o.key)}" · ${config.recentDays}일 넘게 안 써서 목록에서 뺌`, o.sessionId); // i18n-ok
+            close(o.key);
+          }
+          continue;
+        }
+        // 답을 본 뒤 오래 쉰 세션. 띄웠지만 상태가 없는 것은 대화가 마지막으로 바뀐 때로 쉬었는지를 본다
+        const never = !st && last > 0 && hereSince(last) > limit;
         // 칸에 띄워 본 것도 쓴 것으로 친다. 마지막으로 칸에서 본 때부터 다시 센다
         const looked = hereSince(shownAt.current[o.key] ?? 0) > limit && hereSince(now - terms.idle(o.key)) > limit;
         // 보고만 한 세션은 내가 답을 봤는지와 상관없이 쉰 시간만 본다
@@ -2783,9 +2798,9 @@ export default function App() {
         if (sentAt && hereSince(sentAt) <= limit) continue;
         const rested = looked && (never || (st?.state === "told" && hereSince(st.since) > limit) || (st?.state === "wait" && seen.current[o.key] === st.since && hereSince(st.since) > limit));
         // 고정한 세션은 재우지 않는다. 며칠씩 이어 가는 주 세션을 그렇게 둔다
-        if (rested && o.key.startsWith("c:") && !handing.includes(o.key) && !pinned.includes(o.key)) {
-          record("재움", tr`"${nameOf(o.key)}" · 답을 본 뒤 Julgi 앞에 있던 시간으로 ${config.sleepHours}시간 넘게 쉬어서`, o.sessionId); // i18n-ok
-          close(o.key);
+        if (rested && o.key.startsWith("c:") && !terms.drafting(o.key) && !handing.includes(o.key) && !pinned.includes(o.key)) {
+          record("재움", tr`"${nameOf(o.key)}" · 답을 본 뒤 Julgi 앞에 있던 시간으로 ${config.sleepHours}시간 넘게 쉬어서. 탭은 남김`, o.sessionId); // i18n-ok
+          nap(o);
         }
       }
   };
@@ -2793,6 +2808,17 @@ export default function App() {
   const sleepPane = (key: string, sessionId?: string) => {
     record("재움", tr`"${nameOf(key)}" · 칸에서 직접 재움`, sessionId); // i18n-ok
     close(key);
+  };
+  /**
+   * 재운다: 터미널만 끄고 탭은 목록에 둔다. 자리를 비웠다 왔을 때 하던 세션이 목록에서 사라져 있으면 어디 갔는지 찾게 된다.
+   * 다시 고르거나 글을 보내면 이어서 뜬다. 탭까지 닫는 것은 내가 ×나 ⌘W로 한다
+   */
+  const nap = (o: Open) => {
+    if (!o.sessionId) return;
+    void summarize(o.sessionId);
+    markSlept(o.sessionId);
+    terms.dispose(o.key);
+    terms.create({ key: o.key, cwd: o.cwd, command: resumeCommand(o.sessionId) });
   };
   const exited = (key: string) => {
     if (terms.age(key) <= QUICK_EXIT_MS) {
@@ -3323,8 +3349,8 @@ export default function App() {
     setCopies(blocks);
     setOverlay("copy");
   };
-  const actions = useRef({ copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, resumeHandoffs, openSql });
-  actions.current = { copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, resumeHandoffs, openSql };
+  const actions = useRef({ nameOf, copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, resumeHandoffs, openSql });
+  actions.current = { nameOf, copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, resumeHandoffs, openSql };
 
   /** 세션이 남긴 링크 가운데 마지막 PR */
   const prOfSession = (id?: string) => {
@@ -3586,9 +3612,20 @@ export default function App() {
       const n = notified.current;
       notified.current = null;
       if (!n || Date.now() - n.at > 10 * 60_000) return;
-      // 알린 세션이 열려 있으면 띄우고, 잠들어 있으면 깨워서 띄운다
-      if (live.current.open.some((o) => o.key === n.key)) actions.current.show(n.key);
-      else if (n.key.startsWith("c:")) actions.current.wake(n.key.slice(2));
+      // 데려가지 않고 묻는다. 알림을 눌러 온 것인지 그냥 돌아온 것인지 알 수 없어서, 창을 눌렀을 뿐인데 다른 레포로 넘어가곤 했다.
+      // 고르면 열려 있는 것은 띄우고, 잠든 것은 깨워서 띄운다
+      if (live.current.panes.includes(n.key)) return;
+      const go = {
+        text: tr`"${actions.current.nameOf(n.key)}"에 볼 것이 있다`,
+        yes: tr`가서 보기`,
+        run: () => {
+          if (live.current.open.some((o) => o.key === n.key)) actions.current.show(n.key);
+          else if (n.key.startsWith("c:")) actions.current.wake(n.key.slice(2));
+        },
+      };
+      // 다른 물음이 떠 있으면 덮지 않는다. 안 고르면 스스로 사라진다
+      setOffer((o) => o ?? go);
+      setTimeout(() => setOffer((o) => (o === go ? null : o)), 12_000);
     };
     window.addEventListener("focus", onFocusBack);
     // PR 링크는 어디서 눌러도 여기로 와서 Julgi 안의 PR 화면으로 열린다
@@ -4474,7 +4511,8 @@ export default function App() {
               if (item) void dispatch({ kind: "item", item }, text, { rank: 0, by: "내 차례" }); // i18n-ok
               return;
             }
-            terms.submitWhenClear(key, text);
+            deliver(key, text); // 재워 둔 탭이면 그 글을 들고 깨운다
+            given(key, text);
             // 맡긴 버그에 내가 직접 답했으면 정한 것이다
             const job = bugOf(open.find((o) => o.key === key)?.sessionId);
             if (job?.state === "decide") setBug(job.key, { state: "done" });
@@ -4496,6 +4534,8 @@ export default function App() {
             if (kind === "run") return id.startsWith("argo:") ? setArgoNews(({ [id.slice(5)]: _, ...rest }) => rest) : setRunNews(({ [id]: _, ...rest }) => rest);
             const st = states[id];
             if (st?.state === "wait") sawReply(id, st.since);
+            const { [id.slice(2)]: _, ...left } = sentRef.current;
+            saveSent(left);
             setPrNews(({ [id]: _, ...rest }) => rest);
             setSleepNews(({ [id.slice(2)]: _, ...rest }) => rest);
             record("읽음", tr`"${nameOf(id)}" 내 차례에서 열지 않고 읽음`, open.find((o) => o.key === id)?.sessionId); // i18n-ok
@@ -4621,6 +4661,7 @@ export default function App() {
                 onOpen={show}
                 onAnswer={(key, text) => {
                   deliver(key, text);
+                  given(key, text);
                   record("답함", tr`작업 보드에서 "${nameOf(key)}"에 답함: ${text.slice(0, 80)}`, idOfKey(key)); // i18n-ok
                 }}
                 onRead={(key) => boardDo({ kind: "read", key })}

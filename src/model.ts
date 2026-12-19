@@ -161,6 +161,8 @@ export type SkillInfo = { name: string; source: string; description: string; mod
 export type Open = { key: string; label: string; cwd: string; sessionId?: string };
 /** 내가 ⌘L로 보낸 일. at: 보낸 때(ms), text: 보낸 글 첫 줄, new: 새 줄기로 보냈나(아니면 있던 세션에 이어 보냄) */
 export type Sent = { at: number; text: string; new: boolean };
+/** 맡긴 일의 결과가 나왔나. 맡긴 뒤에 바뀐 상태만 본다: 글을 막 보낸 순간의 상태는 지난 답의 것이다 */
+export const sentDone = (sent: Sent, st?: TermState) => !!st && st.state !== "run" && st.state !== "hold" && st.since > sent.at;
 
 export type TermState = { state: string; since: number };
 
