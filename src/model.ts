@@ -15,6 +15,8 @@ export type SessionInfo = {
   /** 이 세션이 올린 아티팩트의 주소 → 이름 */
   link_names?: Record<string, string>;
   mtime: number;
+  /** 사람이 마지막으로 말한 때(초). 못 찾았으면 0 */
+  said_at?: number;
   /** 대화가 두 갈래로 갈라져 둘 다 이어 쓰였다(두 곳에서 같은 세션을 이어 열었다) */
   split?: boolean;
   size: number;

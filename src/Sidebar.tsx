@@ -72,8 +72,8 @@ type Props = {
   onHistory: () => void;
 };
 
-/** "진행 중 · 최근"에 세우는 줄 수. 진행 중인 것이 더 많으면 그만큼 는다 */
-const NOW_ROWS = 5;
+/** "최근 작업"에 세우는 줄 수 */
+const NOW_ROWS = 7;
 
 export default function Sidebar({ open, items, threads, byId, states, tasks, changes, pinned, dead, loading, current, shown, board, sent, repoOf, onRepo, onShow, onClose, onOpenSession, onSearch, prOf, prNews, sleepNews, ticketOf, work, onWork, scripts, turn, rules, ruleRuns, crewRows, onCrew, faceBy, onQueue, onRules, onSettings, onHistory }: Props) {
   const shownOpen = open.find((o) => shown.includes(o.key));
@@ -154,25 +154,21 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
   const order = keep ? frozen.current : live;
   frozen.current = order;
   tops.sort((a, b) => repoOrder.indexOf(repoOfTop(a.o)) - repoOrder.indexOf(repoOfTop(b.o)) || order.indexOf(a.o.key) - order.indexOf(b.o.key));
-  // 진행 중 · 최근: 칸에 안 보이는 세션만. 결과 나온 것 → 일하는 중 → 최근에 쓴 것 차례다. 앞의 둘은 다 보이고, 최근 것은 남는 자리만 채운다.
+  // 최근 작업: 모든 레포를 통틀어 내가 마지막으로 말을 건 순서. 어느 레포를 보는지, 상태가 무엇인지로는 줄이 바뀌지 않는다.
+  // 파일이 바뀐 때(mtime)는 세션을 열기만 해도 바뀌어 쓰지 않는다. 일하는 중이거나 결과를 안 본 것은 자리가 넘쳐도 보인다.
   // 일감을 맡은 세션은 조율 세션 아래에 있고 Julgi가 알아서 띄운 세션은 내가 찾을 것이 아니라 뺀다
-  const usedAt = (o: Open) => (byId.get(o.sessionId ?? "")?.mtime ?? 0) * 1000;
-  const hidden = open.filter((o) => o.sessionId && !shown.includes(o.key));
-  const given = hidden
+  const nowRows = open
     .flatMap((o) => {
-      const mine = sent[o.sessionId!];
+      const mine = sent[o.sessionId ?? ""];
+      if (!o.sessionId || (!mine && (jobOf.has(o.sessionId) || isAuto(o.sessionId)))) return [];
       const st = states[o.key];
-      if (!mine && (st?.state !== "run" || jobOf.has(o.sessionId!) || isAuto(o.sessionId!))) return [];
       const done = !!mine && sentDone(mine, st);
-      return [{ o, text: mine?.text, at: done ? st!.since : (mine?.at ?? st!.since), kind: done ? "done" : "run" }];
+      const kind = done ? "done" : mine || st?.state === "run" ? "run" : "recent";
+      const at = Math.max((byId.get(o.sessionId)?.said_at ?? 0) * 1000, mine?.at ?? 0);
+      return at > 0 || kind === "run" ? [{ o, text: mine?.text, at: at || st!.since, kind }] : [];
     })
-    .sort((a, b) => Number(b.kind === "done") - Number(a.kind === "done") || a.at - b.at);
-  const recent = hidden
-    .filter((o) => !given.some((g) => g.o === o) && !jobOf.has(o.sessionId!) && !isAuto(o.sessionId!) && Date.now() - usedAt(o) < 86_400_000)
-    .sort((a, b) => usedAt(b) - usedAt(a))
-    .slice(0, Math.max(0, NOW_ROWS - given.length))
-    .map((o) => ({ o, text: undefined, at: usedAt(o), kind: "recent" }));
-  const nowRows = [...given, ...recent];
+    .sort((a, b) => b.at - a.at)
+    .filter((r, i) => i < NOW_ROWS || r.kind !== "recent");
   // 접을 세션: 번호가 9를 넘고(⌃1–9로 못 감), 쉬는 중이고, 어느 칸(덮어 둔 칸 포함)에도 없고, 지금 보는 것도 보낸 일도 아닌 것
   const restful = (k: string) => rankOf(k) === 2 && !board.includes(k) && k !== current && !sent[k.slice(2)];
   const ranked: { o: Open; i: number; rank: number; job?: Job; head: boolean; repo?: { name: string; n: number; mine: number }; rest?: boolean; fold?: number }[] = [];
@@ -239,7 +235,7 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
       {nowRows.length > 0 && (
         <div className="side-given">
           <div className="grp">
-            <span>{tr`진행 중 · 최근`}</span>
+            <span>{tr`최근 작업`}</span>
             <span className="n">{nowRows.length}</span>
           </div>
           <div className="given-rows">
@@ -247,7 +243,7 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
               const st = states[o.key];
               const label = kind === "run" ? tr`일하는 중` : st?.state === "ask" ? tr`확인이 필요함` : kind === "done" ? tr`✓ 결과` : rankOf(o.key) === 0 ? tr`내 차례` : "";
               return (
-                <button key={o.key} type="button" className={"given-row " + kind} onClick={() => onShow(o.key)} title={text || tr`눌러서 그 세션으로 간다`}>
+                <button key={o.key} type="button" className={"given-row " + kind + (o.key === current ? " on" : "")} onClick={() => onShow(o.key)} title={text || tr`눌러서 그 세션으로 간다`}>
                   <span className={"dot " + (kind === "run" ? "run" : (st?.state ?? ""))} />
                   <span>
                     <b>{threadOf(o.sessionId)?.name ?? byId.get(o.sessionId!)?.title ?? o.label}</b>

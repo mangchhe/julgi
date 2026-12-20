@@ -1867,11 +1867,11 @@ body.dragging .pane-body { pointer-events: none; }
 .space-btn.on { background: var(--surface); color: var(--ink); font-weight: 600; }
 .space-view { position: fixed; inset: 30px 0 0; z-index: 25; width: 100%; height: calc(100% - 30px); border: 0; background: var(--bg); }
 .set-copy { margin-top: 6px; font-size: 12px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--ink); cursor: pointer; }
-/* 진행 중 · 최근: 목록 위에 붙어 있어 스크롤해도 보인다 */
+/* 최근 작업: 목록 위에 붙어 있어 스크롤해도 보인다 */
 .side-given { padding: 2px 8px 6px; border-bottom: 1px solid var(--line); }
-.given-rows { max-height: 224px; overflow-y: auto; }
+.given-rows { max-height: min(312px, 40vh); overflow-y: auto; }
 .given-row { display: flex; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: 7px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-.given-row:hover { background: var(--bg); }
+.given-row:hover, .given-row.on { background: var(--bg); }
 .given-row > .dot { flex: none; margin-top: 6px; }
 .given-row > span:last-child { min-width: 0; }
 .given-row b, .given-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
