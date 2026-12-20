@@ -762,7 +762,8 @@ export default function App() {
   const onBoard = (k: string) => boardKeys().includes(k);
   /** 요리대 차례: 지금 칸, 그다음 덮어 둔 다른 레포의 칸. 번호(⌃1–9)도 이 차례라, 어디에도 안 올라온 세션은 묶음 맨 뒤로 간다 */
   const boardKeys = (panes = live.current.panes) => {
-    const now = repoOfKey(panes.find(Boolean) ?? null);
+    // 칸을 다 비웠어도 지금 레포는 마지막에 있던 그 레포다. 거기서 내린 것을 올라와 있는 것으로 세지 않는다
+    const now = repoOfKey(panes.find(Boolean) ?? null) || lastRepo.current;
     return [...panes.filter((k): k is string => !!k), ...Object.entries(repoPanes.current).filter(([repo]) => repo !== now).flatMap(([, keys]) => keys)];
   };
   /**
@@ -774,6 +775,8 @@ export default function App() {
     const now = repoNow();
     const showing = panes.filter((k): k is string => !!k && repoOfKey(k) === now);
     if (showing.length) repoPanes.current[now] = showing;
+    // 다 내리고 다른 레포로 간다: 그 레포의 요리대는 빈 것이다
+    else if (now !== repo) delete repoPanes.current[now];
     lastRepo.current = repo;
     // 들어간 레포의 묶음이 접혀 있으면 편다. 접힌 채면 거기서 일하는 세션이 목록 맨 아래에 묻힌다
     if (foldedRepos.has(repo)) toggleFold(repo);
@@ -1888,17 +1891,21 @@ export default function App() {
     // 세션 번호(열린 순서) 자리에 끼운다. 3번은 1·2번 칸 뒤, 4번 칸 앞에 선다
     const rank = (k: string | null) => open.findIndex((o) => o.key === k);
     const at = key && rank(key) >= 0 ? panes.reduce((a, p, i) => (p && rank(p) >= 0 && rank(p) < rank(key) ? i + 1 : a), 0) : last ? panes.length : focus + 1;
+    clearedAt.current = 0; // 칸을 새로 내면 다시 채워도 된다
     setPanes([...panes.slice(0, at), key, ...panes.slice(at)]);
     setWidths([...widths.slice(0, at), widths[focus], ...widths.slice(at)]);
     previous.current.splice(at, 0, null);
     setZoom(false);
     setFocus(at);
   };
+  /** 마지막 칸을 내가 비운 때. 그 전부터 기다리던 세션은 빈 칸에 저절로 올리지 않는다. 방금 내린 세션이 도로 올라온다 */
+  const clearedAt = useRef(0);
   /** 칸을 없앤다. 그 칸에 있던 세션은 열린 채로 목록에 남는다 */
   const unsplit = (at: number) => {
     const { panes, widths } = live.current;
     // 칸이 하나뿐이면 칸은 두고 비우기만 한다. 세션은 열린 채로 목록에 남는다
-    if (panes.length < 2) return setPanes([null]);
+    repoNow(); // 비우기 전에 지금 레포를 적어 둔다
+    if (panes.length < 2) return (clearedAt.current = Date.now()), setPanes([null]);
     setPanes(panes.filter((_, i) => i !== at));
     setWidths(widths.filter((_, i) => i !== at));
     previous.current.splice(at, 1);
@@ -2616,7 +2623,7 @@ export default function App() {
     if (config.autoFill && !overlay) {
       // 보고 있는 레포의 것만 올린다. 다른 레포가 부르면 목록과 상태줄에만 보이고 ⌘⇧J로 넘어간다
       const here = repoNow();
-      const hidden = open.filter((o) => waiting(states[o.key]) && !panes.includes(o.key) && (!here || repoOfOpen(o) === here)).sort((a, b) => states[a.key].since - states[b.key].since);
+      const hidden = open.filter((o) => waiting(states[o.key]) && states[o.key].since > clearedAt.current && !panes.includes(o.key) && (!here || repoOfOpen(o) === here)).sort((a, b) => states[a.key].since - states[b.key].since);
       // 빈 칸에만 올린다. 보고 있는 칸을 바꿔 끼우거나 칸을 늘리지 않는다. 나머지는 왼쪽 목록과 ⌘J에서 내가 골라 연다
       const at = panes.indexOf(null);
       if (hidden.length && at >= 0) {
@@ -4183,7 +4190,10 @@ export default function App() {
 
   useEffect(() => {
     if (!restored) return;
-    const layout: Layout = { open, panes, widths, pinned, focus, fontSize, sidebar, boards: repoPanes.current };
+    // 칸을 다 비운 레포의 옛 칸은 남기지 않는다. 다시 켰을 때 올라와 있는 것으로 보인다
+    const boards = { ...repoPanes.current };
+    if (!panes.some(Boolean)) delete boards[lastRepo.current];
+    const layout: Layout = { open, panes, widths, pinned, focus, fontSize, sidebar, boards };
     const timer = setTimeout(() => void invoke("layout_save", { json: JSON.stringify(layout) }), 400);
     return () => clearTimeout(timer);
   }, [restored, open, panes, widths, pinned, focus, fontSize, sidebar]);
