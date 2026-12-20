@@ -62,7 +62,14 @@ h2.mine { color: var(--wait); }
 .card { background: var(--surface); border-radius: 18px; box-shadow: var(--shadow); overflow: hidden; }
 
 /* 홈 맨 위의 요약: 지금 나를 기다리는 것이 몇 개인가 */
-.hero { padding: 14px 16px 12px; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; }
+.hero { padding: 2px 4px 6px; display: flex; flex-direction: column; gap: 2px; }
+.hero b { font-size: 19px; font-weight: 800; color: var(--wait); letter-spacing: -0.01em; }
+.hero.calm b { color: var(--ok); }
+.hero span { font-size: 13.5px; color: var(--muted); }
+.hero span:empty { display: none; }
+.need .said { margin-top: 6px; font-size: 14px; line-height: 1.45; color: var(--ink); opacity: 0.85; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.need .said:empty { display: none; }
+.card.meters { padding: 12px 14px; margin-top: 0; border-top: 0; }
 .hero .big { font-size: 32px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; color: var(--wait); font-variant-numeric: tabular-nums; }
 .hero.calm .big { color: var(--ok); }
 .hero .big, .hero .what { grid-column: 1; }
@@ -237,6 +244,7 @@ h2.mine { color: var(--wait); }
 .turn .goto { display: block; width: 100%; padding: 12px 14px; min-height: 44px; text-align: left; color: var(--accent); font-size: 14px; font-weight: 700; border-top: 1px solid var(--line); }
 #past h2, #stem { margin-top: 0; }
 #past { margin-bottom: 6px; }
+#past .fold { color: var(--muted); font-size: 13.5px; font-weight: 600; padding: 2px 2px 10px; min-height: 36px; }
 #past .more { color: var(--accent); font-size: 13.5px; font-weight: 600; padding: 4px 2px 12px; min-height: 36px; }
 #stem dl { margin: 0; padding: 12px 14px; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 14px; line-height: 1.45; }
 #stem dt { color: var(--muted); font-weight: 700; white-space: nowrap; } #stem dd { margin: 0; overflow-wrap: anywhere; } #stem .stuck { color: var(--wait); }
@@ -366,6 +374,8 @@ const EN = {
   "보냈다": "Sent", "보내지 못했다": "Could not send",
   "던졌다. 곧 세션이 열린다": "Sent. A session will open soon", "던지지 못했다": "Could not send",
   "지난 답 {0}": "Earlier replies {0}", "더 보기": "Show more", "어디까지 왔나": "Where it stands", "목표": "Goal", "한 것": "Done", "남은 것": "Left", "막힌 것": "Blocked", "지난 답": "Replies", "세션 열기": "Open session", "오늘": "Today", "어제": "Yesterday", "모은 답이 없다": "No replies yet",
+  "나를 기다리는 세션 {0}": "{0} waiting for you",
+  "사용량": "Usage",
   "최근 작업": "Recent work", "전체": "All", "이 프로젝트에 열린 세션이 없다": "No open sessions in this project",
   "기타": "Other", "내 차례 {0}": "{0} my turn", "잠든 세션 {0}": "Sleeping {0}", "{0}: 내 차례": "{0}: your turn",
 };
@@ -404,7 +414,8 @@ const kindOf = (s) => (mine(s) ? "mine" : busy(s) ? "run" : "");
 const CHEV = '<svg class="chev" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 4 6 6-6 6"/></svg>';
 const QUICK = [T("응, 진행해"), T("계속해"), T("아니, 멈춰"), T("다시 설명해 줘")];
 const metaOf = (s, bare) => [bare ? "" : s.repo, s.since || s.said ? ago(s.since || s.said) : "", s.changed].filter(Boolean).join(" · ");
-const pill = (s) => el("span", "pill " + kindOf(s), s.state === "ask" ? T("확인이 필요함") : s.label || T("열려 있음"));
+/** 상태 딱지는 볼 일이 있을 때만: 내 차례와 일하는 중. 그 밖은 점과 시각으로 충분하다 */
+const pill = (s) => (kindOf(s) ? el("span", "pill " + kindOf(s), s.state === "ask" ? T("확인이 필요함") : s.label || T("열려 있음")) : document.createTextNode(""));
 /** 고르기(권한 묻기 따위)를 단추로. 누를 때 본 고르기를 함께 보내서, 그새 물음이 바뀌었으면 맥이 받지 않는다 */
 const choiceSig = (s) => (s.choices || []).map((c) => c.label).join("|");
 const choose = (s, c) => api("/api/press", { pty: s.pty, key: String(c.n), sig: choiceSig(s) }).then(() => toast(T("골랐다: {0}", c.label.slice(0, 24))), (code) => toast(code === 409 ? T("물음이 바뀌었다. 다시 본다") : T("보내지 못했다"))).finally(pull);
@@ -625,9 +636,9 @@ function turnRow(t, title, sub, onOpen, isOpen) {
 }
 const oneLine = (text) => text.replace(/\s+/g, " ").trim();
 /** 세션 화면의 지난 답. 다음 일을 보내도 앞의 답이 여기 남는다. 맨 뒤 차례는 아래의 진행·답으로 이미 보이니 뺀다 */
-let past = { key: "", stamp: "", turns: [], open: new Set(), all: false };
+let past = { key: "", stamp: "", turns: [], open: new Set(), all: false, unfold: false };
 function loadPast(s) {
-  if (past.key !== s.key) { past = { key: s.key, stamp: "", turns: [], open: new Set(), all: false }; paintPast(s); }
+  if (past.key !== s.key) { past = { key: s.key, stamp: "", turns: [], open: new Set(), all: false, unfold: false }; paintPast(s); }
   const stamp = `${s.state}|${s.since}`;
   if (past.stamp === stamp) return;
   past.stamp = stamp;
@@ -639,14 +650,18 @@ function paintPast(s) {
   // 막 보낸 말이 아직 기록에 없으면 맨 뒤 차례도 이미 지난 답이다
   const waiting = sentTo(s) && last && !oneLine(last.said).startsWith(oneLine(sent.text).slice(0, 40));
   const list = (waiting ? past.turns : past.turns.slice(0, -1)).filter((t) => t.text);
-  const sig = JSON.stringify([past.key, past.all, list.map((t) => t.at)]);
+  const sig = JSON.stringify([past.key, past.all, past.unfold, list.map((t) => t.at)]);
   if ($("past").dataset.sig === sig) return;
   $("past").dataset.sig = sig;
   $("past").hidden = !list.length;
+  // 접혀 있으면 한 줄만. 지금 답이 먼저 보이게 한다
+  const head = el("button", "fold", (past.unfold ? "▾ " : "▸ ") + T("지난 답 {0}", list.length)); head.type = "button";
+  head.addEventListener("click", () => { past.unfold = !past.unfold; paintPast(s); });
+  if (!past.unfold) return $("past").replaceChildren(head);
   const rows = past.all ? list : list.slice(-2);
   const nodes = rows.map((t) => turnRow(t, oneLine(t.said), ago(t.at * 1000), (on) => past.open[on ? "add" : "delete"](t.at), past.open.has(t.at)));
   if (list.length > rows.length) { const b = el("button", "more", T("더 보기")); b.type = "button"; b.addEventListener("click", () => { past.all = true; paintPast(s); }); nodes.unshift(b); }
-  $("past").replaceChildren(el("h2", "", T("지난 답 {0}", list.length)), ...nodes);
+  $("past").replaceChildren(head, ...nodes);
 }
 /** 줄기가 어디까지 왔나. 맥의 줄기 화면과 같은 네 줄 */
 function paintStem(s) {
@@ -777,33 +792,35 @@ const section = (title, cls, rows, make) => {
 };
 function paintHome() {
   const all = state.sessions, waiting = all.filter(mine), running = all.filter(busy);
-  const hero = el("div", "card hero" + (waiting.length ? "" : " calm"));
-  hero.append(el("div", "big", waiting.length ? String(waiting.length) : "0"));
-  if (!waiting.length) { const img = el("img"); img.src = "/mascot.png"; img.alt = ""; hero.append(img); }
-  hero.append(el("div", "what", waiting.length ? T("나를 기다리는 세션") : T("나를 기다리는 것이 없다")));
-  const rest = [running.length ? T("일하는 중 {0}", running.length) : "", T("열려 있음 {0}", all.length), state.ruleRuns ? T("오늘 {0}번 대신 답함", state.ruleRuns) : ""].filter(Boolean).join(" · ");
-  hero.append(el("div", "rest", rest));
+  // 맨 위 한 줄: 나를 기다리는 수와 일하는 수. 볼 것은 바로 아래 카드들이다
+  const hero = el("div", "hero" + (waiting.length ? "" : " calm"));
+  hero.append(el("b", "", waiting.length ? T("나를 기다리는 세션 {0}", waiting.length) : T("나를 기다리는 것이 없다")));
+  hero.append(el("span", "", [running.length ? T("일하는 중 {0}", running.length) : "", state.ruleRuns ? T("오늘 {0}번 대신 답함", state.ruleRuns) : ""].filter(Boolean).join(" · ")));
+  const nodes = [hero];
+  // 사용량과 SQL 장부는 늘 보는 것이 아니라 맨 아래에 둔다
+  const tail = [];
   if (state.usage && state.usage.length) {
-    const meters = el("div", "meters");
+    const meters = el("div", "card meters");
     for (const u of state.usage.slice(0, 3)) {
       const m = el("div", "meter" + (u.used >= 80 ? " hot" : "")); const bar = el("i"); const fill = el("u"); fill.style.width = Math.min(100, Math.max(0, u.used)) + "%"; bar.append(fill);
       m.append(el("span", "", u.name), bar, el("b", "", Math.round(u.used) + "%")); meters.append(m);
     }
-    hero.append(meters);
+    tail.push(el("h2", "", T("사용량")), meters);
   }
-  const nodes = [hero];
   // SQL 장부: 운영에 아직 안 돌린 SQL이 있는 레포. 배포 전에 돌릴 것이 있으면 그 수도
   const sql = (state.sql || []).filter((x) => x.pending || x.drafts);
   if (sql.length) {
     const card = el("div", "card");
     for (const x of sql) { const r = el("div", "act"); r.append(el("span", "kind", "SQL"), document.createTextNode(T("{0} · 운영 미적용 {1}건", x.repo, x.pending) + (x.before ? T(" (배포 전 {0})", x.before) : "") + (x.drafts ? T(" · 확인 전 {0}", x.drafts) : ""))); card.append(r); }
-    nodes.push(el("h2", "", T("SQL 장부")), card);
+    tail.push(el("h2", "", T("SQL 장부")), card);
   }
   nodes.push(...section(T("내 차례"), "mine", waiting, (s) => {
     const b = el("div", "need"); b.setAttribute("role", "button"); b.tabIndex = 0;
     const name = el("div", "name"); name.append(el("b", "", s.name)); name.insertAdjacentHTML("beforeend", CHEV);
     b.append(name, el("div", "meta", [s.state === "ask" ? T("확인이 필요함") : T("답을 기다림"), metaOf(s)].join(" · ")));
     if (s.why) b.append(el("div", "why", s.why));
+    // 세션이 마지막에 한 말 두 줄. 열지 않고도 무엇을 묻는지 안다
+    else { const said = el("div", "said"); fillSaid(s, said); b.append(said); }
     if (s.choices && s.choices.length) b.append(optsOf(s, "opts"));
     b.addEventListener("click", () => show("one", s.key));
     return b;
@@ -814,7 +831,15 @@ function paintHome() {
   nodes.push(...section(T("최근 작업"), "", recent, rowOf));
   if (!all.length) { const none = el("div", "empty"); none.append(el("b", "", T("열려 있는 세션이 없다")), document.createTextNode(T("새 일을 던지면 맥에서 세션이 열린다."))); nodes.push(none); }
   else if (!waiting.length && !running.length && !recent.length) nodes.push(el("div", "empty", T("세션이 물음을 남기면 여기에 올라온다.")));
-  $("home").replaceChildren(...nodes);
+  $("home").replaceChildren(...nodes, ...tail);
+}
+/** 내 차례 카드의 답 미리보기. 답이 바뀔 때(since)만 다시 받는다 */
+const saids = {};
+function fillSaid(s, box) {
+  const k = s.key + "|" + s.since, have = saids[k];
+  const put = (text) => { box.textContent = text.split("\n").map((l) => l.replace(/^[#>\-*\s|]+|[*`|]/g, "").trim()).filter(Boolean).slice(-3).join(" "); };
+  if (typeof have === "string") return put(have);
+  if (!have) saids[k] = api("/api/reply?id=" + encodeURIComponent(s.id)).then(({ text }) => { saids[k] = text || ""; delete $("home").dataset.sig; if (view === "home") paint(); }, () => delete saids[k]);
 }
 /** 잠든 세션: 누르면 맥에서 깨우고, 열리면 바로 그 세션으로 간다 */
 const sleepRow = (z) => {
@@ -915,7 +940,9 @@ function paintActs() {
   const nodes = [];
   if (acts.length) {
     const card = el("div", "card"); card.style.marginTop = "6px";
-    for (const a of acts) { const row = el("div", "act"); row.append(el("span", "kind", a.kind), document.createTextNode(a.text), el("small", "", ago(a.at))); card.append(row); }
+    // 칸 맞춤과 주제 바뀜은 맥의 기록용이라 폰에서는 뺀다. 같은 말이 잇따르면 하나만
+    const shown = acts.filter((a, i) => !["칸", "주제"].includes(a.kind) && !(i && acts[i - 1].kind === a.kind && acts[i - 1].text === a.text));
+    for (const a of shown) { const row = el("div", "act"); row.append(el("span", "kind", a.kind), document.createTextNode(a.text), el("small", "", ago(a.at))); card.append(row); }
     nodes.push(card);
   } else nodes.push(el("div", "empty", T("아직 한 일이 없다")));
   $("acts").replaceChildren(...nodes);

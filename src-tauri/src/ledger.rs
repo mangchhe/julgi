@@ -678,14 +678,24 @@ pub fn exchanges(session_id: &str, want: usize, most: u64) -> Vec<Exchange> {
     let found = fs::read_dir(home().join(".claude/projects")).ok().and_then(|dirs| dirs.flatten().map(|project| project.path().join(format!("{session_id}.jsonl"))).find(|path| path.is_file()));
     let Some(path) = found else { return Vec::new() };
     let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    // 기록이 그대로면 전에 읽은 것을 쓴다. 잠든 세션은 거의 안 바뀌어서 폰이 다시 물어도 바로 답한다
+    static SEEN: std::sync::Mutex<Option<HashMap<(String, usize, u64), (u64, Vec<Exchange>)>>> = std::sync::Mutex::new(None);
+    let key = (session_id.to_owned(), want, most);
+    if let Some((_, list)) = SEEN.lock().ok().and_then(|m| m.as_ref()?.get(&key).filter(|(at, _)| *at == size).cloned()) {
+        return list;
+    }
     let mut len = 1_500_000.min(most);
-    loop {
+    let list = loop {
         let mut list = read_range(&path, size.saturating_sub(len), len).map(|tail| exchanges_of(&tail)).unwrap_or_default();
         if list.len() >= want || len >= size || len >= most {
-            return list.split_off(list.len().saturating_sub(want));
+            break list.split_off(list.len().saturating_sub(want));
         }
         len = (len * 4).min(most);
+    };
+    if let Ok(mut m) = SEEN.lock() {
+        m.get_or_insert_with(HashMap::new).insert(key, (size, list.clone()));
     }
+    list
 }
 
 /// 이번 차례에 세션이 한 일을 차례대로: 중간에 한 말("say")과 쓴 도구(도구 이름)와 그 대상 한 줄.

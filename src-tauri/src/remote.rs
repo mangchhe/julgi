@@ -254,16 +254,27 @@ fn turns_of_one(state: &serde_json::Value, key: &serde_json::Value) -> Vec<crate
 
 /// 여러 세션의 답을 시간순으로(최근 것이 앞) 모은다. repo가 비었으면 모든 프로젝트. 일하는 중인 세션의 마지막 차례는 아직 답이 아니라 뺀다
 fn digest(state: &serde_json::Value, repo: &str) -> Vec<serde_json::Value> {
-    let mut all: Vec<(u64, serde_json::Value)> = Vec::new();
-    for list in ["sessions", "sleeping"] {
-        for s in state[list].as_array().into_iter().flatten().filter(|s| repo.is_empty() || s["repo"] == repo) {
-            let mut turns = crate::ledger::exchanges(s["id"].as_str().unwrap_or(""), 8, 8_000_000);
-            if s["state"] == "run" || s["state"] == "hold" {
-                turns.pop();
-            }
-            all.extend(turns.into_iter().filter(|t| !t.text.is_empty()).map(|t| (t.at, serde_json::json!({ "id": s["id"], "key": s["key"], "name": s["name"], "repo": s["repo"], "said": t.said, "text": t.text, "at": t.at }))));
-        }
-    }
+    let picked: Vec<&serde_json::Value> = ["sessions", "sleeping"].iter().flat_map(|list| state[*list].as_array().into_iter().flatten()).filter(|s| repo.is_empty() || s["repo"] == repo).collect();
+    // 세션마다 기록 파일 하나라 나눠서 같이 읽는다
+    let mut all: Vec<(u64, serde_json::Value)> = std::thread::scope(|scope| {
+        let jobs: Vec<_> = picked
+            .chunks(picked.len().div_ceil(8).max(1))
+            .map(|part| {
+                scope.spawn(move || {
+                    let mut out = Vec::new();
+                    for s in part {
+                        let mut turns = crate::ledger::exchanges(s["id"].as_str().unwrap_or(""), 8, 8_000_000);
+                        if s["state"] == "run" || s["state"] == "hold" {
+                            turns.pop();
+                        }
+                        out.extend(turns.into_iter().filter(|t| !t.text.is_empty()).map(|t| (t.at, serde_json::json!({ "id": s["id"], "key": s["key"], "name": s["name"], "repo": s["repo"], "said": t.said, "text": t.text, "at": t.at }))));
+                    }
+                    out
+                })
+            })
+            .collect();
+        jobs.into_iter().flat_map(|j| j.join().unwrap_or_default()).collect()
+    });
     all.sort_by(|a, b| b.0.cmp(&a.0));
     all.truncate(60);
     all.into_iter().map(|(_, t)| t).collect()
@@ -336,6 +347,27 @@ fn serve(server: &Server, token: &str) {
             }));
             continue;
         }
+        // 기록과 저장소를 읽는 것은 오래 걸릴 수 있다. 그동안 1초마다 오는 상태 요청이 밀리지 않게 따로 돌린다
+        if path == "/api/reply" || path == "/api/steps" || path == "/api/diff" {
+            let (id, key) = (param(&url, "id").unwrap_or("").to_owned(), param(&url, "key").map(|k| k.replace("%3A", ":").replace("%3a", ":")).unwrap_or_default());
+            let fine = !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+            let dir = if path == "/api/diff" { shown_session("key", &serde_json::Value::String(key)).and_then(|s| s["dir"].as_str().map(str::to_owned)) } else { None };
+            let path = path.to_owned();
+            drop(std::thread::spawn(move || {
+                let reply = match path.as_str() {
+                    // 세션 id는 글자와 숫자와 하이픈뿐이다. 경로로 쓰이니 다른 글자는 받지 않는다
+                    "/api/reply" => json(serde_json::json!({ "text": if fine { crate::ledger::last_reply(id).unwrap_or_default() } else { String::new() } }).to_string(), 200),
+                    "/api/steps" => json(serde_json::json!({ "steps": if fine { crate::ledger::steps(&id) } else { Vec::new() } }).to_string(), 200),
+                    // 세션이 고친 것: 커밋하지 않은 것과 기본 브랜치에서 갈라진 뒤 커밋한 것
+                    _ => match dir.and_then(crate::work::repo_changes) {
+                        Some(changes) => json(serde_json::to_string(&changes).unwrap_or_default(), 200),
+                        None => json("{\"error\":\"no repo\"}".into(), 404),
+                    },
+                };
+                let _ = request.respond(reply);
+            }));
+            continue;
+        }
         if path == "/xterm.js" || path == "/xterm.css" || path == "/unicode11.js" {
             let (body, kind) = match path {
                 "/xterm.js" => (include_str!("../../node_modules/@xterm/xterm/lib/xterm.js"), "text/javascript"),
@@ -353,17 +385,6 @@ fn serve(server: &Server, token: &str) {
                     map.insert("mac".into(), mac_name().into());
                 }
                 json(state.to_string(), 200)
-            }
-            (Method::Get, "/api/reply") => {
-                let id = param(&url, "id").unwrap_or("");
-                // 세션 id는 글자와 숫자와 하이픈뿐이다. 경로로 쓰이니 다른 글자는 받지 않는다
-                let text = if !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') { crate::ledger::last_reply(id.to_owned()).unwrap_or_default() } else { String::new() };
-                json(serde_json::json!({ "text": text }).to_string(), 200)
-            }
-            (Method::Get, "/api/steps") => {
-                let id = param(&url, "id").unwrap_or("");
-                let steps = if !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') { crate::ledger::steps(id) } else { Vec::new() };
-                json(serde_json::json!({ "steps": steps }).to_string(), 200)
             }
             // 폰에서 누른 키. 지금 폰이 보고 있는 터미널에만 넣는다
             (Method::Post, "/api/keys") => {
@@ -395,14 +416,6 @@ fn serve(server: &Server, token: &str) {
                     _ => false,
                 };
                 json(format!("{{\"ok\":{ok}}}"), if ok { 200 } else { 409 })
-            }
-            // 세션이 고친 것: 커밋하지 않은 것과 기본 브랜치에서 갈라진 뒤 커밋한 것
-            (Method::Get, "/api/diff") => {
-                let key = serde_json::Value::String(param(&url, "key").map(|k| k.replace("%3A", ":").replace("%3a", ":")).unwrap_or_default());
-                match shown_session("key", &key).and_then(|s| s["dir"].as_str().map(str::to_owned)).and_then(crate::work::repo_changes) {
-                    Some(changes) => json(serde_json::to_string(&changes).unwrap_or_default(), 200),
-                    None => json("{\"error\":\"no repo\"}".into(), 404),
-                }
             }
             // 잠든 세션 깨우기. 맥이 폰에 보여 준 잠든 세션만
             (Method::Post, "/api/wake") => {
