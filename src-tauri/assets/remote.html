@@ -218,6 +218,12 @@ h2.mine { color: var(--wait); }
 .attach { flex: none; width: 34px; height: 38px; margin-left: -9px; color: var(--muted); display: grid; place-items: center; }
 .attach svg { width: 22px; height: 22px; }
 .quick button.more { color: var(--muted); }
+.projects { display: flex; gap: 7px; overflow-x: auto; margin: 0 -18px; padding: 4px 18px 6px; scrollbar-width: none; }
+.projects::-webkit-scrollbar { display: none; }
+.projects .chip { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 7px 14px; }
+.projects .chip i { font-style: normal; font-size: 12.5px; font-weight: 600; color: var(--faint); }
+.projects .chip i.mine { color: var(--wait); font-weight: 800; }
+.projects .chip.on i { color: inherit; }
 #diff-body details { border-top: 1px solid var(--line); }
 #diff-body summary { display: flex; gap: 8px; padding: 10px 2px; font: 600 13px ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
 #diff-body summary > span:first-child { flex: 1; min-width: 0; text-align: left; } #diff-body summary > span:last-child { flex: none; }
@@ -338,6 +344,7 @@ const EN = {
   "토큰이 맞지 않는다. 맥의 Julgi 설정(⌘,)에 나온 주소로 다시 연다.": "The token does not match. Reopen with the address shown in Julgi's settings (⌘,) on the Mac.",
   "보냈다": "Sent", "보내지 못했다": "Could not send",
   "던졌다. 곧 세션이 열린다": "Sent. A session will open soon", "던지지 못했다": "Could not send",
+  "최근 작업": "Recent work", "전체": "All", "이 프로젝트에 열린 세션이 없다": "No open sessions in this project",
   "기타": "Other", "내 차례 {0}": "{0} my turn", "잠든 세션 {0}": "Sleeping {0}", "{0}: 내 차례": "{0}: your turn",
 };
 const T = (ko, ...vals) => ((KO ? ko : EN[ko]) ?? ko).replace(/\{(\d+)\}/g, (_, i) => String(vals[i] ?? ""));
@@ -374,7 +381,7 @@ const busy = (s) => s.state === "run" || s.state === "hold";
 const kindOf = (s) => (mine(s) ? "mine" : busy(s) ? "run" : "");
 const CHEV = '<svg class="chev" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 4 6 6-6 6"/></svg>';
 const QUICK = [T("응, 진행해"), T("계속해"), T("아니, 멈춰"), T("다시 설명해 줘")];
-const metaOf = (s, bare) => [bare ? "" : s.repo, s.since ? ago(s.since) : "", s.changed].filter(Boolean).join(" · ");
+const metaOf = (s, bare) => [bare ? "" : s.repo, s.since || s.said ? ago(s.since || s.said) : "", s.changed].filter(Boolean).join(" · ");
 const pill = (s) => el("span", "pill " + kindOf(s), s.state === "ask" ? T("확인이 필요함") : s.label || T("열려 있음"));
 /** 고르기(권한 묻기 따위)를 단추로. 누를 때 본 고르기를 함께 보내서, 그새 물음이 바뀌었으면 맥이 받지 않는다 */
 const choiceSig = (s) => (s.choices || []).map((c) => c.label).join("|");
@@ -481,7 +488,7 @@ const KEYS = [["esc", "\x1b"], ["⏎", "\r"], ["↑", "\x1b[A"], ["↓", "\x1b[B
 function stopLive() {
   if (!live) return;
   const old = live; live = null;
-  old.ctl && old.ctl.abort(); old.term && old.term.dispose();
+  old.ctl && old.ctl.abort(); old.touch && old.touch.abort(); old.term && old.term.dispose();
   $("one").classList.remove("live"); $("one-term").replaceChildren();
 }
 function halt(text, again) {
@@ -510,13 +517,28 @@ async function startLive(s) {
   // 손을 떼도 밀던 속도로 조금 더 미끄러진다. 아래가 아니면 맨 아래로 가는 단추를 띄운다
   let from = 0, rest = 0, speed = 0, at = 0, glide = 0;
   const bottom = el("button", "bottom", "↓"); bottom.type = "button"; bottom.hidden = true; bottom.setAttribute("aria-label", T("맨 아래로"));
-  bottom.addEventListener("click", () => { cancelAnimationFrame(glide); term.scrollToBottom(); });
+  bottom.addEventListener("click", () => { cancelAnimationFrame(glide); queue = 0; if (wheeled()) api("/api/keys", { pty: me.pty, data: "\x1b[1;5F" }).then(() => { me.up = 0; mark(); }, () => {}); else term.scrollToBottom(); });
   box.append(bottom);
-  const mark = () => { const b = term.buffer.active; bottom.hidden = b.viewportY >= b.baseY; };
+  // Claude Code가 전체 화면으로 그리면 지난 줄이 여기 쌓이지 않는다. 그때는 마우스 휠을 받으니 휠을 보내 세션이 스스로 올리게 한다.
+  // 하나를 보내는 동안 민 것은 모았다가 한 번에 보낸다. 요청이 겹쳐 순서가 뒤바뀌지 않게
+  let queue = 0, sending = false;
+  me.up = 0;
+  const wheeled = () => term.modes.mouseTrackingMode !== "none";
+  const spot = `${Math.ceil(cols / 2)};${Math.ceil(rows / 3)}M`;
+  const wheel = async () => {
+    if (sending || !queue || live !== me) return;
+    sending = true;
+    const n = Math.max(-12, Math.min(12, queue)); queue -= n;
+    await api("/api/keys", { pty: me.pty, data: `\x1b[<${n < 0 ? 64 : 65};${spot}`.repeat(Math.abs(n)) }).then(() => (me.up = Math.max(0, me.up - n)), () => (queue = 0));
+    sending = false; mark(); wheel();
+  };
+  const mark = () => { const b = term.buffer.active; bottom.hidden = wheeled() ? !me.up : b.viewportY >= b.baseY; };
   term.onScroll(mark); term.onWriteParsed(mark);
-  const move = (px) => { rest += px; const lines = Math.trunc(rest / cell.height); if (lines) { term.scrollLines(lines); rest -= lines * cell.height; } };
-  const opt = { capture: true, passive: true };
-  box.addEventListener("touchstart", (e) => { cancelAnimationFrame(glide); from = e.touches[0].clientY; rest = 0; speed = 0; at = performance.now(); }, opt);
+  const move = (px) => { rest += px; const lines = Math.trunc(rest / cell.height); if (!lines) return; rest -= lines * cell.height; if (wheeled()) { queue += lines; wheel(); } else term.scrollLines(lines); };
+  // 터미널을 닫으면 손가락 받기도 거둔다. 남겨 두면 다음 터미널을 밀 때 닫힌 것까지 같이 민다
+  me.touch = new AbortController();
+  const opt = { capture: true, passive: true, signal: me.touch.signal };
+  box.addEventListener("touchstart", (e) => { cancelAnimationFrame(glide); queue = 0; from = e.touches[0].clientY; rest = 0; speed = 0; at = performance.now(); }, opt);
   box.addEventListener("touchmove", (e) => { const y = e.touches[0].clientY, now = performance.now(); speed = (from - y) / Math.max(1, now - at); at = now; move(from - y); from = y; }, opt);
   box.addEventListener("touchend", () => { const step = () => { speed *= 0.95; if (Math.abs(speed) < 0.02) return; move(speed * 16); glide = requestAnimationFrame(step); }; glide = requestAnimationFrame(step); }, opt);
   while (live === me && !me.why) {
@@ -600,7 +622,8 @@ function show(next, key, fromHistory) {
     if (sheet || view === "one") history.pushState(null, "", url); else history.replaceState(null, "", url);
   }
   $("throw").hidden = $("veil").hidden = !sheet; $("diff").hidden = true;
-  if (sheet) { paintPlaces(); setTimeout(() => $("throw-text").focus(), 260); return; }
+  // 세션 탭에서 프로젝트를 골라 두었으면 새 일도 그 프로젝트에서 시작한다
+  if (sheet) { const f = view === "all" && project() && state.folders.find((x) => x.repo === project()); if (f) where = f.cwd; paintPlaces(); setTimeout(() => $("throw-text").focus(), 260); return; }
   for (const id of [...TABS, "one"]) $(id).hidden = view !== id;
   $("back").hidden = view !== "one"; $("tabs").hidden = $("new").hidden = view === "one";
   $("top").classList.toggle("small", view === "one");
@@ -716,8 +739,11 @@ function paintHome() {
     return b;
   }));
   nodes.push(...section(T("일하는 중"), "", running, rowOf));
+  // 맥의 왼쪽 위 "최근 작업"과 같은 차례: 프로젝트를 가리지 않고 내가 마지막으로 말을 건 순서. 위에 이미 나온 것은 뺀다
+  const recent = all.filter((x) => !mine(x) && !busy(x) && x.said).sort((a, b) => b.said - a.said).slice(0, 7);
+  nodes.push(...section(T("최근 작업"), "", recent, rowOf));
   if (!all.length) { const none = el("div", "empty"); none.append(el("b", "", T("열려 있는 세션이 없다")), document.createTextNode(T("새 일을 던지면 맥에서 세션이 열린다."))); nodes.push(none); }
-  else if (!waiting.length && !running.length) nodes.push(el("div", "empty", T("세션이 물음을 남기면 여기에 올라온다.")));
+  else if (!waiting.length && !running.length && !recent.length) nodes.push(el("div", "empty", T("세션이 물음을 남기면 여기에 올라온다.")));
   $("home").replaceChildren(...nodes);
 }
 /** 잠든 세션: 누르면 맥에서 깨우고, 열리면 바로 그 세션으로 간다 */
@@ -733,12 +759,34 @@ const order = (x) => (mine(x) ? 0 : busy(x) ? 1 : 2);
 const byRepo = (list) => {
   const repos = [...new Set(list.map((x) => x.repo || ""))];
   const rank = (r) => Math.min(...list.filter((x) => (x.repo || "") === r).map(order));
-  return repos.sort((a, b) => rank(a) - rank(b)).map((r) => [r, list.filter((x) => (x.repo || "") === r).sort((a, b) => order(a) - order(b))]);
+  return repos.sort((a, b) => rank(a) - rank(b)).map((r) => [r, list.filter((x) => (x.repo || "") === r).sort((a, b) => order(a) - order(b) || (b.said || 0) - (a.said || 0))]);
 };
 let sleptOpen = false;
+/** 세션 탭에서 고른 프로젝트. 다음에 열어도 그대로다. 그 프로젝트의 세션이 하나도 없으면 전체로 본다 */
+let chosen = ""; try { chosen = localStorage.getItem("julgi-project") || ""; } catch (e) {}
+const projects = () => [...new Set([...state.sessions, ...(state.sleeping || [])].map((x) => x.repo || ""))].filter(Boolean).sort((a, b) => a.localeCompare(b));
+const project = () => (chosen && state && projects().includes(chosen) ? chosen : "");
+/** 프로젝트 줄. 차례는 이름순이라 상태가 바뀌어도 자리가 그대로다. 나를 부르는 세션이 있으면 그 수를 주황으로 */
+function projectBar() {
+  const now = project(), bar = el("div", "projects"), held = $("all").querySelector(".projects");
+  for (const name of ["", ...projects()]) {
+    const list = state.sessions.filter((x) => !name || x.repo === name), calls = list.filter(mine).length;
+    const b = el("button", "chip" + (name === now ? " on" : ""), name || T("전체")); b.type = "button"; b.setAttribute("aria-pressed", String(name === now));
+    if (calls || list.length) { const n = el("i", calls ? "mine" : "", String(calls || list.length)); n.setAttribute("aria-label", calls ? T("내 차례 {0}", calls) : T("열려 있음 {0}", list.length)); b.append(n); }
+    b.addEventListener("click", () => { chosen = name; try { localStorage.setItem("julgi-project", name); } catch (e) {} paint(); window.scrollTo(0, 0); });
+    bar.append(b);
+  }
+  // 다시 그려도 옆으로 밀어 둔 자리를 지킨다. 처음 그릴 때는 고른 것이 보이게 한다
+  requestAnimationFrame(() => (held ? (bar.scrollLeft = held.dataset.x || 0) : bar.querySelector(".on")?.scrollIntoView({ inline: "center", block: "nearest" })));
+  if (held) bar.dataset.x = held.dataset.x || 0;
+  bar.addEventListener("scroll", () => (bar.dataset.x = bar.scrollLeft), { passive: true });
+  return bar;
+}
 function paintAll() {
-  const s = state.sessions;
-  const nodes = [];
+  const only = project();
+  const s = state.sessions.filter((x) => !only || x.repo === only);
+  const nodes = projects().length > 1 ? [projectBar()] : [];
+  if (only && !s.length) nodes.push(el("div", "empty", T("이 프로젝트에 열린 세션이 없다")));
   for (const [repo, rows] of byRepo(s)) {
     const head = el("h2", "", repo || T("기타"));
     const calls = rows.filter(mine).length;
@@ -747,15 +795,15 @@ function paintAll() {
     const card = el("div", "card"); card.append(...rows.map((x) => rowOf(x, true)));
     nodes.push(head, card);
   }
-  const slept = state.sleeping || [];
+  const slept = (state.sleeping || []).filter((z) => !only || z.repo === only);
   if (slept.length) {
-    const d = el("details", "slept"); d.open = sleptOpen;
+    const d = el("details", "slept"); d.open = sleptOpen || (!!only && !s.length);
     const sum = el("summary"); const head = el("h2", "", T("잠든 세션 {0}", slept.length)); sum.append(head);
     const card = el("div", "card"); card.append(...slept.map(sleepRow));
     d.append(sum, card); d.addEventListener("toggle", () => (sleptOpen = d.open));
     nodes.push(d);
   }
-  if (!s.length) { const none = el("div", "empty"); const img = el("img"); img.src = "/mascot.png"; img.alt = ""; none.append(img, el("b", "", T("열려 있는 세션이 없다")), document.createTextNode(T("새 일을 던지면 맥에서 세션이 열린다."))); nodes.push(none); }
+  if (!s.length && !only) { const none = el("div", "empty"); const img = el("img"); img.src = "/mascot.png"; img.alt = ""; none.append(img, el("b", "", T("열려 있는 세션이 없다")), document.createTextNode(T("새 일을 던지면 맥에서 세션이 열린다."))); nodes.push(none); }
   $("all").replaceChildren(...nodes);
 }
 function paintActs() {
@@ -842,7 +890,7 @@ function paint() {
     $("one-now").hidden = !(s && busy(s) && s.now); $("one-now").dataset.label = T("지금 화면"); $("one-now").textContent = (s && s.now) || "";
     if (s) { loadReply(s); loadSteps(s); }
   } else {
-    const sig = JSON.stringify([view, state.sessions.map(({ now, ...rest }) => rest), state.sleeping, state.usage, state.ruleRuns, state.acts && state.acts[0], Math.floor(Date.now() / 60000)]);
+    const sig = JSON.stringify([view, chosen, state.sessions.map(({ now, ...rest }) => rest), state.sleeping, state.usage, state.ruleRuns, state.acts && state.acts[0], Math.floor(Date.now() / 60000)]);
     if ($(view).dataset.sig === sig) return;
     $(view).dataset.sig = sig;
     if (view === "home") paintHome();
@@ -894,6 +942,7 @@ function send(text) {
   if (!text || !picked || $("answer").dataset.busy) return;
   $("answer").dataset.busy = "1"; $("answer-send").disabled = true;
   const key = picked;
+  if (live) live.up = 0; // 말을 보내면 세션이 맨 아래로 내려간다
   api("/api/answer", { target: key, text }).then(() => { store.set("draft:" + key, ""); $("answer-text").value = ""; grow($("answer-text")); sent = { key, text, at: Date.now(), since: (state && state.sessions.find((x) => x.key === key) || {}).since }; shownFor = ""; const s = state && state.sessions.find((x) => x.key === key); if (s) { loadReply(s); paintTurn(s, "", [], true); } pull(); }, () => { toast(T("보내지 못했다")); $("answer-send").disabled = !$("answer-text").value.trim(); }).finally(() => delete $("answer").dataset.busy);
 }
 $("answer-text").addEventListener("input", (e) => { grow(e.target); $("answer-send").disabled = !e.target.value.trim(); });
