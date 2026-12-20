@@ -145,7 +145,7 @@ h2.mine { color: var(--wait); }
 .bubble .more { display: block; width: 100%; color: var(--accent); font-size: 14px; font-weight: 600; padding: 0 0 11px; margin-bottom: 11px; text-align: left; border-bottom: 1px solid var(--line); }
 .now { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--sunk); color: var(--muted); font: 12px/1.5 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .now::before { content: attr(data-label); display: block; font: 800 11.5px/1.4 -apple-system, system-ui, sans-serif; color: var(--accent); margin-bottom: 4px; }
-#one.live .now, #one.live .me { display: none; }
+#one.live .now, #one.live .me, #one.live #past, #one.live #stem { display: none; }
 .me { align-self: flex-end; max-width: 86%; margin: 0 0 10px; background: color-mix(in srgb, var(--accent) 14%, var(--surface)); border-radius: 18px 18px 6px 18px; padding: 10px 14px; font-size: 14.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .steps li.cur span::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 7px; border-radius: 50%; background: var(--accent); vertical-align: middle; animation: blink 1s ease-in-out infinite; }
 @keyframes blink { 50% { opacity: 0.2; } }
@@ -224,6 +224,25 @@ h2.mine { color: var(--wait); }
 .projects .chip i { font-style: normal; font-size: 12.5px; font-weight: 600; color: var(--faint); }
 .projects .chip i.mine { color: var(--wait); font-weight: 800; }
 .projects .chip.on i { color: inherit; }
+/* 지난 답: 내 말 한 줄로 접혀 있고 누르면 그때 답이 펼쳐진다 */
+.turn { background: var(--surface); border-radius: 14px; box-shadow: var(--shadow); margin-bottom: 8px; overflow: hidden; }
+.turn > summary { list-style: none; cursor: pointer; padding: 11px 14px; min-height: 44px; }
+.turn > summary::-webkit-details-marker { display: none; }
+.turn > summary b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14.5px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.turn > summary small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.turn > summary p { margin: 4px 0 0; color: var(--muted); font-size: 13.5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.turn[open] > summary p { display: none; }
+.turn[open] > summary { border-bottom: 1px solid var(--line); }
+.turn .bubble { box-shadow: none; border-radius: 0; padding: 13px 14px; }
+.turn .goto { display: block; width: 100%; padding: 12px 14px; min-height: 44px; text-align: left; color: var(--accent); font-size: 14px; font-weight: 700; border-top: 1px solid var(--line); }
+#past h2, #stem { margin-top: 0; }
+#past { margin-bottom: 6px; }
+#past .more { color: var(--accent); font-size: 13.5px; font-weight: 600; padding: 4px 2px 12px; min-height: 36px; }
+#stem dl { margin: 0; padding: 12px 14px; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 14px; line-height: 1.45; }
+#stem dt { color: var(--muted); font-weight: 700; white-space: nowrap; } #stem dd { margin: 0; overflow-wrap: anywhere; } #stem .stuck { color: var(--wait); }
+.seg { display: flex; gap: 4px; margin: 6px 0 4px; padding: 3px; border-radius: 12px; background: var(--sunk); }
+.seg button { flex: 1; min-height: 38px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.seg button.on { background: var(--surface); color: var(--ink); font-weight: 700; box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
 #diff-body details { border-top: 1px solid var(--line); }
 #diff-body summary { display: flex; gap: 8px; padding: 10px 2px; font: 600 13px ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
 #diff-body summary > span:first-child { flex: 1; min-width: 0; text-align: left; } #diff-body summary > span:last-child { flex: none; }
@@ -269,6 +288,8 @@ details.slept[open] > summary::after { content: "▾"; }
   <main id="one" class="view" hidden>
     <div class="hop" id="hop"></div>
     <div class="status" id="one-status"></div>
+    <details class="turn" id="stem" hidden></details>
+    <div id="past" hidden></div>
     <div class="me" id="one-me" hidden></div>
     <details class="steps" id="one-steps" hidden><summary></summary><ol></ol></details>
     <pre class="now" id="one-now" hidden></pre>
@@ -344,6 +365,7 @@ const EN = {
   "토큰이 맞지 않는다. 맥의 Julgi 설정(⌘,)에 나온 주소로 다시 연다.": "The token does not match. Reopen with the address shown in Julgi's settings (⌘,) on the Mac.",
   "보냈다": "Sent", "보내지 못했다": "Could not send",
   "던졌다. 곧 세션이 열린다": "Sent. A session will open soon", "던지지 못했다": "Could not send",
+  "지난 답 {0}": "Earlier replies {0}", "더 보기": "Show more", "어디까지 왔나": "Where it stands", "목표": "Goal", "한 것": "Done", "남은 것": "Left", "막힌 것": "Blocked", "지난 답": "Replies", "세션 열기": "Open session", "오늘": "Today", "어제": "Yesterday", "모은 답이 없다": "No replies yet",
   "최근 작업": "Recent work", "전체": "All", "이 프로젝트에 열린 세션이 없다": "No open sessions in this project",
   "기타": "Other", "내 차례 {0}": "{0} my turn", "잠든 세션 {0}": "Sleeping {0}", "{0}: 내 차례": "{0}: your turn",
 };
@@ -591,6 +613,54 @@ function paintTurn(s, me, steps, fresh) {
   if (fresh || working) box.open = working;
   if (working && (near || fresh)) requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
 }
+/** 접어 둔 차례 하나. 답은 펼칠 때 그린다 */
+function turnRow(t, title, sub, onOpen, isOpen) {
+  const d = el("details", "turn"), sum = el("summary");
+  const peek = t.text.split("\n").map((l) => l.replace(/^[#>\-*\s|]+|[*`|]/g, "").trim()).find(Boolean) || "";
+  sum.append(el("b", "", title), el("small", "", sub), el("p", "", peek));
+  const fill = () => { if (d.open && !d.querySelector(".bubble")) { const b = el("div", "bubble"); b.append(...blocks(t.text)); sum.after(b); } };
+  d.append(sum); d.open = !!isOpen; fill();
+  d.addEventListener("toggle", () => { fill(); onOpen(d.open); });
+  return d;
+}
+const oneLine = (text) => text.replace(/\s+/g, " ").trim();
+/** 세션 화면의 지난 답. 다음 일을 보내도 앞의 답이 여기 남는다. 맨 뒤 차례는 아래의 진행·답으로 이미 보이니 뺀다 */
+let past = { key: "", stamp: "", turns: [], open: new Set(), all: false };
+function loadPast(s) {
+  if (past.key !== s.key) { past = { key: s.key, stamp: "", turns: [], open: new Set(), all: false }; paintPast(s); }
+  const stamp = `${s.state}|${s.since}`;
+  if (past.stamp === stamp) return;
+  past.stamp = stamp;
+  const mineNow = past;
+  api("/api/turns", { key: s.key }).then(({ turns }) => { if (past === mineNow) { past.turns = turns; paintPast(s); } }, () => { if (past === mineNow) past.stamp = ""; });
+}
+function paintPast(s) {
+  const last = past.turns[past.turns.length - 1];
+  // 막 보낸 말이 아직 기록에 없으면 맨 뒤 차례도 이미 지난 답이다
+  const waiting = sentTo(s) && last && !oneLine(last.said).startsWith(oneLine(sent.text).slice(0, 40));
+  const list = (waiting ? past.turns : past.turns.slice(0, -1)).filter((t) => t.text);
+  const sig = JSON.stringify([past.key, past.all, list.map((t) => t.at)]);
+  if ($("past").dataset.sig === sig) return;
+  $("past").dataset.sig = sig;
+  $("past").hidden = !list.length;
+  const rows = past.all ? list : list.slice(-2);
+  const nodes = rows.map((t) => turnRow(t, oneLine(t.said), ago(t.at * 1000), (on) => past.open[on ? "add" : "delete"](t.at), past.open.has(t.at)));
+  if (list.length > rows.length) { const b = el("button", "more", T("더 보기")); b.type = "button"; b.addEventListener("click", () => { past.all = true; paintPast(s); }); nodes.unshift(b); }
+  $("past").replaceChildren(el("h2", "", T("지난 답 {0}", list.length)), ...nodes);
+}
+/** 줄기가 어디까지 왔나. 맥의 줄기 화면과 같은 네 줄 */
+function paintStem(s) {
+  const p = s.progress, sig = JSON.stringify([s.key, p]), box = $("stem");
+  if (box.dataset.sig === sig) return;
+  const same = box.dataset.key === s.key;
+  box.dataset.sig = sig; box.dataset.key = s.key; box.hidden = !p;
+  if (!same) box.open = false;
+  if (!p) return;
+  const sum = el("summary"), dl = el("dl");
+  sum.append(el("b", "", T("어디까지 왔나")), el("p", "", p.left || p.done || p.goal));
+  for (const [name, text, cls] of [[T("목표"), p.goal, ""], [T("한 것"), p.done, ""], [T("남은 것"), p.left, ""], [T("막힌 것"), p.blocked, "stuck"]]) if (text) dl.append(el("dt", cls, name), el("dd", "", text.replace(/`/g, "")));
+  box.replaceChildren(sum, dl);
+}
 function loadReply(s) {
   const stamp = `${s.key}|${s.state}|${s.since}`;
   // 일하는 동안 지난 답을 띄워 두면 새 답처럼 보인다. 끝나면 그때 읽는다
@@ -782,10 +852,44 @@ function projectBar() {
   bar.addEventListener("scroll", () => (bar.dataset.x = bar.scrollLeft), { passive: true });
   return bar;
 }
+/** 세션 탭의 두 보기: 세션 목록과, 고른 프로젝트의 답을 시간순으로 모은 것 */
+let replies = false, gathered = { repo: null, stamp: "", turns: null, open: new Set() };
+function segment() {
+  const bar = el("div", "seg");
+  for (const [on, name] of [[false, T("세션")], [true, T("지난 답")]]) {
+    const b = el("button", replies === on ? "on" : "", name); b.type = "button"; b.setAttribute("aria-pressed", String(replies === on));
+    b.addEventListener("click", () => { replies = on; paint(); window.scrollTo(0, 0); });
+    bar.append(b);
+  }
+  return bar;
+}
+function paintReplies(only) {
+  const stamp = JSON.stringify(state.sessions.filter((x) => !only || x.repo === only).map((x) => [x.key, x.state, x.since]));
+  if (gathered.repo !== only) gathered = { repo: only, stamp: "", turns: null, open: new Set() };
+  if (gathered.stamp !== stamp) {
+    gathered.stamp = stamp;
+    const now = gathered;
+    api("/api/digest", { repo: only }).then(({ turns }) => { if (gathered === now) { now.turns = turns; delete $("all").dataset.sig; paint(); } }, () => { if (gathered === now) { now.stamp = ""; now.turns = now.turns || []; delete $("all").dataset.sig; paint(); } });
+  }
+  if (!gathered.turns) return [el("div", "skel"), el("div", "skel"), el("div", "skel")];
+  if (!gathered.turns.length) return [el("div", "empty", T("모은 답이 없다"))];
+  const nodes = []; let day = "";
+  const dayOf = (ms) => { const d = new Date(ms).toDateString(); return d === new Date().toDateString() ? T("오늘") : d === new Date(Date.now() - 864e5).toDateString() ? T("어제") : new Date(ms).toLocaleDateString(KO ? "ko" : "en", { month: "short", day: "numeric", weekday: "short" }); };
+  for (const t of gathered.turns) {
+    const d = dayOf(t.at * 1000), id = t.id + t.at;
+    if (d !== day) nodes.push(el("h2", "", (day = d)));
+    const time = new Date(t.at * 1000).toLocaleTimeString(KO ? "ko" : "en", { hour: "numeric", minute: "2-digit" });
+    const row = turnRow(t, oneLine(t.said), [time, t.name, only ? "" : t.repo].filter(Boolean).join(" · "), (on) => gathered.open[on ? "add" : "delete"](id), gathered.open.has(id));
+    if (t.key) { const go = el("button", "goto", T("세션 열기")); go.type = "button"; go.addEventListener("click", () => show("one", t.key)); row.append(go); }
+    nodes.push(row);
+  }
+  return nodes;
+}
 function paintAll() {
   const only = project();
+  if (replies) return $("all").replaceChildren(...(projects().length > 1 ? [projectBar()] : []), segment(), ...paintReplies(only));
   const s = state.sessions.filter((x) => !only || x.repo === only);
-  const nodes = projects().length > 1 ? [projectBar()] : [];
+  const nodes = projects().length > 1 ? [projectBar(), segment()] : [segment()];
   if (only && !s.length) nodes.push(el("div", "empty", T("이 프로젝트에 열린 세션이 없다")));
   for (const [repo, rows] of byRepo(s)) {
     const head = el("h2", "", repo || T("기타"));
@@ -888,9 +992,10 @@ function paint() {
     }
     // 일하는 중이면 맥의 화면 끝 몇 줄을 그대로 보여 준다. 대화 기록에 적히기 전의 진행이 여기 보인다
     $("one-now").hidden = !(s && busy(s) && s.now); $("one-now").dataset.label = T("지금 화면"); $("one-now").textContent = (s && s.now) || "";
-    if (s) { loadReply(s); loadSteps(s); }
+    $("past").hidden = $("past").hidden || !s; $("stem").hidden = $("stem").hidden || !s;
+    if (s) { paintStem(s); loadPast(s); paintPast(s); loadReply(s); loadSteps(s); }
   } else {
-    const sig = JSON.stringify([view, chosen, state.sessions.map(({ now, ...rest }) => rest), state.sleeping, state.usage, state.ruleRuns, state.acts && state.acts[0], Math.floor(Date.now() / 60000)]);
+    const sig = JSON.stringify([view, chosen, replies, state.sessions.map(({ now, ...rest }) => rest), state.sleeping, state.usage, state.ruleRuns, state.acts && state.acts[0], Math.floor(Date.now() / 60000)]);
     if ($(view).dataset.sig === sig) return;
     $(view).dataset.sig = sig;
     if (view === "home") paintHome();

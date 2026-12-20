@@ -547,13 +547,14 @@ export const numIn = (groups: { keys: string[] }[], key: string | null) => {
 
 /**
  * 칸이 좁아 새 칸을 못 낼 때 바꿔 끼울 칸: 빈 칸 → 초점도 고정도 아닌 칸 가운데 가장 오래 안 본 것(같으면 오른쪽) → 없으면 지금 칸.
- * focusedAt: 세션 키 → 마지막으로 초점을 둔 때
+ * focusedAt: 세션 키 → 마지막으로 초점을 둔 때. busy: 일하는 중인 세션인가. 그 칸은 바꿔 끼우지 않는다. 바꿀 칸이 하나도 없으면 -1
  */
-export function swapPane(panes: (string | null)[], focus: number, pinned: string[], focusedAt: Record<string, number>): number {
-  let at = focus;
+export function swapPane(panes: (string | null)[], focus: number, pinned: string[], focusedAt: Record<string, number>, busy: (key: string) => boolean = () => false): number {
+  const now = panes[focus];
+  let at = now && busy(now) ? -1 : focus;
   let best = Infinity;
   panes.forEach((k, i) => {
-    if (i === focus || (k && pinned.includes(k))) return;
+    if (i === focus || (k && (pinned.includes(k) || busy(k)))) return;
     const t = k ? (focusedAt[k] ?? 0) : -1;
     if (t <= best) [at, best] = [i, t];
   });

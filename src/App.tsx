@@ -61,6 +61,8 @@ const TICKET_GROUPS = [
 const MIN_PANE_PX = 120;
 /** 새 칸을 냈을 때 칸 하나가 고르게 나눠 이보다 좁아지면 내지 않고 바꿔 끼운다. 새로 열 때만 본다: 이미 있는 칸은 창이 줄어 좁아져도 그대로 둔다 */
 const FIT_PANE_PX = 360;
+/** 칸이 다 일하는 중이라 바꿔 끼울 것이 없으면 이만큼 좁아질 때까지는 옆에 낸다 */
+const BUSY_PANE_PX = 240;
 /** 이보다 빨리 끝난 터미널은 닫지 않고 남겨서 왜 끝났는지 보이게 한다 */
 const QUICK_EXIT_MS = 5000;
 /** 답을 보낸 칸은 이만큼 손을 뗀 뒤에야 다음 기다리는 세션으로 바꾼다 */
@@ -788,7 +790,7 @@ export default function App() {
     if (key && !next.includes(key)) {
       next = [...next, key];
       const room = (panesEl.current?.clientWidth ?? 0) / 3 >= config.splitPx ? 3 : 2;
-      const drop = next.length > room ? [...next].reverse().find((k) => k !== key) : undefined;
+      const drop = next.length > room ? [...next].reverse().find((k) => k !== key && !working(k)) : undefined;
       next = next.filter((k) => k !== drop);
     }
     const rank = (k: string) => open.findIndex((o) => o.key === k);
@@ -800,6 +802,8 @@ export default function App() {
     setZoom(false);
     setFocus(Math.max(0, key ? next.indexOf(key) : next.findIndex((k) => waiting(states[k]))));
   };
+  /** 일하는 중인 세션인가. 그 칸은 다른 세션으로 덮지 않는다. 덮으면 멈춘 것처럼 보인다 */
+  const working = (k: string) => ["run", "hold"].includes(live.current.states[k]?.state ?? "");
   const show = (key: string, here = false, add = false, cwd?: string) => {
     const { panes, focus, zoom } = live.current;
     const at = panes.indexOf(key);
@@ -811,6 +815,7 @@ export default function App() {
     if (!here && empty >= 0) return setPanes(panes.map((k, i) => (i === empty ? key : k))), setFocus(empty);
     // 칸이 하나면 펴기(zoom)는 눈에 안 보이니 나누기를 막지 않는다
     if (!here && (!zoom || panes.length < 2) && panes.length < MAX_PANES && (add || (panesEl.current?.clientWidth ?? 0) / (panes.length + 1) >= config.splitPx)) return split(key, true);
+    if (!here && panes[focus] && working(panes[focus]!) && panes.length < MAX_PANES) return split(key, true);
     previous.current[focus] = panes[focus];
     setPanes(panes.map((k, i) => (i === focus ? key : k)));
   };
@@ -837,12 +842,12 @@ export default function App() {
     if (live.current.threads.find((t) => t.sessions.includes(s.id))?.done) keptOpen.current.add("c:" + s.id);
     openTerm({ key: "c:" + s.id, label: s.title, cwd: s.cwd, sessionId: s.id }, resumeCommand(s.id), false, add);
   };
-  /** ⌘N: 지금 칸에 연다. beside(⌘⇧N)면 셸처럼 오른쪽에 칸을 내서 연다. 지금 칸이 비었거나 칸이 꽉 찼으면 지금 칸에 연다 */
+  /** ⌘N: 지금 칸에 연다. 지금 칸이 일하는 중이면 덮지 않고 옆에 낸다. beside(⌘⇧N)면 셸처럼 오른쪽에 칸을 내서 연다. 지금 칸이 비었거나 칸이 꽉 찼으면 지금 칸에 연다 */
   const newSession = (cwd: string, beside = false) => {
     const id = crypto.randomUUID();
     const o: Open = { key: "c:" + id, label: tr`새 세션 · ${repoOf(cwd)}`, cwd, sessionId: id };
     const { panes, focus } = live.current;
-    if (!beside || !panes[focus] || panes.length >= MAX_PANES) return openTerm(o, newCommand(id), true);
+    if (!(beside || (panes[focus] && working(panes[focus]!))) || !panes[focus] || panes.length >= MAX_PANES) return openTerm(o, newCommand(id), true);
     terms.create({ key: o.key, cwd, command: newCommand(id) });
     setOpen((list) => [...list, o]);
     split(o.key);
@@ -1880,13 +1885,17 @@ export default function App() {
     const width = panesEl.current?.clientWidth ?? 0;
     if (width && width / (panes.length + 1) < FIT_PANE_PX) {
       if (!key) return say(tr`칸이 좁아 더 나눌 수 없다.`);
-      const to = swapPane(panes, focus, pinned, focusedAt.current);
-      const out = panes[to];
-      previous.current[to] = out;
-      setPanes(panes.map((k, i) => (i === to ? key : k)));
-      setFocus(to);
-      if (out) say(tr`칸이 좁아 ${to + 1}번 칸을 바꿨다. "${nameOf(out)}"은 목록에 남아 있다.`);
-      return;
+      let to = swapPane(panes, focus, pinned, focusedAt.current, working);
+      // 모두 일하는 중이면 좁더라도 옆에 낸다. 그래도 너무 좁으면 그때만 가장 오래 안 본 칸을 바꾼다
+      if (to < 0 && width / (panes.length + 1) < BUSY_PANE_PX) to = swapPane(panes, focus, pinned, focusedAt.current);
+      if (to >= 0) {
+        const out = panes[to];
+        previous.current[to] = out;
+        setPanes(panes.map((k, i) => (i === to ? key : k)));
+        setFocus(to);
+        if (out) say(tr`칸이 좁아 ${to + 1}번 칸을 바꿨다. "${nameOf(out)}"은 목록에 남아 있다.`);
+        return;
+      }
     }
     // 세션 번호(열린 순서) 자리에 끼운다. 3번은 1·2번 칸 뒤, 4번 칸 앞에 선다
     const rank = (k: string | null) => open.findIndex((o) => o.key === k);
@@ -1996,7 +2005,7 @@ export default function App() {
       .map((o) => {
         const st = states[o.key];
         const ch = changesRef.current[o.cwd];
-        return { key: o.key, id: o.sessionId, pty: terms.idOf(o.key), now: st?.state === "run" || st?.state === "hold" ? terms.nowOf(o.key) : "", name: nameOf(o.key), repo: repoOfOpen(o), said: (live.current.byId.get(o.sessionId ?? "")?.said_at ?? 0) * 1000, state: st?.state ?? "", label: STATE_LABEL[st?.state ?? ""] ?? tr("열려 있음"), since: st?.since ?? 0, why: (limits.current[o.key] && tr`한도에 걸림 · ${clock(limits.current[o.key].at)}에 이어 감`) || (o.sessionId && triaged.current[o.sessionId]?.since === st?.since && triaged.current[o.sessionId]?.why) || "", changed: ch && ch.by === o.sessionId && ch.files ? tr`파일 ${ch.files} +${ch.adds} −${ch.dels}` : "", dir: dirOf(o), model: modelName(live.current.byId.get(o.sessionId ?? "")?.model), choices: st?.state === "ask" ? choicesOf(terms.text(o.key, 30)) : [], pr: (() => { const t = prOfSession(o.sessionId); return t ? { ...t, url: prUrl(t) } : undefined; })() };
+        return { key: o.key, id: o.sessionId, pty: terms.idOf(o.key), now: st?.state === "run" || st?.state === "hold" ? terms.nowOf(o.key) : "", name: nameOf(o.key), repo: repoOfOpen(o), said: (live.current.byId.get(o.sessionId ?? "")?.said_at ?? 0) * 1000, state: st?.state ?? "", label: STATE_LABEL[st?.state ?? ""] ?? tr("열려 있음"), since: st?.since ?? 0, why: (limits.current[o.key] && tr`한도에 걸림 · ${clock(limits.current[o.key].at)}에 이어 감`) || (o.sessionId && triaged.current[o.sessionId]?.since === st?.since && triaged.current[o.sessionId]?.why) || "", changed: ch && ch.by === o.sessionId && ch.files ? tr`파일 ${ch.files} +${ch.adds} −${ch.dels}` : "", dir: dirOf(o), model: modelName(live.current.byId.get(o.sessionId ?? "")?.model), choices: st?.state === "ask" ? choicesOf(terms.text(o.key, 30)) : [], chain: live.current.threads.find((t) => t.sessions.includes(o.sessionId!))?.sessions.filter((id) => id !== o.sessionId).slice(-3) ?? [], progress: progressRef.current[live.current.threads.find((t) => t.sessions.includes(o.sessionId!))?.id ?? o.sessionId!], pr: (() => { const t = prOfSession(o.sessionId); return t ? { ...t, url: prUrl(t) } : undefined; })() };
       })
       .sort((a, b) => a.since - b.since);
     // 잠든 최근 세션: 폰에서 깨워 이어 할 수 있게. 폰에서 프로젝트별로 골라 보므로 레포마다 몇 개씩 넘긴다. 한 레포가 자리를 다 차지하지 않게

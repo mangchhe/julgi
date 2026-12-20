@@ -624,6 +624,70 @@ fn replies_of(session_id: &str) -> Option<Vec<String>> {
     Some(replies)
 }
 
+/// 기록 한 줄이 내가 한 말이면 그 글. 도구 결과나 시스템이 끼워 넣은 글은 None.
+/// 붙여넣기로 시작한 말은 "<pasted_content"로 시작해서 시스템 글과 비슷해 보인다. 누가 한 말인지 적혀 있으면 그것을 믿는다
+fn my_words(v: &Value) -> Option<String> {
+    if v["type"] != "user" || v["isSidechain"] == true || v["isMeta"] == true || v["isCompactSummary"] == true {
+        return None;
+    }
+    let content = &v["message"]["content"];
+    let text = match content.as_str() {
+        Some(text) => text.to_string(),
+        None => content.as_array().into_iter().flatten().filter_map(|part| part["text"].as_str()).collect::<Vec<_>>().join("\n"),
+    };
+    let text = text.trim();
+    let mine = match v["origin"]["kind"].as_str() {
+        Some(kind) => kind == "human",
+        None => !text.starts_with('<') || text.starts_with("<pasted_content"),
+    };
+    (mine && !text.is_empty()).then(|| text.lines().filter(|line| !line.trim_start().starts_with("<pasted_content") && line.trim() != "</pasted_content>").collect::<Vec<_>>().join("\n").trim().to_string())
+}
+
+/// 지난 차례 하나: 내가 한 말과 그 차례의 마지막 답. at은 답이 적힌 때(초)
+#[derive(Serialize, Clone)]
+pub struct Exchange {
+    pub said: String,
+    pub text: String,
+    pub at: u64,
+}
+
+fn exchanges_of(tail: &str) -> Vec<Exchange> {
+    let mut out: Vec<Exchange> = Vec::new();
+    for line in tail.lines() {
+        // 도구 결과 같은 긴 줄을 다 풀어 읽지 않게 종류부터 본다
+        if !line.contains("\"type\":\"user\"") && !line.contains("\"type\":\"assistant\"") {
+            continue;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+        if let Some(said) = my_words(&v) {
+            out.push(Exchange { said: said.chars().take(400).collect(), text: String::new(), at: v["timestamp"].as_str().and_then(iso_secs).unwrap_or(0) });
+        } else if v["type"] == "assistant" && v["isSidechain"] != true {
+            let text = v["message"]["content"].as_array().into_iter().flatten().filter_map(|part| part["text"].as_str()).collect::<Vec<_>>().join("\n");
+            if let Some(last) = out.last_mut().filter(|_| !text.trim().is_empty()) {
+                last.text = text.trim().chars().take(12_000).collect();
+                last.at = v["timestamp"].as_str().and_then(iso_secs).unwrap_or(last.at);
+            }
+        }
+    }
+    out
+}
+
+/// 세션의 지난 차례들, 오래된 것이 앞. 맨 뒤는 지금 차례라 답이 비어 있을 수 있다.
+/// 기록은 수백 MB까지 커진다. 끝에서부터 읽고 want개가 안 되면 더 앞까지 넓히되 most 바이트를 넘기지 않는다
+pub fn exchanges(session_id: &str, want: usize, most: u64) -> Vec<Exchange> {
+    let found = fs::read_dir(home().join(".claude/projects")).ok().and_then(|dirs| dirs.flatten().map(|project| project.path().join(format!("{session_id}.jsonl"))).find(|path| path.is_file()));
+    let Some(path) = found else { return Vec::new() };
+    let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    let mut len = 1_500_000.min(most);
+    loop {
+        let mut list = read_range(&path, size.saturating_sub(len), len).map(|tail| exchanges_of(&tail)).unwrap_or_default();
+        if list.len() >= want || len >= size || len >= most {
+            return list.split_off(list.len().saturating_sub(want));
+        }
+        len = (len * 4).min(most);
+    }
+}
+
 /// 이번 차례에 세션이 한 일을 차례대로: 중간에 한 말("say")과 쓴 도구(도구 이름)와 그 대상 한 줄.
 /// 내가 마지막으로 말한 뒤부터 센다. 맨 앞은 그 내 말("me")이다. 폰에서 진행 과정을 보여 주는 데 쓴다.
 fn steps_of(tail: &str) -> Vec<(String, String)> {
@@ -636,16 +700,9 @@ fn steps_of(tail: &str) -> Vec<(String, String)> {
             continue;
         }
         let content = &v["message"]["content"];
-        if v["type"] == "user" {
-            let text = match content.as_str() {
-                Some(text) => text.to_string(),
-                None => content.as_array().into_iter().flatten().filter_map(|part| part["text"].as_str()).collect::<Vec<_>>().join("\n"),
-            };
-            // 도구 결과나 시스템이 끼워 넣은 글은 내 말이 아니다
-            if !text.trim().is_empty() && !text.trim_start().starts_with('<') {
-                steps.clear();
-                me = Some(text.trim().chars().take(400).collect());
-            }
+        if let Some(text) = my_words(&v) {
+            steps.clear();
+            me = Some(text.chars().take(400).collect());
         } else if v["type"] == "assistant" {
             for part in content.as_array().into_iter().flatten() {
                 if let Some(text) = part["text"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
@@ -953,5 +1010,27 @@ mod turn_tools_tests {
         .join("\n");
         let names: Vec<String> = turn_tools_of(&tail).into_iter().map(|(n, _)| n).collect();
         assert_eq!(names, ["Write", "Bash"]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn past_exchanges_keep_the_last_reply_of_each_turn() {
+        let log = [
+            r#"{"type":"user","origin":{"kind":"human"},"timestamp":"2026-01-01T00:00:00Z","message":{"content":"첫 일"}}"#,
+            r#"{"type":"assistant","timestamp":"2026-01-01T00:00:01Z","message":{"content":[{"type":"text","text":"보는 중"}]}}"#,
+            r#"{"type":"user","message":{"content":[{"type":"tool_result","content":"x"}]}}"#,
+            r#"{"type":"user","origin":{"kind":"task-notification"},"message":{"content":"<task-notification>끝</task-notification>"}}"#,
+            r#"{"type":"assistant","timestamp":"2026-01-01T00:00:09Z","message":{"content":[{"type":"text","text":"끝났다"}]}}"#,
+            r#"{"type":"assistant","isSidechain":true,"message":{"content":[{"type":"text","text":"곁가지"}]}}"#,
+            r#"{"type":"user","origin":{"kind":"human"},"message":{"content":"<pasted_content id=\"a\">\n로그\n</pasted_content>\n이거 봐줘"}}"#,
+        ]
+        .join("\n");
+        let list = exchanges_of(&log);
+        assert_eq!(list.iter().map(|e| (e.said.as_str(), e.text.as_str())).collect::<Vec<_>>(), [("첫 일", "끝났다"), ("로그\n이거 봐줘", "")]);
+        assert_eq!(list[0].at, iso_secs("2026-01-01T00:00:09Z").unwrap());
     }
 }

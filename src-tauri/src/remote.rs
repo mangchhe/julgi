@@ -236,6 +236,39 @@ fn shown_session(field: &str, value: &serde_json::Value) -> Option<serde_json::V
     state["sessions"].as_array()?.iter().find(|s| &s[field] == value).cloned()
 }
 
+/// 세션 하나의 지난 차례들, 오래된 것이 앞. 갈아탄 줄기면 앞 세션의 것으로 채운다. 맨 뒤는 지금 차례다
+fn turns_of_one(state: &serde_json::Value, key: &serde_json::Value) -> Vec<crate::ledger::Exchange> {
+    const WANT: usize = 21;
+    let Some(s) = state["sessions"].as_array().into_iter().flatten().find(|s| &s["key"] == key) else { return Vec::new() };
+    let mut list = crate::ledger::exchanges(s["id"].as_str().unwrap_or(""), WANT, 40_000_000);
+    for id in s["chain"].as_array().into_iter().flatten().rev().filter_map(|id| id.as_str()) {
+        if list.len() >= WANT {
+            break;
+        }
+        let mut before = crate::ledger::exchanges(id, WANT - list.len(), 8_000_000);
+        before.append(&mut list);
+        list = before;
+    }
+    list
+}
+
+/// 여러 세션의 답을 시간순으로(최근 것이 앞) 모은다. repo가 비었으면 모든 프로젝트. 일하는 중인 세션의 마지막 차례는 아직 답이 아니라 뺀다
+fn digest(state: &serde_json::Value, repo: &str) -> Vec<serde_json::Value> {
+    let mut all: Vec<(u64, serde_json::Value)> = Vec::new();
+    for list in ["sessions", "sleeping"] {
+        for s in state[list].as_array().into_iter().flatten().filter(|s| repo.is_empty() || s["repo"] == repo) {
+            let mut turns = crate::ledger::exchanges(s["id"].as_str().unwrap_or(""), 8, 8_000_000);
+            if s["state"] == "run" || s["state"] == "hold" {
+                turns.pop();
+            }
+            all.extend(turns.into_iter().filter(|t| !t.text.is_empty()).map(|t| (t.at, serde_json::json!({ "id": s["id"], "key": s["key"], "name": s["name"], "repo": s["repo"], "said": t.said, "text": t.text, "at": t.at }))));
+        }
+    }
+    all.sort_by(|a, b| b.0.cmp(&a.0));
+    all.truncate(60);
+    all.into_iter().map(|(_, t)| t).collect()
+}
+
 fn body_json(request: &mut tiny_http::Request) -> serde_json::Value {
     let mut body = String::new();
     let _ = request.as_reader().take(40_000).read_to_string(&mut body);
@@ -289,6 +322,17 @@ fn serve(server: &Server, token: &str) {
                     None => json("{\"error\":\"no pr\"}".into(), 404),
                 };
                 let _ = request.respond(reply);
+            }));
+            continue;
+        }
+        // 지난 답. 기록이 커서 읽는 데 시간이 걸릴 수 있어 따로 돌린다. 맥이 폰에 보여 준 세션의 것만
+        if path == "/api/turns" || path == "/api/digest" {
+            let one = path == "/api/turns";
+            let asked = body_json(&mut request);
+            let state: serde_json::Value = STATE.lock().ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+            drop(std::thread::spawn(move || {
+                let turns = if one { serde_json::json!(turns_of_one(&state, &asked["key"])) } else { serde_json::json!(digest(&state, asked["repo"].as_str().unwrap_or(""))) };
+                let _ = request.respond(json(serde_json::json!({ "turns": turns }).to_string(), 200));
             }));
             continue;
         }

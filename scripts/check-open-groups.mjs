@@ -20,6 +20,11 @@ assert.equal(swapPane(["a", "b", "c"], 1, [], {}), 2);
 assert.equal(swapPane(["a", "b", null], 0, [], {}), 2);
 assert.equal(swapPane(["a", "b"], 0, ["b"], {}), 0);
 assert.equal(swapPane(["a"], 0, [], {}), 0);
+// 일하는 중인 칸은 바꾸지 않는다. 바꿀 것이 없으면 -1(옆에 낸다)
+const busy = (k) => k !== "c";
+assert.equal(swapPane(["a", "b", "c"], 0, [], { c: 99 }, busy), 2);
+assert.equal(swapPane(["a", "b"], 0, [], {}, busy), -1);
+assert.equal(swapPane(["c", "b"], 0, [], {}, busy), 0);
 
 const o = (key, repo) => ({ key, label: key, cwd: "/" + repo, sessionId: key });
 const open = [o("a1", "api"), o("b1", "app"), o("a2", "api"), o("a3", "api"), o("a4", "api")];

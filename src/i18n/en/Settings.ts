@@ -314,7 +314,7 @@ export default {
   "Codex CLI가 로그인한 계정. ~/.codex/auth.json 의 신원 정보에서 이메일과 요금제만 읽고, 로그인 토큰은 건드리지 않는다": "The account Codex CLI is signed in with. Only the email and plan are read from the identity part of ~/.codex/auth.json; the sign-in tokens are left alone",
   "로그인 안 됨": "Not signed in",
   "새 칸을 낼 최소 너비": "Minimum width for a new pane",
-  "목록에서 세션을 열 때, 칸 하나가 이만큼 넓게 나오면 옆에 새 칸을 낸다. 모자라면 지금 칸의 세션을 바꾼다": "When you open a session from the list, a new pane is added if each pane would still be this wide; otherwise the session in the current pane is replaced",
+  "목록에서 세션을 열 때, 칸 하나가 이만큼 넓게 나오면 옆에 새 칸을 낸다. 모자라면 지금 칸의 세션을 바꾼다. 지금 칸이 일하는 중이면 바꾸지 않고 좁더라도 옆에 낸다": "When you open a session from the list, a new pane is added if each pane would still be this wide; otherwise the session in the current pane is replaced. A pane whose session is working is never replaced; the new one opens beside it even if narrow",
   "키 만들기 ↗": "Create keys ↗",
   "울리는 모니터(Alert, Warn)를 알림과 내 차례(⌘J)에 올리고, 고르면 세션에 조사를 맡긴다. 읽기만 한다. API 키와 Application 키(monitors_read 권한)는 macOS 키체인에만 둔다": "Puts firing monitors (Alert, Warn) in notifications and My turn (⌘J); pick one to have a session investigate. Read-only. The API key and Application key (monitors_read) stay in the macOS keychain only",
   "API 키": "API key",
