@@ -2020,7 +2020,7 @@ export default function App() {
       .map((s) => ({ id: s.id, name: s.title.slice(0, 60), repo: s.repo, at: usedAt(s) * 1000 }));
     const places = [...(base ? [{ repo: tr`기본 폴더 · ${repoOf(base)}`, cwd: base }] : []), ...folders.slice(0, 40).map((f) => ({ repo: f.repo, cwd: f.cwd }))];
     const sql = Object.entries(sqlRef.current).map(([repo, { items }]) => ({ repo, pending: pending(items).length, before: pending(items).filter((i) => i.phase === "before").length, drafts: drafts(items).length }));
-    void invoke("remote_publish", { state: JSON.stringify({ at: Date.now(), theme: terms.colors(), spaces, sessions, sleeping, folders: places, sql, acts: acts.slice(-30).reverse().map((a) => ({ at: a.at, kind: tr(a.kind), text: a.text.slice(0, 160) })), usage: config.usage || config.codexUsage ? (usageRef.current ?? []).map((u) => ({ name: u.name, used: u.used })) : [], ruleRuns: acts.filter((a) => a.kind === "대신 답함" && new Date(a.at).toDateString() === new Date().toDateString()).length }) }); // i18n-ok
+    void invoke("remote_publish", { state: JSON.stringify({ at: Date.now(), recent: config.recentWork, theme: terms.colors(), spaces, sessions, sleeping, folders: places, sql, acts: acts.slice(-30).reverse().map((a) => ({ at: a.at, kind: tr(a.kind), text: a.text.slice(0, 160) })), usage: config.usage || config.codexUsage ? (usageRef.current ?? []).map((u) => ({ name: u.name, used: u.used })) : [], ruleRuns: acts.filter((a) => a.kind === "대신 답함" && new Date(a.at).toDateString() === new Date().toDateString()).length }) }); // i18n-ok
   };
   /**
    * 작업 보드의 줄. 한 줄기에 열린 세션이 여럿이면 가장 최근 것 하나로 센다.

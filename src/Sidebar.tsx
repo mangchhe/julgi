@@ -72,9 +72,6 @@ type Props = {
   onHistory: () => void;
 };
 
-/** "최근 작업"에 세우는 줄 수 */
-const NOW_ROWS = 7;
-
 export default function Sidebar({ open, items, threads, byId, states, tasks, changes, pinned, dead, loading, current, shown, board, sent, repoOf, onRepo, onShow, onClose, onOpenSession, onSearch, prOf, prNews, sleepNews, ticketOf, work, onWork, scripts, turn, rules, ruleRuns, crewRows, onCrew, faceBy, onQueue, onRules, onSettings, onHistory }: Props) {
   const shownOpen = open.find((o) => shown.includes(o.key));
   const repoShown0 = shownOpen ? repoOf(shownOpen) : ""; // 지금 칸에 뜬 레포
@@ -155,7 +152,7 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
   frozen.current = order;
   tops.sort((a, b) => repoOrder.indexOf(repoOfTop(a.o)) - repoOrder.indexOf(repoOfTop(b.o)) || order.indexOf(a.o.key) - order.indexOf(b.o.key));
   // 최근 작업: 모든 레포를 통틀어 내가 마지막으로 말을 건 순서. 어느 레포를 보는지, 상태가 무엇인지로는 줄이 바뀌지 않는다.
-  // 파일이 바뀐 때(mtime)는 세션을 열기만 해도 바뀌어 쓰지 않는다. 일하는 중이거나 결과를 안 본 것은 자리가 넘쳐도 보인다.
+  // 파일이 바뀐 때(mtime)는 세션을 열기만 해도 바뀌어 쓰지 않는다. 수는 설정(recentWork)을 넘지 않는다.
   // 일감을 맡은 세션은 조율 세션 아래에 있고 Julgi가 알아서 띄운 세션은 내가 찾을 것이 아니라 뺀다
   const nowRows = open
     .flatMap((o) => {
@@ -167,8 +164,10 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
       const at = Math.max((byId.get(o.sessionId)?.said_at ?? 0) * 1000, mine?.at ?? 0);
       return at > 0 || kind === "run" ? [{ o, text: mine?.text, at: at || st!.since, kind }] : [];
     })
-    .sort((a, b) => b.at - a.at)
-    .filter((r, i) => i < NOW_ROWS || r.kind !== "recent");
+    // 일하는 중이거나 결과를 안 본 것이 먼저 자리를 얻는다. 뽑은 뒤에는 다시 말을 건 순서로 세운다
+    .sort((a, b) => Number(a.kind === "recent") - Number(b.kind === "recent") || b.at - a.at)
+    .slice(0, config.recentWork)
+    .sort((a, b) => b.at - a.at);
   // 접을 세션: 번호가 9를 넘고(⌃1–9로 못 감), 쉬는 중이고, 어느 칸(덮어 둔 칸 포함)에도 없고, 지금 보는 것도 보낸 일도 아닌 것
   const restful = (k: string) => rankOf(k) === 2 && !board.includes(k) && k !== current && !sent[k.slice(2)];
   const ranked: { o: Open; i: number; rank: number; job?: Job; head: boolean; repo?: { name: string; n: number; mine: number }; rest?: boolean; fold?: number }[] = [];

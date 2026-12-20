@@ -810,7 +810,7 @@ function paintHome() {
   }));
   nodes.push(...section(T("일하는 중"), "", running, rowOf));
   // 맥의 왼쪽 위 "최근 작업"과 같은 차례: 프로젝트를 가리지 않고 내가 마지막으로 말을 건 순서. 위에 이미 나온 것은 뺀다
-  const recent = all.filter((x) => !mine(x) && !busy(x) && x.said).sort((a, b) => b.said - a.said).slice(0, 7);
+  const recent = all.filter((x) => !mine(x) && !busy(x) && x.said).sort((a, b) => b.said - a.said).slice(0, state.recent ?? 4);
   nodes.push(...section(T("최근 작업"), "", recent, rowOf));
   if (!all.length) { const none = el("div", "empty"); none.append(el("b", "", T("열려 있는 세션이 없다")), document.createTextNode(T("새 일을 던지면 맥에서 세션이 열린다."))); nodes.push(none); }
   else if (!waiting.length && !running.length && !recent.length) nodes.push(el("div", "empty", T("세션이 물음을 남기면 여기에 올라온다.")));
@@ -995,7 +995,7 @@ function paint() {
     $("past").hidden = $("past").hidden || !s; $("stem").hidden = $("stem").hidden || !s;
     if (s) { paintStem(s); loadPast(s); paintPast(s); loadReply(s); loadSteps(s); }
   } else {
-    const sig = JSON.stringify([view, chosen, replies, state.sessions.map(({ now, ...rest }) => rest), state.sleeping, state.usage, state.ruleRuns, state.acts && state.acts[0], Math.floor(Date.now() / 60000)]);
+    const sig = JSON.stringify([view, chosen, replies, state.sessions.map(({ now, ...rest }) => rest), state.sleeping, state.usage, state.ruleRuns, state.recent, state.acts && state.acts[0], Math.floor(Date.now() / 60000)]);
     if ($(view).dataset.sig === sig) return;
     $(view).dataset.sig = sig;
     if (view === "home") paintHome();

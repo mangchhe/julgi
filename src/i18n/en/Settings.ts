@@ -330,6 +330,8 @@ export default {
   "SQL 장부의 환경": "SQL ledger environments",
   "SQL을 사람이 환경마다 돌리는 레포의 장부(⌘U → CI·배포 → SQL)에서 칸으로 쓸 환경 이름. 돌릴 차례대로 쉼표로 적는다. Argo CD가 그 레포에 이어 둔 환경은 뒤에 붙는다": "Environment columns in the SQL ledger (⌘U → CI & deploys → SQL) for repos where people run SQL per environment. List them in run order, comma separated. Environments Argo CD links to the repo are appended",
   "열린 목록을 연 순서로": "Keep the open list in opening order",
+  "최근 작업에 보이는 수": "Rows in Recent work",
+  "왼쪽 위와 폰 홈의 최근 작업에 많아야 이만큼 보인다. 일하는 중이거나 결과를 안 본 세션이 먼저 들어간다. 0이면 안 보인다": "At most this many rows in Recent work, at the top of the sidebar and on the phone's Home. Sessions that are working or have a result you have not seen go in first. 0 hides it",
   "끄면(기본) 칸 밖 세션을 내 차례 → 일하는 중 → 쉬는 것 순으로 세운다. 켜면 모두 연 순서라 ⌃1–9 번호가 안 바뀐다": "Off (default): sessions outside panes go needs you → working → resting. On: all in opening order, so ⌃1–9 numbers never move",
   "주소 복사": "Copy address",
   "복사했다": "Copied",
