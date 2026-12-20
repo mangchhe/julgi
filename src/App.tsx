@@ -1583,7 +1583,7 @@ export default function App() {
       record("다시 누름", tr`"${nameOf(key).slice(0, 40)}"에 보낸 말이 5초 동안 안 들어가서 Enter를 다시 눌렀다: ${message.split("\n")[0].slice(0, 60)}`, idOfKey(key)); // i18n-ok
     }, 5000);
   };
-  /** 있던 세션에 내가 일을 시켰다(⌘J·작업 보드의 답, 칸에 직접 친 것). 결과를 볼 때까지 왼쪽 "맡긴 일"에 둔다 */
+  /** 있던 세션에 내가 일을 시켰다(⌘J·작업 보드의 답, 칸에 직접 친 것). 결과를 볼 때까지 왼쪽 "진행 중 · 최근"에 둔다 */
   const given = (key: string, text = "") => {
     const id = idOfKey(key);
     if (id) saveSent({ ...sentRef.current, [id]: { at: Date.now(), text: text.split("\n").find((l) => l.trim())?.slice(0, 120) ?? "", new: false } });
@@ -2575,8 +2575,8 @@ export default function App() {
       // 일을 시작할 때 그 폴더의 변경 상태를 적어 둔다. 끝났을 때 달라졌으면 이 세션이 고친 것이다
       if (was !== "run" && is === "run") {
         const key = o.key;
-        // 보던 칸에 내가 쳐서 시작한 일도 맡긴 일이다. 다른 레포로 넘어가도 왼쪽 "맡긴 일"에 남는다
-        if (key === front && was && document.hasFocus() && now - terms.keyAt(key) < 15_000) given(key);
+        // 보던 칸에 내가 쳐서 시작한 일도 맡긴 일이다(새 세션의 첫마디는 앞 상태가 없다). 다른 레포로 넘어가도 왼쪽 "진행 중 · 최근"에 남는다
+        if (key === front && document.hasFocus() && now - terms.keyAt(key) < 15_000) given(key);
         void invoke<[number, number, number, string, number] | null>("repo_stat", { path: dirOf(o) }).then((stat) => void (turnSig.current[key] = stat?.[3] ?? ""), () => {});
         if (o.sessionId) turnAt.current[`${dirOf(o)}|${o.sessionId}`] = Date.now();
         // 그리고 그 순간을 찍어 둔다. 끝났을 때의 것과 견주면 이번 답에서 바뀐 것만 나온다

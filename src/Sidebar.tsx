@@ -5,7 +5,7 @@ import BotFace, { faceOf, tintOf } from "./BotFace";
 import type { Bot } from "./bots.ts";
 import { Rule } from "./triageAsk.ts";
 import { tr } from "./i18n";
-import { hueOf, commonModel, foldedRepos, toggleFold, openGroups, rankBy, numIn, modelName, Change, Job, ago, config, elsewhere, hot, Item, kilo, Open, Sent, sentDone, Session, STATE_LABEL, TermState, Thread } from "./model";
+import { hueOf, commonModel, foldedRepos, toggleFold, openGroups, rankBy, numIn, modelName, Change, Job, ago, config, elsewhere, hot, isAuto, Item, kilo, Open, Sent, sentDone, Session, STATE_LABEL, TermState, Thread } from "./model";
 
 /** 이름을 붙였거나 세션이 이어진 줄기는 폴더와 상관없이 이 묶음으로 맨 위에 모은다 */
 const THREADS = "줄기"; // 묶음의 열쇠다. 보여 줄 때만 옮긴다 i18n-ok
@@ -71,6 +71,9 @@ type Props = {
   onSettings: () => void;
   onHistory: () => void;
 };
+
+/** "진행 중 · 최근"에 세우는 줄 수. 진행 중인 것이 더 많으면 그만큼 는다 */
+const NOW_ROWS = 5;
 
 export default function Sidebar({ open, items, threads, byId, states, tasks, changes, pinned, dead, loading, current, shown, board, sent, repoOf, onRepo, onShow, onClose, onOpenSession, onSearch, prOf, prNews, sleepNews, ticketOf, work, onWork, scripts, turn, rules, ruleRuns, crewRows, onCrew, faceBy, onQueue, onRules, onSettings, onHistory }: Props) {
   const shownOpen = open.find((o) => shown.includes(o.key));
@@ -151,10 +154,25 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
   const order = keep ? frozen.current : live;
   frozen.current = order;
   tops.sort((a, b) => repoOrder.indexOf(repoOfTop(a.o)) - repoOrder.indexOf(repoOfTop(b.o)) || order.indexOf(a.o.key) - order.indexOf(b.o.key));
-  // 맡긴 일: 결과 나온 것이 위, 그 안에서는 오래된 것부터
-  const given = open
-    .flatMap((o) => (o.sessionId && sent[o.sessionId] && !shown.includes(o.key) ? [{ o, mine: sent[o.sessionId], done: sentDone(sent[o.sessionId], states[o.key]) }] : []))
-    .sort((a, b) => Number(b.done) - Number(a.done) || a.mine.at - b.mine.at);
+  // 진행 중 · 최근: 칸에 안 보이는 세션만. 결과 나온 것 → 일하는 중 → 최근에 쓴 것 차례다. 앞의 둘은 다 보이고, 최근 것은 남는 자리만 채운다.
+  // 일감을 맡은 세션은 조율 세션 아래에 있고 Julgi가 알아서 띄운 세션은 내가 찾을 것이 아니라 뺀다
+  const usedAt = (o: Open) => (byId.get(o.sessionId ?? "")?.mtime ?? 0) * 1000;
+  const hidden = open.filter((o) => o.sessionId && !shown.includes(o.key));
+  const given = hidden
+    .flatMap((o) => {
+      const mine = sent[o.sessionId!];
+      const st = states[o.key];
+      if (!mine && (st?.state !== "run" || jobOf.has(o.sessionId!) || isAuto(o.sessionId!))) return [];
+      const done = !!mine && sentDone(mine, st);
+      return [{ o, text: mine?.text, at: done ? st!.since : (mine?.at ?? st!.since), kind: done ? "done" : "run" }];
+    })
+    .sort((a, b) => Number(b.kind === "done") - Number(a.kind === "done") || a.at - b.at);
+  const recent = hidden
+    .filter((o) => !given.some((g) => g.o === o) && !jobOf.has(o.sessionId!) && !isAuto(o.sessionId!) && Date.now() - usedAt(o) < 86_400_000)
+    .sort((a, b) => usedAt(b) - usedAt(a))
+    .slice(0, Math.max(0, NOW_ROWS - given.length))
+    .map((o) => ({ o, text: undefined, at: usedAt(o), kind: "recent" }));
+  const nowRows = [...given, ...recent];
   // 접을 세션: 번호가 9를 넘고(⌃1–9로 못 감), 쉬는 중이고, 어느 칸(덮어 둔 칸 포함)에도 없고, 지금 보는 것도 보낸 일도 아닌 것
   const restful = (k: string) => rankOf(k) === 2 && !board.includes(k) && k !== current && !sent[k.slice(2)];
   const ranked: { o: Open; i: number; rank: number; job?: Job; head: boolean; repo?: { name: string; n: number; mine: number }; rest?: boolean; fold?: number }[] = [];
@@ -217,23 +235,25 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
           </button>
         ))}
       </div>
-      {/* 맡긴 일: 지금 칸에 안 보이는 것만. 목록은 레포별이라 다른 레포에 맡긴 일이 아래에 묻힌다. 여기는 스크롤과 상관없이 늘 보인다 */}
-      {given.length > 0 && (
+      {/* 목록은 레포별이라 다른 레포에서 하던 일이 아래에 묻힌다. 여기는 스크롤과 상관없이 늘 보인다 */}
+      {nowRows.length > 0 && (
         <div className="side-given">
           <div className="grp">
-            <span>{tr`맡긴 일`}</span>
-            <span className="n">{given.length}</span>
+            <span>{tr`진행 중 · 최근`}</span>
+            <span className="n">{nowRows.length}</span>
           </div>
           <div className="given-rows">
-            {given.map(({ o, mine, done }) => {
+            {nowRows.map(({ o, text, at, kind }) => {
               const st = states[o.key];
+              const label = kind === "run" ? tr`일하는 중` : st?.state === "ask" ? tr`확인이 필요함` : kind === "done" ? tr`✓ 결과` : rankOf(o.key) === 0 ? tr`내 차례` : "";
               return (
-                <button key={o.key} type="button" className={"given-row" + (done ? " done" : "")} onClick={() => onShow(o.key)} title={mine.text || tr`눌러서 그 세션으로 간다`}>
-                  <span className={"dot " + (done ? st!.state : "run")} />
+                <button key={o.key} type="button" className={"given-row " + kind} onClick={() => onShow(o.key)} title={text || tr`눌러서 그 세션으로 간다`}>
+                  <span className={"dot " + (kind === "run" ? "run" : (st?.state ?? ""))} />
                   <span>
                     <b>{threadOf(o.sessionId)?.name ?? byId.get(o.sessionId!)?.title ?? o.label}</b>
                     <small>
-                      <em>{!done ? tr`일하는 중` : st?.state === "ask" ? tr`확인이 필요함` : tr`✓ 결과`}</em> · {repoOf(o)} · {ago((done ? st!.since : mine.at) / 1000)}
+                      {label && <em>{label} · </em>}
+                      {repoOf(o)} · {ago(at / 1000)}
                     </small>
                   </span>
                 </button>
