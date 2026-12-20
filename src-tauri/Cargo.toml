@@ -19,6 +19,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+flate2 = "1.1.11"
 memchr = "2"
 tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
 portable-pty = "0.9"

@@ -236,6 +236,34 @@ fn shown_session(field: &str, value: &serde_json::Value) -> Option<serde_json::V
     state["sessions"].as_array()?.iter().find(|s| &s[field] == value).cloned()
 }
 
+/// 폰이 gzip을 받으면 압축해서 준다. 화면 파일은 3분의 1로 준다. 같은 글은 한 번만 압축해 둔다
+fn packed(request: &tiny_http::Request, body: &'static str, kind: &str) -> Response<std::io::Cursor<Vec<u8>>> {
+    use std::io::Write;
+    static DONE: Mutex<Vec<(usize, Vec<u8>)>> = Mutex::new(Vec::new());
+    let gzip = request.headers().iter().any(|h| h.field.equiv("Accept-Encoding") && h.value.as_str().contains("gzip"));
+    let typed = |r: Response<std::io::Cursor<Vec<u8>>>| r.with_header(Header::from_bytes("Content-Type", kind).unwrap());
+    if !gzip {
+        return typed(Response::from_data(body.as_bytes().to_vec()));
+    }
+    let id = body.as_ptr() as usize;
+    let mut done = DONE.lock().unwrap_or_else(|e| e.into_inner());
+    if !done.iter().any(|(k, _)| *k == id) {
+        let mut z = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        let _ = z.write_all(body.as_bytes());
+        done.push((id, z.finish().unwrap_or_default()));
+    }
+    let bytes = done.iter().find(|(k, _)| *k == id).map(|(_, b)| b.clone()).unwrap_or_default();
+    typed(Response::from_data(bytes)).with_header(Header::from_bytes("Content-Encoding", "gzip").unwrap())
+}
+
+/// 화면 파일이 바뀌었는지 가리는 표. 빌드마다 화면이 같으면 같다
+fn page_tag() -> String {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    include_str!("../assets/remote.html").hash(&mut h);
+    format!("\"{:x}\"", h.finish())
+}
+
 /// 세션 하나의 지난 차례들, 오래된 것이 앞. 갈아탄 줄기면 앞 세션의 것으로 채운다. 맨 뒤는 지금 차례다
 fn turns_of_one(state: &serde_json::Value, key: &serde_json::Value) -> Vec<crate::ledger::Exchange> {
     const WANT: usize = 21;
@@ -296,7 +324,13 @@ fn serve(server: &Server, token: &str) {
         }
         // 화면 자체에는 아무 정보도 없다. 정보와 명령은 토큰이 맞아야 한다
         if path == "/" {
-            let page = Response::from_string(include_str!("../assets/remote.html")).with_header(Header::from_bytes("Content-Type", "text/html; charset=utf-8").unwrap()).with_header(Header::from_bytes("Cache-Control", "no-store").unwrap());
+            // 빌드가 같으면 폰이 가진 것을 그대로 쓰게 한다(304). 새로 받을 때는 압축해서 보낸다
+            let tag = page_tag();
+            if request.headers().iter().any(|h| h.field.equiv("If-None-Match") && h.value.as_str() == tag) {
+                let _ = request.respond(Response::empty(304).with_header(Header::from_bytes("ETag", tag).unwrap()));
+                continue;
+            }
+            let page = packed(&request, include_str!("../assets/remote.html"), "text/html; charset=utf-8").with_header(Header::from_bytes("Cache-Control", "no-cache").unwrap()).with_header(Header::from_bytes("ETag", tag).unwrap());
             let _ = request.respond(page);
             continue;
         }
@@ -374,7 +408,8 @@ fn serve(server: &Server, token: &str) {
                 "/unicode11.js" => (include_str!("../../node_modules/@xterm/addon-unicode11/lib/addon-unicode11.js"), "text/javascript"),
                 _ => (include_str!("../../node_modules/@xterm/xterm/css/xterm.css"), "text/css"),
             };
-            let _ = request.respond(Response::from_string(body).with_header(Header::from_bytes("Content-Type", kind).unwrap()).with_header(Header::from_bytes("Cache-Control", "max-age=86400").unwrap()));
+            let out = packed(&request, body, kind).with_header(Header::from_bytes("Cache-Control", "max-age=86400").unwrap());
+            let _ = request.respond(out);
             continue;
         }
         let reply = match (request.method(), path) {
