@@ -2600,13 +2600,15 @@ export default function App() {
     lastStates.current = states;
     // 안전망: 칸 크기와 안 맞는 터미널이 있으면 맞추고 기록한다. 위의 맞추기가 놓친 경우라 무엇이 어긋났는지 남긴다
     for (const line of terms.refitShown()) record("칸", tr`터미널 크기를 칸에 다시 맞춤: ${line}`); // i18n-ok
-    // 보낸 일의 결과가 나온 뒤 그 칸을 보고 있으면 "보냄" 표시를 내린다. 일하는 중에 본 것은 안 친다
-    const looked = !overlay && document.hasFocus() ? idOfKey(panes[live.current.focus] ?? "") : undefined;
-    const lookedState = looked ? states["c:" + looked]?.state : undefined;
-    const mine = looked ? sentRef.current[looked] : undefined;
-    if (looked && mine && lookedState && lookedState !== "run" && lookedState !== "hold" && (sentDone(mine, states["c:" + looked]) || now - mine.at > 60_000)) {
-      const { [looked]: _, ...rest } = sentRef.current;
-      saveSent(rest);
+    // 보낸 일의 결과가 칸에 보이면 "보냄" 표시를 내린다. 나란히 띄운 칸은 초점이 없어도 보인다. 일하는 중에 본 것은 안 친다
+    if (!overlay && document.hasFocus() && !document.hidden) {
+      const left = { ...sentRef.current };
+      for (const key of panes) {
+        const id = idOfKey(key ?? "");
+        const st = key ? states[key] : undefined;
+        if (id && left[id] && st && st.state !== "run" && st.state !== "hold" && (sentDone(left[id], st) || now - left[id].at > 60_000)) delete left[id];
+      }
+      if (Object.keys(left).length < Object.keys(sentRef.current).length) saveSent(left);
     }
     if (config.autoFill && !overlay) {
       // 보고 있는 레포의 것만 올린다. 다른 레포가 부르면 목록과 상태줄에만 보이고 ⌘⇧J로 넘어간다
