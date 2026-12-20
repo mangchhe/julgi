@@ -97,7 +97,9 @@ const configLoaded = (() => {
   const promise = new Promise<void>((resolve) => (done = resolve));
   return { promise, done };
 })();
-type Layout = { open: Open[]; panes: (string | null)[]; widths?: number[]; pinned?: string[]; focus: number; fontSize: number; sidebar: boolean; /** 레포마다 마지막에 보던 칸(덮어 둔 요리대) */ boards?: Record<string, string[]> };
+type Layout = { open: Open[]; panes: (string | null)[]; widths?: number[]; pinned?: string[]; focus: number; fontSize: number; sidebar: boolean; /** 레포마다 마지막에 보던 칸(덮어 둔 요리대) */ boards?: Record<string, string[]>; /** 위아래로 쌓아 보는 프로젝트 */ stack?: Stack };
+/** 화면에 쌓은 행. rows는 위에서부터의 레포, at은 지금 행의 자리(그 자리의 레포는 늘 지금 칸의 레포로 본다), tall은 레포마다 행 높이 비율 */
+type Stack = { rows: string[]; at: number; tall: Record<string, number> };
 
 /** 세션 목록이 달라졌는지 가리는 표시: 세션마다 바뀌면 달라지는 값들과 일감 목록 */
 const ledgerSig = (l: Ledger) => l.sessions.map((x) => `${x.id}:${x.mtime}:${x.size}:${x.tokens}:${x.model}:${x.title}:${x.branch}`).join("|") + "#" + JSON.stringify(l.works);
@@ -108,6 +110,7 @@ export default function App() {
   const [panes, setPanes] = useState<(string | null)[]>([null]);
   const [widths, setWidths] = useState([1]); // 칸 너비 비율
   const [focus, setFocus] = useState(0);
+  const [stack, setStack] = useState<Stack>({ rows: [], at: 0, tall: {} });
   // Julgi 안에서 펴 보는 파일(터미널에서 ⌘ 클릭한 경로, 스킬 목록에서 고른 스킬)
   const [fileShown, setFileShown] = useState<FileTarget | null>(null);
   const fileRef = useRef(fileShown);
@@ -667,7 +670,6 @@ export default function App() {
   const lastStates = useRef<Record<string, TermState>>({});
   const previous = useRef<(string | null)[]>([null]); // 칸마다 직전에 보던 것
   const panesEl = useRef<HTMLDivElement>(null);
-  const paneEls = useRef<(HTMLDivElement | null)[]>([]);
 
   // Julgi가 요약하며 지은 이름이 있으면 그것을 제목으로 쓴다. 처음 한 말은 said에 남아 찾을 때 쓰인다
   const sessions = useMemo(() => {
@@ -693,8 +695,8 @@ export default function App() {
   const waitCount = open.filter((o) => calls(o.key)).length;
 
   // 키 처리와 이벤트 콜백은 한 번만 걸고, 최신 상태는 여기서 읽는다
-  const live = useRef({ open, panes, widths, focus, states, overlay, sessions, home, base, fontSize, handing, byId, threads, memories, pinned, items, folders, names, zoom, notes, skills, reviews, acts, skillUses, closing, dead, mapText, skillCands, reviewing, prNews, asks, mineNews, prShown, sleepNews, ticketShown, ticketLinks, tickets, rested });
-  live.current = { open, panes, widths, focus, states, overlay, sessions, home, base, fontSize, handing, byId, threads, memories, pinned, items, folders, names, zoom, notes, skills, reviews, acts, skillUses, closing, dead, mapText, skillCands, reviewing, prNews, asks, mineNews, prShown, sleepNews, ticketShown, ticketLinks, tickets, rested };
+  const live = useRef({ open, panes, stack, widths, focus, states, overlay, sessions, home, base, fontSize, handing, byId, threads, memories, pinned, items, folders, names, zoom, notes, skills, reviews, acts, skillUses, closing, dead, mapText, skillCands, reviewing, prNews, asks, mineNews, prShown, sleepNews, ticketShown, ticketLinks, tickets, rested });
+  live.current = { open, panes, stack, widths, focus, states, overlay, sessions, home, base, fontSize, handing, byId, threads, memories, pinned, items, folders, names, zoom, notes, skills, reviews, acts, skillUses, closing, dead, mapText, skillCands, reviewing, prNews, asks, mineNews, prShown, sleepNews, ticketShown, ticketLinks, tickets, rested };
   // 칸은 늘 연 순서로 선다(칸 자리가 곧 ⌃ 번호다). 빈 칸 채우기, 기다리던 세션 올리기, 보낸 세션 꺼내 보이기 등
   // 어느 길로 들어왔든 늦게 연 세션이 앞자리를 차지해 보던 1·2번이 밀리지 않게, 채워진 칸끼리만 순서를 맞춘다. 빈 칸 자리는 그대로
   useEffect(() => {
@@ -716,7 +718,7 @@ export default function App() {
   useEffect(() => {
     const id = requestAnimationFrame(() => requestAnimationFrame(() => void terms.refitShown()));
     return () => cancelAnimationFrame(id);
-  }, [panes, widths, zoom, overlay, sidebar]);
+  }, [panes, widths, stack, zoom, overlay, sidebar]);
 
   const say = (message: string, ms = 3500) => {
     setToast(message);
@@ -768,11 +770,97 @@ export default function App() {
     const now = repoOfKey(panes.find(Boolean) ?? null) || lastRepo.current;
     return [...panes.filter((k): k is string => !!k), ...Object.entries(repoPanes.current).filter(([repo]) => repo !== now).flatMap(([, keys]) => keys)];
   };
+  const rowWidths = useRef<Record<string, number[]>>({}); // 지금 행이 아닌 레포의 칸 너비
+  /** 지금 행이 아닌 행에 뜬 세션 */
+  const rowKeys = (repo: string) => (repoPanes.current[repo] ?? []).filter((k) => !live.current.panes.includes(k) && live.current.open.some((o) => o.key === k));
+  /** 화면에 떠 있는 행의 레포들, 위에서부터. 지금 행은 늘 들어 있고, 다른 행은 띄울 세션이 있을 때만 있다 */
+  const rowList = () => {
+    const { rows, at } = live.current.stack;
+    const now = repoNow();
+    const list = (rows.length ? rows : [now]).map((r, i) => (i === at ? now : r)).filter((r, i) => i === at || (r !== now && rowKeys(r).length > 0));
+    // 설정에서 행 수를 줄였으면 아래부터 뺀다. 지금 행은 남긴다
+    while (list.length > Math.max(1, config.maxRows)) list.splice(list[list.length - 1] === now ? list.length - 2 : list.length - 1, 1);
+    return list;
+  };
+  /** 화면에 보이는 세션: 지금 행의 칸과 다른 행의 칸 */
+  const shownKeys = () => [...live.current.panes.filter((k): k is string => !!k), ...(live.current.zoom ? [] : rowList().filter((r) => r !== repoNow()).flatMap(rowKeys))];
+  /** 화면에 있는 다른 행으로 옮겨 간다. 칸은 어느 행도 바뀌지 않는다. 비운 행에서 떠나면 그 행은 없어진다. pick: 초점을 둘 칸, 없으면 그 행에서 마지막에 보던 칸 */
+  const goRow = (repo: string, pick?: "first" | "last") => {
+    const cur = live.current;
+    const now = repoNow();
+    const list = rowList();
+    const next = rowKeys(repo);
+    if (repo === now || !next.length) return;
+    const showing = cur.panes.filter((k): k is string => !!k);
+    const saved = rowWidths.current[repo];
+    if (showing.length) (repoPanes.current[now] = showing), (rowWidths.current[now] = cur.widths.filter((_, i) => cur.panes[i]));
+    else delete repoPanes.current[now];
+    const rows = list.filter((r) => r !== now || showing.length);
+    const last = next.reduce((a, k, i) => ((focusedAt.current[k] ?? 0) > (focusedAt.current[next[a]] ?? 0) ? i : a), 0);
+    lastRepo.current = repo;
+    previous.current = next.map(() => null);
+    // 이어서 바로 칸을 더 낼 수 있게(show) 고친 값을 여기에도 적는다
+    cur.panes = next;
+    cur.widths = saved?.length === next.length ? saved : next.map(() => 1);
+    cur.focus = pick === "first" ? 0 : pick === "last" ? next.length - 1 : last;
+    cur.stack = { ...cur.stack, rows, at: rows.indexOf(repo) };
+    cur.zoom = false;
+    setPanes(cur.panes);
+    setWidths(cur.widths);
+    setFocus(cur.focus);
+    setStack(cur.stack);
+    setZoom(false);
+  };
+  /** 지금 행의 칸을 다 내렸고 다른 행이 있으면 그 행만 남긴다. 위 행을 먼저 고른다 */
+  const leaveRow = () => {
+    const list = rowList();
+    const i = list.indexOf(repoNow());
+    const to = list[i - 1] ?? list[i + 1];
+    if (to === undefined) return false;
+    live.current.panes = [null];
+    goRow(to);
+    return true;
+  };
+  /** 왼쪽 목록의 "아래에 보기 / 행 닫기" */
+  const toggleRow = (repo: string) => {
+    const list = rowList();
+    const now = repoNow();
+    if (list.includes(repo)) {
+      // 행을 닫아도 그 레포의 칸은 덮어 둔 채로 남아, 다시 열면 그대로다
+      if (repo === now) goRow(list[list.indexOf(repo) - 1] ?? list[1]);
+      const cur = live.current;
+      const rows = rowList().filter((r) => r !== repo);
+      cur.stack = { ...cur.stack, rows, at: Math.max(0, rows.indexOf(repoNow())) };
+      return setStack(cur.stack);
+    }
+    if (!live.current.panes.some(Boolean)) return enterRepo(repo);
+    if (list.length >= config.maxRows) return say(tr`프로젝트는 ${config.maxRows}행까지 같이 본다. 설정(⌘,)에서 늘릴 수 있다`, 6000);
+    if (!rowKeys(repo).length) repoPanes.current[repo] = firstKeys(repo);
+    live.current.stack = { ...live.current.stack, rows: [...list, repo], at: list.indexOf(now) };
+    goRow(repo);
+  };
+  /** 옆 칸으로. 행의 끝이면 다음 행으로 넘어간다 */
+  const step = (d: 1 | -1) => {
+    const { panes, focus } = live.current;
+    const list = rowList();
+    const to = focus + d;
+    if ((to >= 0 && to < panes.length) || list.length < 2) return setFocus((to + panes.length) % panes.length);
+    goRow(list[(list.indexOf(repoNow()) + d + list.length) % list.length], d > 0 ? "first" : "last");
+  };
+  /** 전에 보던 칸이 없는 레포에 처음 띄울 세션: 내 차례인 것부터 둘까지, 연 순서로 */
+  const firstKeys = (repo: string) => {
+    const { open, states } = live.current;
+    const mine = open.filter((o) => repoOfOpen(o) === repo).map((o) => o.key);
+    const two = [...mine].sort((a, b) => Number(waiting(states[b])) - Number(waiting(states[a]))).slice(0, 2);
+    return mine.filter((k) => two.includes(k));
+  };
   /**
-   * 프로젝트로 들어간다: 칸에는 그 레포의 세션만 남는다. 다른 레포의 세션은 열린 채 목록에 있다.
+   * 프로젝트로 들어간다: 지금 행의 칸에는 그 레포의 세션만 남는다. 다른 레포의 세션은 열린 채 목록에 있다.
    * 전에 그 레포에서 보던 칸이 있으면 그대로 되살리고, 없으면 내 차례인 것부터 둘까지 띄운다
    */
   const enterRepo = (repo: string, key?: string) => {
+    // 이미 다른 행에 떠 있으면 거기로 간다
+    if (rowList().includes(repo) && repo !== repoNow()) return goRow(repo);
     const { panes, open, states } = live.current;
     const now = repoNow();
     const showing = panes.filter((k): k is string => !!k && repoOfKey(k) === now);
@@ -784,7 +872,7 @@ export default function App() {
     if (foldedRepos.has(repo)) toggleFold(repo);
     const mine = open.filter((o) => repoOfOpen(o) === repo).map((o) => o.key);
     let next = (repoPanes.current[repo] ?? []).filter((k) => mine.includes(k));
-    if (!next.length) next = [...mine].sort((a, b) => Number(waiting(states[b])) - Number(waiting(states[a]))).slice(0, 2);
+    if (!next.length) next = firstKeys(repo);
     // 고른 세션을 맨 앞에 끼우지 않는다. 칸은 연 순서로 서서, 그 레포에서 보던 1·2번은 넘어온 뒤에도 1·2번이다.
     // 새로 보낸 세션은 끝 번호로 옆에 선다. 칸이 넘치면(넓으면 셋, 아니면 둘) 고른 것 말고 가장 뒤의 것을 뺀다
     if (key && !next.includes(key)) {
@@ -804,12 +892,14 @@ export default function App() {
   };
   /** 일하는 중인 세션인가. 그 칸은 다른 세션으로 덮지 않는다. 덮으면 멈춘 것처럼 보인다 */
   const working = (k: string) => ["run", "hold"].includes(live.current.states[k]?.state ?? "");
-  const show = (key: string, here = false, add = false, cwd?: string) => {
+  const show = (key: string, here = false, add = false, cwd?: string): void => {
     const { panes, focus, zoom } = live.current;
     const at = panes.indexOf(key);
     if (at >= 0) return setFocus(at);
     // 다른 레포의 세션을 고르면 칸에 끼워 넣지 않고 그 레포로 넘어간다. 여러 레포가 좁은 칸으로 섞여 있으면 어느 것도 읽기 어렵다
     const repo = repoOfKey(key, cwd);
+    // 그 레포가 다른 행에 떠 있으면 그 행으로 간다. 거기 없는 세션이면 그 행에 칸을 낸다
+    if (!here && repo !== repoNow() && rowList().includes(repo)) return goRow(repo), show(key, here, add, cwd);
     if (!here && panes.some((k) => k && repoOfKey(k) !== repo)) return enterRepo(repo, key);
     const empty = panes[focus] ? panes.indexOf(null) : focus;
     if (!here && empty >= 0) return setPanes(panes.map((k, i) => (i === empty ? key : k))), setFocus(empty);
@@ -1857,6 +1947,7 @@ export default function App() {
     const { panes, widths, open, states, focus } = live.current;
     repoNow(); // 닫기 전에 지금 레포를 적어 둔다. 마지막 칸이 비어도 이 레포에 남는다
     const at = panes.indexOf(key);
+    for (const [repo, keys] of Object.entries(repoPanes.current)) if (keys.includes(key)) repoPanes.current[repo] = keys.filter((k) => k !== key);
     // 세션을 닫은 칸: 내 차례인 세션이 가려져 있으면 그것을 올리고, 없으면 빈 칸을 남기지 않고 칸째 없앤다
     // 셸은 보던 것 옆에 칸을 내서 연 것이라, 닫으면 칸째 없애서 열기 전 화면으로 돌아간다
     const shell = key.startsWith("s:");
@@ -1864,6 +1955,7 @@ export default function App() {
     // 재울 때처럼 한 틱에 여러 번 부르면 live.current는 다음 렌더까지 그대로라, 고친 값을 바로 적어 둬야 앞 호출의 결과를 덮어쓰지 않는다
     const cur = live.current;
     cur.open = open.filter((o) => o.key !== key);
+    if (!keepPane && at >= 0 && panes.length < 2 && !next && leaveRow()) return;
     if (keepPane || at < 0 || panes.length < 2 || next) {
       cur.panes = panes.map((k) => (k === key ? (next?.key ?? null) : k));
       return setPanes((list) => list.map((k) => (k === key ? (next?.key ?? null) : k)));
@@ -1914,7 +2006,11 @@ export default function App() {
     const { panes, widths } = live.current;
     // 칸이 하나뿐이면 칸은 두고 비우기만 한다. 세션은 열린 채로 목록에 남는다
     repoNow(); // 비우기 전에 지금 레포를 적어 둔다
-    if (panes.length < 2) return (clearedAt.current = Date.now()), setPanes([null]);
+    if (panes.length < 2) {
+      clearedAt.current = Date.now();
+      // 다른 행이 있으면 빈 행을 남기지 않는다
+      return leaveRow() ? undefined : setPanes([null]);
+    }
     setPanes(panes.filter((_, i) => i !== at));
     setWidths(widths.filter((_, i) => i !== at));
     previous.current.splice(at, 1);
@@ -1940,6 +2036,28 @@ export default function App() {
     document.body.classList.add("dragging");
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
+  };
+  /** 행 사이 경계를 끌어 위 행과 아래 행의 높이를 나눈다 */
+  const dragRow = (list: string[], at: number, e: React.MouseEvent) => {
+    e.preventDefault();
+    const tall = live.current.stack.tall;
+    const size = (r: string) => tall[r] ?? 1;
+    const perPx = list.reduce((a, r) => a + size(r), 0) / (panesEl.current?.clientHeight || 1);
+    const [up, down] = [list[at - 1], list[at]];
+    const pair = size(up) + size(down);
+    const least = Math.min(MIN_PANE_PX * perPx, pair / 2);
+    const move = (m: MouseEvent) => {
+      const top = Math.min(pair - least, Math.max(least, size(up) + (m.clientY - e.clientY) * perPx));
+      setStack((s) => ({ ...s, tall: { ...s.tall, [up]: top, [down]: pair - top } }));
+    };
+    const end = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", end);
+      document.body.classList.remove("dragging");
+    };
+    document.body.classList.add("dragging");
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", end);
   };
   /** ⌘⇧W: 지금 세션을 재운다. 일하는 중이면 한 번 더 눌러야 한다 */
   /** 설정 하나를 바꾸고 파일에 남긴다 */
@@ -2289,7 +2407,10 @@ export default function App() {
           setOpen((list) => [...list, next]);
           // 이전 세션이 보이던 칸에 새 세션을 끼운다.
           // 보내기에서 시작한 갈아타기는 화면을 바꾸지 않고 뒤에서 띄운다.
-          if (opts.after && !live.current.panes.includes(key)) terms.wake(next.key);
+          const row = Object.values(repoPanes.current).find((keys) => keys.includes(key));
+          if (row) row[row.indexOf(key)] = next.key;
+          if (row && !live.current.panes.includes(key)) terms.wake(next.key);
+          else if (opts.after && !live.current.panes.includes(key)) terms.wake(next.key);
           else setPanes((list) => (list.includes(key) ? list.map((k) => (k === key ? next.key : k)) : list.map((k, i) => (i === live.current.focus ? next.key : k))));
           // 넘겨준 이전 세션은 재운다. 열어 두면 같은 이름이 둘이 되고, 기다리는 세션으로 잡혀 칸에 다시 올라온다
           close(key, true);
@@ -2337,7 +2458,7 @@ export default function App() {
   const watch = (key: string, label: string, ms = 12_000) =>
     setTimeout(() => {
       const { open, panes, states } = live.current;
-      if (states[key] || panes.includes(key) || !open.some((o) => o.key === key)) return;
+      if (states[key] || shownKeys().includes(key) || !open.some((o) => o.key === key)) return;
       const at = panes.indexOf(null);
       if (at >= 0) setPanes(panes.map((k, i) => (i === at ? key : k)));
       record("확인 필요", tr`"${label.slice(0, 40)}" 세션이 시작하지 못하고 있다`, idOfKey(key)); // i18n-ok
@@ -2556,12 +2677,13 @@ export default function App() {
     const { open, panes, states, pinned, handing, overlay } = live.current;
     const now = Date.now();
     tendBugs();
-    for (const key of panes) if (key && waiting(states[key])) seen.current[key] = states[key].since;
+    const visible = shownKeys();
+    for (const key of visible) if (waiting(states[key])) seen.current[key] = states[key].since;
     // 초점이 있는 칸의 답은 내가 눈앞에서 본 것이다. 다른 화면이 덮고 있거나 Julgi 창이 뒤에 있으면 본 것이 아니다
     const front = panes[live.current.focus];
     if (front && states[front]?.state === "wait" && !overlay && document.hasFocus() && !document.hidden) sawReply(front, states[front].since);
     // Julgi 창을 보고 있을 때만 칸의 세션을 본 것으로 친다. 칸에 띄워 둔 채 며칠 안 보면 재운다
-    if (document.hasFocus() && !document.hidden) for (const key of panes) if (key) shownAt.current[key] = now;
+    if (document.hasFocus() && !document.hidden) for (const key of visible) shownAt.current[key] = now;
     if (front) focusedAt.current[front] = now;
     const p = presence.current;
     // 틱이 밀려도(잠자기 등) 한 번에 5초 넘게 보태지 않는다
@@ -2622,9 +2744,9 @@ export default function App() {
     // 보낸 일의 결과가 칸에 보이면 "보냄" 표시를 내린다. 나란히 띄운 칸은 초점이 없어도 보인다. 일하는 중에 본 것은 안 친다
     if (!overlay && document.hasFocus() && !document.hidden) {
       const left = { ...sentRef.current };
-      for (const key of panes) {
-        const id = idOfKey(key ?? "");
-        const st = key ? states[key] : undefined;
+      for (const key of visible) {
+        const id = idOfKey(key);
+        const st = states[key];
         if (id && left[id] && st && st.state !== "run" && st.state !== "hold" && (sentDone(left[id], st) || now - left[id].at > 60_000)) delete left[id];
       }
       if (Object.keys(left).length < Object.keys(sentRef.current).length) saveSent(left);
@@ -2777,7 +2899,7 @@ export default function App() {
     if (config.memoryLimitGb > 0 && total > config.memoryLimitGb && mem.at > mem.sleptAt && now - startedAt.current > 120_000) {
       const idle = (o: Open) => Math.min(terms.idle(o.key), now - (shownAt.current[o.key] ?? 0));
       const can = open
-        .filter((o) => o.key.startsWith("c:") && terms.opened(o.key) && !terms.drafting(o.key) && !panes.includes(o.key) && !handing.includes(o.key) && !pinned.includes(o.key))
+        .filter((o) => o.key.startsWith("c:") && terms.opened(o.key) && !terms.drafting(o.key) && !visible.includes(o.key) && !handing.includes(o.key) && !pinned.includes(o.key))
         // 답까지 본 세션이거나, 켠 뒤로 한 번도 안 띄운 세션만
         .filter((o) => (states[o.key] ? states[o.key].state === "told" || (states[o.key].state === "wait" && seen.current[o.key] === states[o.key].since) : true) && idle(o) > 600_000)
         .sort((a, b) => idle(b) - idle(a));
@@ -2791,7 +2913,7 @@ export default function App() {
     }
     // 칸에 떠 있는데 오래 손대지 않은 세션: 대화도, 상태도 재울 시간만큼 그대로다. 칸을 보는 것은 쓴 것으로 치지 않는다
     const limit = config.sleepHours * 3_600_000;
-    const resting = config.sleepHours > 0 ? panes.filter((k): k is string => !!k && k.startsWith("c:") && !pinned.includes(k) && hereSince(now - terms.idle(k)) > limit && (!states[k] || ["told", "wait"].includes(states[k].state)) && (!states[k] || hereSince(states[k].since) > limit)) : [];
+    const resting = config.sleepHours > 0 ? visible.filter((k) => k.startsWith("c:") && !pinned.includes(k) && hereSince(now - terms.idle(k)) > limit && (!states[k] || ["told", "wait"].includes(states[k].state)) && (!states[k] || hereSince(states[k].since) > limit)) : [];
     if (resting.join() !== live.current.rested.join()) setRested(resting);
     // 켠 직후 1분은 재우지 않는다. 덮어 둔 요리대를 되살리기 전이라 칸 위의 세션을 칸 밖으로 잘못 볼 수 있다
     if (config.sleepHours > 0 && now - startedAt.current > 60_000)
@@ -2859,7 +2981,7 @@ export default function App() {
         record("끝남", tr`"${nameOf(key)}" · 세션 ${burst}개가 한꺼번에 끝나서 탭을 두고 다시 볼 때 이어 연다`, o.sessionId); // i18n-ok
         terms.dispose(key);
         terms.create({ key, cwd: o.cwd, command: resumeCommand(o.sessionId) });
-        if (live.current.panes.includes(key)) terms.wake(key);
+        if (shownKeys().includes(key)) terms.wake(key);
         return;
       }
       record("끝남", tr`"${nameOf(key)}" · 세션이 끝나서 탭을 닫음`, o.sessionId); // i18n-ok
@@ -3370,8 +3492,8 @@ export default function App() {
     setCopies(blocks);
     setOverlay("copy");
   };
-  const actions = useRef({ nameOf, copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, resumeHandoffs, openSql });
-  actions.current = { nameOf, copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, resumeHandoffs, openSql };
+  const actions = useRef({ nameOf, copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, shownKeys, step, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, resumeHandoffs, openSql });
+  actions.current = { nameOf, copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, shownKeys, step, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, resumeHandoffs, openSql };
 
   /** 세션이 남긴 링크 가운데 마지막 PR */
   const prOfSession = (id?: string) => {
@@ -3635,7 +3757,7 @@ export default function App() {
       if (!n || Date.now() - n.at > 10 * 60_000) return;
       // 데려가지 않고 묻는다. 알림을 눌러 온 것인지 그냥 돌아온 것인지 알 수 없어서, 창을 눌렀을 뿐인데 다른 레포로 넘어가곤 했다.
       // 고르면 열려 있는 것은 띄우고, 잠든 것은 깨워서 띄운다
-      if (live.current.panes.includes(n.key)) return;
+      if (actions.current.shownKeys().includes(n.key)) return;
       const go = {
         text: tr`"${actions.current.nameOf(n.key)}"에 볼 것이 있다`,
         yes: tr`가서 보기`,
@@ -3701,6 +3823,7 @@ export default function App() {
     terms.handlers.onFocus = (key) => {
       const at = live.current.panes.indexOf(key);
       if (at >= 0) setFocus(at);
+      else if (actions.current.shownKeys().includes(key)) actions.current.show(key);
     };
     terms.handlers.onExit = (key) => actions.current.exited(key);
     terms.handlers.onMiss = (path) => say(tr`파일을 찾지 못했다: ${path}`);
@@ -3794,7 +3917,7 @@ export default function App() {
         }
         else return;
       } else if (e.metaKey && e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight"))
-        setFocus((focus + (e.key === "ArrowLeft" ? -1 : 1) + panes.length) % panes.length);
+        a.step(e.key === "ArrowLeft" ? -1 : 1);
       // ⌘⇧[ ⌘⇧]: 열린 세션을 차례로 넘겨 본다(탭을 넘기듯). 왼쪽 "열림" 목록의 위아래로 간다
       else if (cmd && e.shiftKey && (e.code === "BracketLeft" || e.code === "BracketRight")) {
         if (tops.length) {
@@ -3806,7 +3929,7 @@ export default function App() {
       else if (cmd && (e.code === "BracketLeft" || e.code === "BracketRight")) {
         // 코드 검토를 펴 둔 동안에는 칸을 넘기지 않는다. 읽던 코드가 통째로 다른 세션으로 바뀌어 버린다
         if (key && live.current.reviewing.includes(key)) return;
-        setFocus((focus + (e.code === "BracketLeft" ? -1 : 1) + panes.length) % panes.length);
+        a.step(e.code === "BracketLeft" ? -1 : 1);
       }
       // Orca와 같은 짜임: ⌘1–9 레포 묶음(워크스페이스)을 골라 그 세션들을 칸에 띄운다 · ⌃1–9 지금 묶음 안의 N번째 세션(탭)
       else if ((cmd || (e.ctrlKey && !e.metaKey && !e.altKey)) && !e.shiftKey && /^Digit[1-9]$/.test(e.code)) {
@@ -3894,14 +4017,13 @@ export default function App() {
           return;
         }
         // macOS에서는 이름만 PhysicalPosition이고 실제로는 화면 점(논리 좌표)으로 온다. 배율로 나누면 레티나에서 절반이 되어 왼쪽 칸에 들어간다
-        const x = e.payload.position.x;
-        const at = paneEls.current.findIndex((el) => {
-          const rect = el?.getBoundingClientRect();
-          return rect && rect.width > 0 && x >= rect.left && x < rect.right;
-        });
-        const key = live.current.panes[at];
+        const { x, y } = e.payload.position;
+        const key = [...document.querySelectorAll<HTMLElement>(".pane-slot")].find((el) => {
+          const rect = el.getBoundingClientRect();
+          return rect.width > 0 && x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
+        })?.dataset.k;
         if (!key) return;
-        setFocus(at);
+        actions.current.show(key);
         terms.paste(key, dropped);
       })
       .then((off) => (gone ? off() : (offDrop = off)));
@@ -4193,6 +4315,7 @@ export default function App() {
       setPinned((saved.pinned ?? []).filter((k) => keys.has(k)));
       setSidebar(saved.sidebar ?? true);
       repoPanes.current = Object.fromEntries(Object.entries(saved.boards ?? {}).map(([repo, ks]) => [repo, ks.filter((k) => keys.has(k))]).filter(([, ks]) => ks.length));
+      if (saved.stack) setStack(saved.stack);
       if (saved.fontSize) resize(saved.fontSize);
     });
   }, [ledger, restored]);
@@ -4202,10 +4325,10 @@ export default function App() {
     // 칸을 다 비운 레포의 옛 칸은 남기지 않는다. 다시 켰을 때 올라와 있는 것으로 보인다
     const boards = { ...repoPanes.current };
     if (!panes.some(Boolean)) delete boards[lastRepo.current];
-    const layout: Layout = { open, panes, widths, pinned, focus, fontSize, sidebar, boards };
+    const layout: Layout = { open, panes, widths, pinned, focus, fontSize, sidebar, boards, stack };
     const timer = setTimeout(() => void invoke("layout_save", { json: JSON.stringify(layout) }), 400);
     return () => clearTimeout(timer);
-  }, [restored, open, panes, widths, pinned, focus, fontSize, sidebar]);
+  }, [restored, open, panes, widths, stack, pinned, focus, fontSize, sidebar]);
 
   // 기다리는 세션 수를 독 아이콘에 띄운다
   useEffect(() => {
@@ -4261,7 +4384,9 @@ export default function App() {
           pinned={pinned}
           dead={dead}
           current={current}
-          shown={panes}
+          shown={shownKeys()}
+          rows={rowList()}
+          onRow={toggleRow}
           board={boardKeys(panes)}
           sent={sent}
           repoOf={repoOfOpen}
@@ -4316,23 +4441,32 @@ export default function App() {
       <div
         className={"panes" + (zoom ? " zoom" : "")}
         ref={panesEl}
-        style={zoom ? undefined : { gridTemplateColumns: widths.map((w) => `minmax(0, ${w}fr)`).join(" ") }}
+        style={zoom ? undefined : { gridTemplateRows: rowList().map((r) => `minmax(0, ${stack.tall[r] ?? 1}fr)`).join(" ") }}
       >
-        {(() => { const groups = openGroups(open, tasks, repoOfOpen, boardKeys(panes), rankBy(states, prNews, dead, sent)); return panes.map((pk, i) => {
+        {(() => { const groups = openGroups(open, tasks, repoOfOpen, boardKeys(panes), rankBy(states, prNews, dead, sent)); const now = repoNow(); return rowList().map((repo, r, list) => {
+          const here = repo === now;
+          const keys = here ? panes : rowKeys(repo);
+          const own = rowWidths.current[repo];
+          const wide = here ? widths : own?.length === keys.length ? own : keys.map(() => 1);
+          return (
+          <div key={r} className={"pane-row" + (zoom && !here ? " hide" : "")} style={zoom ? undefined : { gridTemplateColumns: wide.map((w) => `minmax(0, ${w}fr)`).join(" ") }}>
+          {r > 0 && !zoom && <div className="row-grip" onMouseDown={(e) => dragRow(list, r, e)} onDoubleClick={() => setStack({ ...stack, tall: {} })} />}
+          {keys.map((pk, i) => {
+          const on = here && focus === i;
           const o = open.find((x) => x.key === pk);
           // 열림에 없는 키를 가리키는 칸은 빈 칸으로 그린다 (사용자 이름만 뜬 빈 터미널이 되지 않게)
           const key = o ? pk : null;
           // 왼쪽 목록과 ⌃1–9의 번호: 묶음 안에서 1부터 센다. 일감을 맡은 세션은 번호가 없다
           const num = numIn(groups, key);
           return (
-            <div key={i} className={"pane-slot" + (zoom && focus !== i ? " hide" : "")} ref={(el) => void (paneEls.current[i] = el)}>
-              {i > 0 && !zoom && <div className="grip" onMouseDown={(e) => drag(i, e)} onDoubleClick={() => setWidths(widths.map(() => 1))} />}
+            <div key={i} data-k={key ?? undefined} className={"pane-slot" + (zoom && !on ? " hide" : "")}>
+              {i > 0 && !zoom && <div className="grip" onMouseDown={(e) => (goRow(repo), drag(i, e))} onDoubleClick={() => setWidths(live.current.widths.map(() => 1))} />}
               <Pane
                 common={commonModel(open.map((x) => (x.sessionId ? byId.get(x.sessionId)?.model : undefined)))}
                 termKey={key}
                 num={num > 0 && num < 10 ? num : 0}
-                focused={focus === i}
-                active={!overlay && !(finding && focus === i)}
+                focused={on}
+                active={!overlay && !(finding && on)}
                 label={o?.label ?? ""}
                 cwd={o?.cwd ?? home}
                 session={(() => {
@@ -4355,9 +4489,9 @@ export default function App() {
                   changes: () => key && toggleReview(key),
                 }}
                 state={key && dead.includes(key) ? "dead" : key ? (states[key]?.state ?? "") : ""}
-                info={info && focus === i}
-                onInfoClose={() => (setInfo(false), terms.focus(panes[i] ?? ""))}
-                finding={finding && focus === i}
+                info={info && on}
+                onInfoClose={() => (setInfo(false), terms.focus(key ?? ""))}
+                finding={finding && on}
                 handing={!!key && handing.includes(key)}
                 handed={!!key && !!handed[key]}
                 stemDone={
@@ -4410,9 +4544,12 @@ export default function App() {
                 }
                 onPin={() => key && togglePin(key)}
                 onFindClose={() => setFinding(false)}
-                onFocus={() => setFocus(i)}
+                onFocus={() => (here ? setFocus(i) : key && show(key))}
               />
             </div>
+          );
+          })}
+          </div>
           );
         }); })()}
       </div>

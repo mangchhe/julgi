@@ -213,6 +213,7 @@ export default {
   "\"{0}\": 한도가 풀려서 이어 가게 했다": "\"{0}\": the limit reset, so it was told to continue",
   "\"{0}\"이 한도에 걸려 멈췄다. {1}에 이어 가게 한다": "\"{0}\" stopped on a usage limit. It will be told to continue at {1}",
   "한도에 걸림 · {0}에 이어 감": "Usage limit · continues at {0}",
+  "프로젝트는 {0}행까지 같이 본다. 설정(⌘,)에서 늘릴 수 있다": "Up to {0} projects are shown together. Raise it in Settings (⌘,)",
   "복사했다 · {0}줄": "Copied · {0} lines",
   "복사하지 못했다": "Could not copy",
   "코드를 꺼낼 Claude 세션이 아니다": "This is not a Claude session to copy code from",

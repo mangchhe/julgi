@@ -28,6 +28,9 @@ type Props = {
   loading: boolean;
   current: string | null;
   shown: (string | null)[];
+  /** 화면에 행으로 떠 있는 프로젝트. 위에서부터 */
+  rows: string[];
+  onRow: (repo: string) => void;
   /** 요리대에 오른 세션: 지금 칸과 덮어 둔 다른 레포의 칸. 여기 없는 열린 세션은 흐리게 묶음 맨 아래에 둔다 */
   board: string[];
   /** 내가 ⌘L로 보내고 아직 결과를 안 본 일. 세션 ID → 보낸 때와 글 */
@@ -72,8 +75,8 @@ type Props = {
   onHistory: () => void;
 };
 
-export default function Sidebar({ open, items, threads, byId, states, tasks, changes, pinned, dead, loading, current, shown, board, sent, repoOf, onRepo, onShow, onClose, onOpenSession, onSearch, prOf, prNews, sleepNews, ticketOf, work, onWork, scripts, turn, rules, ruleRuns, crewRows, onCrew, faceBy, onQueue, onRules, onSettings, onHistory }: Props) {
-  const shownOpen = open.find((o) => shown.includes(o.key));
+export default function Sidebar({ open, items, threads, byId, states, tasks, changes, pinned, dead, loading, current, shown, rows, onRow, board, sent, repoOf, onRepo, onShow, onClose, onOpenSession, onSearch, prOf, prNews, sleepNews, ticketOf, work, onWork, scripts, turn, rules, ruleRuns, crewRows, onCrew, faceBy, onQueue, onRules, onSettings, onHistory }: Props) {
+  const shownOpen = open.find((o) => o.key === current) ?? open.find((o) => shown.includes(o.key));
   const repoShown0 = shownOpen ? repoOf(shownOpen) : ""; // 지금 칸에 뜬 레포
   const openIds = new Set(open.map((o) => o.sessionId));
   const cutoff = Date.now() / 1000 - config.recentDays * 86400;
@@ -293,6 +296,11 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
                     {repo.name || tr`기타`}
                     {repo.mine > 0 && <em className="g0"> · {tr`내 차례`} {repo.mine}</em>}
                   </span>
+                  {(rows.includes(repo.name) ? rows.length > 1 : config.maxRows > 1) && (
+                    <button type="button" className="grp-row" tabIndex={-1} onClick={(e) => (e.stopPropagation(), onRow(repo.name))} title={rows.includes(repo.name) ? tr`이 프로젝트의 행을 화면에서 내린다. 세션은 열린 채로 목록에 남는다` : tr`보던 프로젝트는 그대로 두고 아래 행에 같이 띄운다`}>
+                      {rows.includes(repo.name) ? tr`행 닫기` : tr`아래에 보기`}
+                    </button>
+                  )}
                   <span className="n">{repo.n}</span>
                 </div>
               )}

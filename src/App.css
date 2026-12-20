@@ -37,7 +37,15 @@ kbd { font-family: ui-monospace, Menlo, monospace; font-size: 12px; border: 1px 
 .row-x:hover { color: var(--ink); background: var(--bg); }
 
 /* 칸 */
+/* 한 행이 프로젝트 하나다. 행 안에서 칸이 좌우로 나뉜다 */
 .panes { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
+.pane-row { display: grid; min-width: 0; min-height: 0; position: relative; }
+.pane-row + .pane-row { border-top: 1px solid var(--line); }
+.row-grip { position: absolute; left: 0; right: 0; top: -4px; height: 7px; cursor: row-resize; z-index: 6; }
+.row-grip:hover, body.dragging .row-grip:hover { background: var(--accent); opacity: 0.5; }
+.grp-row { display: none; margin-left: auto; padding: 1px 7px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; white-space: nowrap; }
+.grp-row:hover { color: var(--accent); border-color: var(--accent); }
+.grp.repo.go:hover .grp-row { display: block; }
 .pane-slot { min-width: 0; min-height: 0; border-left: 1px solid var(--line); position: relative; }
 .grip { position: absolute; left: -4px; top: 0; bottom: 0; width: 7px; cursor: col-resize; z-index: 5; }
 .grip:hover, body.dragging .grip:hover { background: var(--accent); opacity: 0.5; }
@@ -74,7 +82,8 @@ body.dragging .pane-body { pointer-events: none; }
 .side-foot kbd:first-child { margin-left: 0; }
 .hot { color: var(--wait); font-weight: 600; }
 .dot.dead { background: transparent; border: 1px solid var(--muted); box-sizing: border-box; }
-.panes.zoom { grid-template-columns: minmax(0, 1fr); }
+.panes.zoom .pane-row { grid-template-columns: minmax(0, 1fr); }
+.pane-row.hide { display: none; }
 .pane-slot.hide { display: none; }
 .panes.zoom .pane-slot { border-left: 0; }
 .pane-right { margin-left: auto; display: flex; gap: 8px; flex: none; padding-left: 8px; }
@@ -584,7 +593,7 @@ body.dragging .pane-body { pointer-events: none; }
 .panel-btn:hover { color: var(--ink); background: var(--bg); border-color: var(--line); }
 .panel-btn.on { color: var(--accent); }
 .side-show { position: absolute; left: 6px; top: 2px; transform: none; z-index: 6; padding: 0; background: none; border-color: transparent; border-radius: 5px; }
-.app.no-side .pane-slot:first-child .pane-head { padding-left: 38px; }
+.app.no-side .pane-row:first-child .pane-slot:first-child .pane-head { padding-left: 38px; }
 .rv-main.no-hist { grid-template-columns: minmax(170px, 250px) minmax(0, 1fr); }
 .rv-turns { justify-content: flex-end; }
 
@@ -600,7 +609,7 @@ body.dragging .pane-body { pointer-events: none; }
 /* 창 맨 윗줄: 제목 줄을 앱이 그린다. 신호등 단추 자리(78px)를 비우고 그 옆에 칸 단추를 둔다 */
 .app { grid-template-rows: 30px minmax(0, 1fr); }
 .topbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 78px; background: var(--surface); border-bottom: 1px solid var(--line); user-select: none; -webkit-user-select: none; }
-.app.no-side .pane-slot:first-child .pane-head { padding-left: 10px; }
+.app.no-side .pane-row:first-child .pane-slot:first-child .pane-head { padding-left: 10px; }
 
 /* 깃 탭: 기준 → 개발·배포 브랜치가 얼마나 벌어졌는지 */
 .gt-row { grid-template-columns: minmax(140px, 1fr) 90px minmax(260px, 2.6fr) minmax(110px, 0.9fr) minmax(150px, 1.3fr); }
