@@ -100,6 +100,11 @@ const configLoaded = (() => {
 type Layout = { open: Open[]; panes: (string | null)[]; widths?: number[]; pinned?: string[]; focus: number; fontSize: number; sidebar: boolean; /** 레포마다 마지막에 보던 칸(덮어 둔 요리대) */ boards?: Record<string, string[]>; /** 위아래로 쌓아 보는 프로젝트 */ stack?: Stack };
 /** 화면에 쌓은 행. rows는 위에서부터의 레포, at은 지금 행의 자리(그 자리의 레포는 늘 지금 칸의 레포로 본다), tall은 레포마다 행 높이 비율 */
 type Stack = { rows: string[]; at: number; tall: Record<string, number> };
+/** 격자의 fr 비율. 합이 1보다 작으면 격자가 그만큼만 차므로 합이 1이 되게 나눈다 */
+const fill = (sizes: number[]) => {
+  const sum = sizes.reduce((a, b) => a + b, 0);
+  return sum > 0 && sum < 1 ? sizes.map((x) => x / sum) : sizes;
+};
 
 /** 세션 목록이 달라졌는지 가리는 표시: 세션마다 바뀌면 달라지는 값들과 일감 목록 */
 const ledgerSig = (l: Ledger) => l.sessions.map((x) => `${x.id}:${x.mtime}:${x.size}:${x.tokens}:${x.model}:${x.title}:${x.branch}`).join("|") + "#" + JSON.stringify(l.works);
@@ -4441,7 +4446,7 @@ export default function App() {
       <div
         className={"panes" + (zoom ? " zoom" : "")}
         ref={panesEl}
-        style={zoom ? undefined : { gridTemplateRows: rowList().map((r) => `minmax(0, ${stack.tall[r] ?? 1}fr)`).join(" ") }}
+        style={zoom ? undefined : { gridTemplateRows: fill(rowList().map((r) => stack.tall[r] ?? 1)).map((t) => `minmax(0, ${t}fr)`).join(" ") }}
       >
         {(() => { const groups = openGroups(open, tasks, repoOfOpen, boardKeys(panes), rankBy(states, prNews, dead, sent)); const now = repoNow(); return rowList().map((repo, r, list) => {
           const here = repo === now;
@@ -4449,7 +4454,7 @@ export default function App() {
           const own = rowWidths.current[repo];
           const wide = here ? widths : own?.length === keys.length ? own : keys.map(() => 1);
           return (
-          <div key={r} className={"pane-row" + (zoom && !here ? " hide" : "")} style={zoom ? undefined : { gridTemplateColumns: wide.map((w) => `minmax(0, ${w}fr)`).join(" ") }}>
+          <div key={r} className={"pane-row" + (zoom && !here ? " hide" : "")} style={zoom ? undefined : { gridTemplateColumns: fill(wide).map((w) => `minmax(0, ${w}fr)`).join(" ") }}>
           {r > 0 && !zoom && <div className="row-grip" onMouseDown={(e) => dragRow(list, r, e)} onDoubleClick={() => setStack({ ...stack, tall: {} })} />}
           {keys.map((pk, i) => {
           const on = here && focus === i;
