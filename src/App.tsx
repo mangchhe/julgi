@@ -483,7 +483,7 @@ export default function App() {
   topicsRef.current = topics;
   const [progress, setProgress] = useState<Record<string, Progress>>({}); // 줄기 id(없으면 세션 id) → 어디까지 왔나
   // 답을 끝낸 세션마다 "내가 할 일이 있나"를 판정해 둔 것. 열쇠는 세션 id, since가 같을 때만 그 답의 판정이다
-  const triaged = useRef<Record<string, { since: number; need: boolean; why: string }>>({});
+  const triaged = useRef<Record<string, { since: number; need: boolean; why: string; /** 판정하지 못해 내 차례로 둔 것 */ failed?: boolean }>>({});
   const triaging = useRef(new Map<string, number>()); // 판정하는 중인 세션 → 시작한 때
   const longRunTold = useRef<Record<string, number>>({}); // 오래 돈다고 이미 알린 차례(since)
   const progressRef = useRef(progress);
@@ -1381,7 +1381,7 @@ export default function App() {
   const triage = async (sessionId: string, since: number) => {
     if (triaging.current.has(sessionId)) return;
     triaging.current.set(sessionId, Date.now());
-    let verdict = { since, need: true, why: "" };
+    let verdict: (typeof triaged.current)[string] = { since, need: true, why: tr("판정 못 함"), failed: true };
     let bot: Rule | undefined;
     const active = rulesRef.current.filter((b) => b.on && b.when.trim() && b.say.trim());
     try {
@@ -1394,12 +1394,17 @@ export default function App() {
           models.map(async (model) => {
             const group = active.filter((b) => (b.model || base) === model);
             // 물음은 대개 답의 끝에 있다
-            const raw = (await invoke<string | null>("route_ask", { system: TRIAGE_SYSTEM, prompt: triagePrompt(pair[0], pair[1], group.map((b) => b.when)), model }).catch(() => null)) ?? "";
-            const got = parseTriage(raw);
+            const judge = async () => parseTriage((await invoke<string | null>("route_ask", { system: TRIAGE_SYSTEM, prompt: triagePrompt(pair[0], pair[1], group.map((b) => b.when)), model }).catch(() => null)) ?? "");
+            let got = await judge();
+            // 한도나 네트워크로 잠깐 안 된 것일 수 있다. 한 번만 다시 묻는다
+            if (!got.ok) {
+              await new Promise((r) => setTimeout(r, 3000));
+              got = await judge();
+            }
             return { got, hit: group[got.bot - 1] };
           }),
         );
-        verdict = { since, need: answers[0].got.need, why: answers[0].got.why };
+        if (answers[0].got.ok) verdict = { since, need: answers[0].got.need, why: answers[0].got.why };
         // 여러 봇이 맞았으면 목록에서 위에 있는 봇이 답한다
         bot = active.find((b) => answers.some((a) => a.hit === b));
       }
@@ -1411,7 +1416,7 @@ export default function App() {
     const streak = bot ? (goStreak.current[sessionId] ?? 0) : 0;
     if (bot && key && streak < 3) {
       goStreak.current[sessionId] = streak + 1;
-      verdict = { ...verdict, need: false };
+      verdict = { since, need: false, why: verdict.failed ? "" : verdict.why };
       terms.submitWhenClear(key, bot.say);
       record("대신 답함", tr`규칙 "${bot.name || bot.job}" → "${nameOf(key).slice(0, 40)}": ${bot.say.slice(0, 60)}`, sessionId); // i18n-ok
       saveRules(rulesRef.current.map((b) => (b.id === bot.id ? { ...b, runs: b.runs + 1 } : b)));
@@ -1806,10 +1811,60 @@ export default function App() {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+  /** 터미널 안에서 옮겨 간 세션들: 띄울 때의 ID → 지금 ID. 세션의 julgi 명령은 띄울 때의 ID를 계속 댄다 */
+  const movedTo = useRef<Record<string, string>>({});
+  /**
+   * 터미널의 claude가 다른 세션으로 옮겨 갔다(/branch, /clear, /resume). 탭과 칸은 그대로 두고 가리키는 세션만 바꾼다.
+   * 그러지 않으면 폰의 답, 내 차례 판정, 요약이 옛 대화를 계속 읽는다
+   */
+  const follow = async (o: Open, id: string) => {
+    const from = o.sessionId!;
+    const [was, key] = [o.key, "c:" + id];
+    const busy = () => live.current.handing.includes(was) || live.current.open.some((x) => x.key === key || x.sessionId === id) || tasksRef.current.some((t) => (t.session === from || t.lead === from) && (t.status === "대기" || t.status === "하는 중")); // i18n-ok
+    if (!was.startsWith("c:") || busy()) return;
+    const forked = await invoke<boolean | null>("session_moved", { id, from }).catch(() => null);
+    if (forked === null || busy() || !live.current.open.some((x) => x.key === was && x.sessionId === from)) return;
+    if (!terms.rekey(was, key, resumeCommand(id))) return;
+    const name = nameOf(was);
+    const swap = <K extends string | null>(k: K) => (k === was ? key : k);
+    const move = <T,>(map: Record<string, T>) => {
+      if (!(was in map)) return map;
+      const { [was]: value, ...rest } = map;
+      return { ...rest, [key]: value };
+    };
+    for (const ref of [seen, shownAt, focusedAt, limitRead, longRunTold]) ref.current = move(ref.current);
+    limits.current = move(limits.current);
+    rawStates.current = move(rawStates.current);
+    lastStates.current = move(lastStates.current);
+    previous.current = previous.current.map(swap);
+    for (const [repo, keys] of Object.entries(repoPanes.current)) repoPanes.current[repo] = keys.map(swap);
+    const cur = live.current;
+    cur.open = cur.open.map((x) => (x.key === was ? { ...x, key, sessionId: id } : x));
+    cur.panes = cur.panes.map(swap);
+    cur.pinned = cur.pinned.map(swap);
+    cur.states = move(cur.states);
+    setOpen((list) => list.map((x) => (x.key === was ? { ...x, key, sessionId: id } : x)));
+    setPanes((list) => list.map(swap));
+    setPinned((list) => list.map(swap));
+    setDead((list) => list.map(swap));
+    setStates(move);
+    setLooked(move);
+    setPrNews(move);
+    movedTo.current = { ...Object.fromEntries(Object.entries(movedTo.current).map(([a, b]) => [a, b === from ? id : b])), [from]: id };
+    if (isAuto(from)) {
+      markAuto(id);
+      void invoke("data_write", { name: "auto-sessions.json", text: JSON.stringify(autoList()) });
+    }
+    // 갈라져 나온 대화는 같은 줄기의 일이다. /clear나 /resume으로 간 것은 다른 일이라 잇지 않는다
+    const thread = cur.threads.find((t) => t.sessions.includes(from));
+    if (forked && thread && !cur.threads.some((t) => t.sessions.includes(id))) saveThreads(cur.threads.map((t) => (t === thread ? { ...t, sessions: [...t.sessions, id] } : t)));
+    record("갈래", tr`"${name}" 터미널이 다른 세션으로 옮겨 가서 따라감`, id); // i18n-ok
+  };
   /** 세션이 julgi 명령으로 남긴 부탁을 처리한다 */
   const serve = (requests: string[]) => {
     for (const request of requests) {
-      const [cmd, sessionId, target, ...rest] = request.split("\n");
+      const [cmd, by, target, ...rest] = request.split("\n");
+      const sessionId = live.current.open.some((o) => o.sessionId === by) ? by : (movedTo.current[by] ?? by);
       const body = rest.join("\n").trim();
       const key = "c:" + sessionId;
       const from = nameOf(key);
@@ -1860,6 +1915,11 @@ export default function App() {
           deliver(target, body);
           record("답함", tr`폰에서 "${nameOf(target)}"에 답함: ${body.slice(0, 80)}`, open.find((o) => o.key === target)?.sessionId); // i18n-ok
         }
+      } else if (cmd === "seen" && body && sessionId === "phone") {
+        // 폰에서 읽은 답. 그새 새 답이 왔으면 그 답은 아직 안 본 것이다
+        const items = JSON.parse(body) as [string, number][];
+        for (const [key, since] of items) if (live.current.states[key]?.state === "wait" && live.current.states[key].since === since) sawReply(key, since);
+        if (items.length > 1) record("읽음", tr`폰에서 지난 답 ${items.length}개를 읽음으로`); // i18n-ok
       } else if (cmd === "event" && sessionId === "ext" && target.trim()) {
         // 바깥 도구가 `julgi event <이름> "제목"`으로 넣은 일. 그 이름을 기다리는 봇을 깨운다
         const [title, ...text] = body.split("\n");
@@ -2075,11 +2135,15 @@ export default function App() {
   const [usageWhy, setUsageWhy] = useState("");
   const [loadOpen, setLoadOpen] = useState(false);
   const readLoad = () =>
-    void invoke<Record<string, [number, number]>>("term_load").then((raw) => {
+    void invoke<Record<string, [number, number, ([string, number] | null)?]>>("term_load").then((raw) => {
       const rows: Record<string, [number, number]> = {};
       for (const o of live.current.open) {
         const hit = raw[String(terms.idOf(o.key))];
-        if (hit) rows[o.key] = hit;
+        if (!hit) continue;
+        rows[o.key] = [hit[0], hit[1]];
+        // 이 터미널을 띄우기 전에 적힌 것은 같은 번호를 쓰던 옛 프로세스의 것이다
+        const [id, at] = hit[2] ?? ["", 0];
+        if (id && o.sessionId && id !== o.sessionId && at >= Date.now() - terms.age(o.key) - 5000) void actions.current.follow(o, id);
       }
       loadRef.current = { ...loadRef.current, at: Date.now(), rows };
       setLoad(rows);
@@ -2128,7 +2192,7 @@ export default function App() {
       .map((o) => {
         const st = states[o.key];
         const ch = changesRef.current[o.cwd];
-        return { key: o.key, id: o.sessionId, pty: terms.idOf(o.key), now: st?.state === "run" || st?.state === "hold" ? terms.nowOf(o.key) : "", name: nameOf(o.key), repo: repoOfOpen(o), said: (live.current.byId.get(o.sessionId ?? "")?.said_at ?? 0) * 1000, state: st?.state ?? "", label: STATE_LABEL[st?.state ?? ""] ?? tr("열려 있음"), since: st?.since ?? 0, why: (limits.current[o.key] && tr`한도에 걸림 · ${clock(limits.current[o.key].at)}에 이어 감`) || (o.sessionId && triaged.current[o.sessionId]?.since === st?.since && triaged.current[o.sessionId]?.why) || "", changed: ch && ch.by === o.sessionId && ch.files ? tr`파일 ${ch.files} +${ch.adds} −${ch.dels}` : "", dir: dirOf(o), model: modelName(live.current.byId.get(o.sessionId ?? "")?.model), choices: st?.state === "ask" ? choicesOf(terms.text(o.key, 30)) : [], chain: live.current.threads.find((t) => t.sessions.includes(o.sessionId!))?.sessions.filter((id) => id !== o.sessionId).slice(-3) ?? [], progress: progressRef.current[live.current.threads.find((t) => t.sessions.includes(o.sessionId!))?.id ?? o.sessionId!], pr: (() => { const t = prOfSession(o.sessionId); return t ? { ...t, url: prUrl(t) } : undefined; })() };
+        return { key: o.key, id: o.sessionId, pty: terms.idOf(o.key), now: st?.state === "run" || st?.state === "hold" ? terms.nowOf(o.key) : "", name: nameOf(o.key), repo: repoOfOpen(o), said: (live.current.byId.get(o.sessionId ?? "")?.said_at ?? 0) * 1000, state: st?.state ?? "", label: STATE_LABEL[st?.state ?? ""] ?? tr("열려 있음"), since: st?.since ?? 0, seen: st?.state === "wait" && looked[o.key] === st.since, unsure: !!o.sessionId && triaged.current[o.sessionId]?.since === st?.since && !!triaged.current[o.sessionId]?.failed, why: (limits.current[o.key] && tr`한도에 걸림 · ${clock(limits.current[o.key].at)}에 이어 감`) || (o.sessionId && triaged.current[o.sessionId]?.since === st?.since && triaged.current[o.sessionId]?.why) || "", changed: ch && ch.by === o.sessionId && ch.files ? tr`파일 ${ch.files} +${ch.adds} −${ch.dels}` : "", dir: dirOf(o), model: modelName(live.current.byId.get(o.sessionId ?? "")?.model), choices: st?.state === "ask" ? choicesOf(terms.text(o.key, 30)) : [], chain: live.current.threads.find((t) => t.sessions.includes(o.sessionId!))?.sessions.filter((id) => id !== o.sessionId).slice(-3) ?? [], progress: progressRef.current[live.current.threads.find((t) => t.sessions.includes(o.sessionId!))?.id ?? o.sessionId!], pr: (() => { const t = prOfSession(o.sessionId); return t ? { ...t, url: prUrl(t) } : undefined; })() };
       })
       .sort((a, b) => a.since - b.since);
     // 잠든 최근 세션: 폰에서 깨워 이어 할 수 있게. 폰에서 프로젝트별로 골라 보므로 레포마다 몇 개씩 넘긴다. 한 레포가 자리를 다 차지하지 않게
@@ -3497,8 +3561,8 @@ export default function App() {
     setCopies(blocks);
     setOverlay("copy");
   };
-  const actions = useRef({ nameOf, copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, shownKeys, step, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, resumeHandoffs, openSql });
-  actions.current = { nameOf, copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, shownKeys, step, close, sleep, requestQuit, handoff, fork, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, resumeHandoffs, openSql };
+  const actions = useRef({ nameOf, copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, shownKeys, step, close, sleep, requestQuit, handoff, fork, follow, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, resumeHandoffs, openSql });
+  actions.current = { nameOf, copyCode, copyBlock, wakeBot, raise, readUsage, publishRemote, say, dispatch, show, shownKeys, step, close, sleep, requestQuit, handoff, fork, follow, exited, newSession, newShell, nextWaiting, fixCi, openTerm, resize, split, unsplit, finishThread, move, togglePin, tend, triage, serve, record, confirmClose, toggleReview, prNotice, askNotice, mineNotice, sleepNotice, wake, ticketNotice, ticketOffer, checkEnded, resumeHandoffs, openSql };
 
   /** 세션이 남긴 링크 가운데 마지막 PR */
   const prOfSession = (id?: string) => {

@@ -290,4 +290,7 @@ export default {
   "\"{0}\" · {1}일 넘게 안 써서 목록에서 뺌": "\"{0}\" · unused for over {1} days, removed from the list",
   "\"{0}\"에 볼 것이 있다": "\"{0}\" has something for you",
   "가서 보기": "Go there",
+  "판정 못 함": "Could not judge",
+  "\"{0}\" 터미널이 다른 세션으로 옮겨 가서 따라감": "The terminal of \"{0}\" moved to another session, so Julgi followed it",
+  "폰에서 지난 답 {0}개를 읽음으로": "Marked {0} older replies as read from the phone",
 } as Record<string, string>;

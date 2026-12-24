@@ -225,6 +225,7 @@ h2.mine { color: var(--wait); }
 .attach { flex: none; width: 34px; height: 38px; margin-left: -9px; color: var(--muted); display: grid; place-items: center; }
 .attach svg { width: 22px; height: 22px; }
 .quick button.more { color: var(--muted); }
+.slept .clear { color: var(--accent); font-size: 14px; font-weight: 600; padding: 4px 2px 10px; min-height: 36px; }
 .projects { display: flex; gap: 7px; overflow-x: auto; margin: 0 -18px; padding: 4px 18px 6px; scrollbar-width: none; }
 .projects::-webkit-scrollbar { display: none; }
 .projects .chip { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 7px 14px; }
@@ -347,6 +348,7 @@ const $ = (id) => document.getElementById(id);
 // 글의 언어: 폰의 언어가 한국어면 한국어, 아니면 영어. 한국어 글이 원문이고 사전의 열쇠다. 값의 자리는 {0}
 const KO = /^ko/i.test(navigator.language || "");
 const EN = {
+  "답함": "Replied", "판정 못 함": "Could not judge", "지난 답함 {0}": "Older replies {0}", "모두 읽음": "Mark all read",
   "뒤로": "Back", "이 맥": "This Mac", "연결됨": "Connected", "연결 끊김": "Offline",
   "홈": "Home", "세션": "Sessions", "한 일": "Activity", "새 일": "New task", "닫기": "Close",
   "답 쓰기": "Write a reply", "이 세션에 보낼 답": "Reply to send to this session", "보내기": "Send",
@@ -408,14 +410,26 @@ const sentTo = (s) => !!sent && sent.key === s.key;
 /** go: 누르면 그 세션으로 간다. 다른 세션이 나를 부를 때 쓴다 */
 let toastGo = "";
 const toast = (text, go) => { toastGo = go || ""; $("toast").textContent = text; $("toast").classList.toggle("call", !!go); $("toast").hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => ($("toast").hidden = true), go ? 6000 : 2200); };
-const mine = (s) => s.state === "wait" || s.state === "ask";
+/** 폰에서 막 읽은 답(세션 열쇠|답이 끝난 때). 맥이 알아채기 전에도 바로 내려 보인다 */
+const readHere = new Set();
+const unread = (s) => s.state === "wait" && !s.seen && !readHere.has(s.key + "|" + s.since);
+/** 하루 넘게 안 읽은 답. 내 차례로 세지 않고 홈 맨 아래에 접어 둔다 */
+const stale = (s) => unread(s) && Date.now() - s.since > 864e5;
+/** 내 차례: 허락을 묻는 것은 읽어도 풀리지 않아 늘 든다. 답은 안 읽은 하루 안의 것만 */
+const mine = (s) => s.state === "ask" || (unread(s) && !stale(s));
+function markRead(list) {
+  const fresh = list.filter(unread);
+  if (!fresh.length) return;
+  for (const s of fresh) readHere.add(s.key + "|" + s.since);
+  api("/api/seen", { items: fresh.map((s) => [s.key, s.since]) }).catch(() => { for (const s of fresh) readHere.delete(s.key + "|" + s.since); });
+}
 const busy = (s) => s.state === "run" || s.state === "hold";
 const kindOf = (s) => (mine(s) ? "mine" : busy(s) ? "run" : "");
 const CHEV = '<svg class="chev" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 4 6 6-6 6"/></svg>';
 const QUICK = [T("응, 진행해"), T("계속해"), T("아니, 멈춰"), T("다시 설명해 줘")];
 const metaOf = (s, bare) => [bare ? "" : s.repo, s.since || s.said ? ago(s.since || s.said) : "", s.changed].filter(Boolean).join(" · ");
 /** 상태 딱지는 볼 일이 있을 때만: 내 차례와 일하는 중. 그 밖은 점과 시각으로 충분하다 */
-const pill = (s) => (kindOf(s) ? el("span", "pill " + kindOf(s), s.state === "ask" ? T("확인이 필요함") : s.label || T("열려 있음")) : document.createTextNode(""));
+const pill = (s) => (kindOf(s) ? el("span", "pill " + kindOf(s), s.state === "ask" ? T("확인이 필요함") : s.label || T("열려 있음")) : s.state === "wait" ? el("span", "pill", T("답함")) : document.createTextNode(""));
 /** 고르기(권한 묻기 따위)를 단추로. 누를 때 본 고르기를 함께 보내서, 그새 물음이 바뀌었으면 맥이 받지 않는다 */
 const choiceSig = (s) => (s.choices || []).map((c) => c.label).join("|");
 const choose = (s, c) => api("/api/press", { pty: s.pty, key: String(c.n), sig: choiceSig(s) }).then(() => toast(T("골랐다: {0}", c.label.slice(0, 24))), (code) => toast(code === 409 ? T("물음이 바뀌었다. 다시 본다") : T("보내지 못했다"))).finally(pull);
@@ -676,6 +690,8 @@ function paintStem(s) {
   for (const [name, text, cls] of [[T("목표"), p.goal, ""], [T("한 것"), p.done, ""], [T("남은 것"), p.left, ""], [T("막힌 것"), p.blocked, "stuck"]]) if (text) dl.append(el("dt", cls, name), el("dd", "", text.replace(/`/g, "")));
   box.replaceChildren(sum, dl);
 }
+/** 답을 화면에 그린 세션과 그 답. 읽은 것으로 칠 때 본다 */
+let replyShown = "";
 function loadReply(s) {
   const stamp = `${s.key}|${s.state}|${s.since}`;
   // 일하는 동안 지난 답을 띄워 두면 새 답처럼 보인다. 끝나면 그때 읽는다
@@ -690,7 +706,7 @@ function loadReply(s) {
   api("/api/reply?id=" + encodeURIComponent(s.id)).then(({ text }) => {
     if (picked !== s.key) return;
     if (!text) { box.className = "bubble note"; box.textContent = busy(s) ? T("일하는 중이다. 답이 오면 여기에 뜬다.") : T("마지막 답을 읽지 못했다."); return; }
-    paintReply(text);
+    paintReply(text); replyShown = stamp;
     window.scrollTo(0, document.body.scrollHeight);
   }, () => { shownFor = ""; if (first) { box.className = "bubble note"; box.textContent = T("읽지 못했다."); } });
 }
@@ -790,6 +806,7 @@ const section = (title, cls, rows, make) => {
   const card = el("div", "card"); card.append(...rows.map(make));
   return [head, card];
 };
+let oldsOpen = false;
 function paintHome() {
   const all = state.sessions, waiting = all.filter(mine), running = all.filter(busy);
   // 맨 위 한 줄: 나를 기다리는 수와 일하는 수. 볼 것은 바로 아래 카드들이다
@@ -817,8 +834,8 @@ function paintHome() {
   nodes.push(...section(T("내 차례"), "mine", waiting, (s) => {
     const b = el("div", "need"); b.setAttribute("role", "button"); b.tabIndex = 0;
     const name = el("div", "name"); name.append(el("b", "", s.name)); name.insertAdjacentHTML("beforeend", CHEV);
-    b.append(name, el("div", "meta", [s.state === "ask" ? T("확인이 필요함") : T("답을 기다림"), metaOf(s)].join(" · ")));
-    if (s.why) b.append(el("div", "why", s.why));
+    b.append(name, el("div", "meta", [s.state === "ask" ? T("확인이 필요함") : T("답을 기다림"), metaOf(s), s.unsure ? T("판정 못 함") : ""].filter(Boolean).join(" · ")));
+    if (s.why && !s.unsure) b.append(el("div", "why", s.why));
     // 세션이 마지막에 한 말 두 줄. 열지 않고도 무엇을 묻는지 안다
     else { const said = el("div", "said"); fillSaid(s, said); b.append(said); }
     if (s.choices && s.choices.length) b.append(optsOf(s, "opts"));
@@ -827,10 +844,20 @@ function paintHome() {
   }));
   nodes.push(...section(T("일하는 중"), "", running, rowOf));
   // 맥의 왼쪽 위 "최근 작업"과 같은 차례: 프로젝트를 가리지 않고 내가 마지막으로 말을 건 순서. 위에 이미 나온 것은 뺀다
-  const recent = all.filter((x) => !mine(x) && !busy(x) && x.said).sort((a, b) => b.said - a.said).slice(0, state.recent ?? 4);
+  const recent = all.filter((x) => !mine(x) && !busy(x) && !stale(x) && x.said).sort((a, b) => b.said - a.said).slice(0, state.recent ?? 4);
   nodes.push(...section(T("최근 작업"), "", recent, rowOf));
   if (!all.length) { const none = el("div", "empty"); none.append(el("b", "", T("열려 있는 세션이 없다")), document.createTextNode(T("새 일을 던지면 맥에서 세션이 열린다."))); nodes.push(none); }
   else if (!waiting.length && !running.length && !recent.length) nodes.push(el("div", "empty", T("세션이 물음을 남기면 여기에 올라온다.")));
+  const olds = all.filter(stale).sort((a, b) => b.since - a.since);
+  if (olds.length) {
+    const d = el("details", "slept"), sum = el("summary"), card = el("div", "card");
+    sum.append(el("h2", "", T("지난 답함 {0}", olds.length)));
+    const clear = el("button", "clear", T("모두 읽음")); clear.type = "button";
+    clear.addEventListener("click", () => { markRead(olds); paint(); });
+    card.append(...olds.map((s) => rowOf(s)));
+    d.append(sum, clear, card); d.open = oldsOpen; d.addEventListener("toggle", () => (oldsOpen = d.open));
+    tail.push(d);
+  }
   $("home").replaceChildren(...nodes, ...tail);
 }
 /** 내 차례 카드의 답 미리보기. 답이 바뀔 때(since)만 다시 받는다 */
@@ -1021,8 +1048,10 @@ function paint() {
     $("one-now").hidden = !(s && busy(s) && s.now); $("one-now").dataset.label = T("지금 화면"); $("one-now").textContent = (s && s.now) || "";
     $("past").hidden = $("past").hidden || !s; $("stem").hidden = $("stem").hidden || !s;
     if (s) { paintStem(s); loadPast(s); paintPast(s); loadReply(s); loadSteps(s); }
+    // 답이 눈앞에 그려졌으면 읽은 것이다. 폰을 덮어 둔 동안 온 답은 다시 볼 때 친다
+    if (s && !document.hidden && replyShown === `${s.key}|${s.state}|${s.since}`) markRead([s]);
   } else {
-    const sig = JSON.stringify([view, chosen, replies, state.sessions.map(({ now, ...rest }) => rest), state.sleeping, state.usage, state.ruleRuns, state.recent, state.acts && state.acts[0], Math.floor(Date.now() / 60000)]);
+    const sig = JSON.stringify([view, chosen, replies, readHere.size, state.sessions.map(({ now, ...rest }) => rest), state.sleeping, state.usage, state.ruleRuns, state.recent, state.acts && state.acts[0], Math.floor(Date.now() / 60000)]);
     if ($(view).dataset.sig === sig) return;
     $(view).dataset.sig = sig;
     if (view === "home") paintHome();
@@ -1054,7 +1083,12 @@ function paintSpaces() {
 }
 let calledBefore = null;
 const pull = () => api("/api/state").then((s) => {
-  delete $("banner").dataset.auth; if (s && s.sessions) state = s;
+  delete $("banner").dataset.auth;
+  // 맥의 터미널이 다른 세션으로 옮겨 가면(/branch 등) 열쇠가 바뀐다. 보던 터미널을 따라간다
+  const was = view === "one" && state && state.sessions.find((x) => x.key === picked);
+  if (s && s.sessions) state = s;
+  const now = was && was.pty != null && !state.sessions.some((x) => x.key === picked) && state.sessions.find((x) => x.pty === was.pty);
+  if (now) { store.set("draft:" + now.key, $("answer-text").value); hop(now.key); }
   paintSpaces();
   // 새로 내 차례가 된 세션을 알린다. 처음 받은 상태는 알리지 않는다. 보고 있는 세션은 이미 눈앞이다
   if (state && state.sessions) {

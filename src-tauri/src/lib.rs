@@ -207,9 +207,10 @@ fn pty_kill(state: State<Ptys>, id: u32) {
 }
 
 /// 살아 있는 터미널마다 훅이 적어 둔 상태와 그 시각. 훅이 없는 터미널(셸)은 빠진다.
-/// 터미널마다 그 안에서 도는 프로세스 전부(셸, claude, 그 자식들)가 쓰는 메모리(KB)와 CPU(%)
+/// 터미널마다 그 안에서 도는 프로세스 전부(셸, claude, 그 자식들)가 쓰는 메모리(KB)와 CPU(%),
+/// 그리고 그 안의 claude가 지금 쓰는 세션과 그것이 뜬 때
 #[tauri::command(async)]
-fn term_load(state: State<Ptys>) -> HashMap<u32, (u64, f32)> {
+fn term_load(state: State<Ptys>) -> HashMap<u32, (u64, f32, Option<(String, u64)>)> {
     let roots: Vec<(u32, u32)> = state.0.lock().unwrap().iter().filter_map(|(id, s)| Some((*id, s.child.process_id()?))).collect();
     let Ok(out) = std::process::Command::new("ps").args(["-axo", "pid=,ppid=,rss=,pcpu="]).output() else { return HashMap::new() };
     // pid → (부모, 메모리, CPU)
@@ -228,15 +229,18 @@ fn term_load(state: State<Ptys>) -> HashMap<u32, (u64, f32)> {
     let mut out = HashMap::new();
     for (id, root) in roots {
         let (mut rss, mut cpu) = (0u64, 0f32);
+        let mut live = None;
         let mut stack = vec![root];
         while let Some(pid) = stack.pop() {
             if let Some((_, r, c)) = rows.get(&pid) {
                 rss += r;
                 cpu += c;
             }
+            // 부모를 먼저 보므로 처음 찾은 것이 터미널의 claude다. 그것이 띄운 claude는 그 아래에 있다
+            live = live.or_else(|| ledger::live_session(pid));
             stack.extend(kids.get(&pid).into_iter().flatten().copied());
         }
-        out.insert(id, (rss, cpu));
+        out.insert(id, (rss, cpu, live));
     }
     out
 }
@@ -989,7 +993,7 @@ pub fn run() {
         })
         .manage(Ptys::default())
         .invoke_handler(tauri::generate_handler![lang::set_lang, pty_spawn, pty_write, pty_resize, pty_kill, clipboard_paste, dictate, term_states, log_line, env_flag, home_dir, layout_load, layout_save, handoff_write, config_load, sessions_elsewhere,
-            session_kill_elsewhere, app_exit, app_restart, sql_ledgers, data_read, data_write, data_append, data_remove, brain_load, notify, set_hotkey, repo_peek, repo_refs, repo_sync, git_siblings, route_ask, memory_load, inbox_take, default_dir, dirs_exist, path_find, path_open_with, file_read, project_make, ledger::last_reply, ledger::reply_after, ledger::sessions_with, ledger::recent_replies, ledger::last_exchange, ledger::turn_tools, ledger::session_workdir, ledger::ledger_scan, remote::remote_start, remote::remote_stop, remote::remote_publish, remote::remote_reclaim, remote::spaces_find, usage::claude_usage, usage::codex_usage, usage::accounts, usage::claude_models, datadog::dd_connect, datadog::dd_disconnect, datadog::dd_alerts, jira::jira_connect, jira::jira_disconnect, jira::jira_me, jira::jira_search, jira::jira_mine, jira::jira_sprint, jira::jira_projects, jira::jira_statuses, jira::jira_view, jira::jira_image, ci::ci_runs, ci::ci_jobs, ci::ci_log, argo::argo_status, argo::argo_logout, argo::argo_apps, argo::argo_app, argo::argo_reach, argo::argo_trail, jira::jira_transitions, jira::jira_transition, jira::jira_comment, tokens::token_usage, github::gh_status, github::glab_status, github::pr_view, github::pr_diff, github::pr_comments, github::repo_slug, github::pr_status, github::pr_review_requests, github::pr_mine, github::pr_list, github::pr_comment, github::pr_line_comment, github::pr_reply, github::pr_review, github::pr_merge, github::pr_close, github::pr_reopen, term_load, habits::habits, habits::corrections, skills::skill_usage, skills::skills_list, skills::skill_apply, skills::skill_retire, work::worktree_add, work::worktree_drop, work::repo_changes, work::repo_stat, work::repo_has, work::repo_snapshot, work::repo_diff, work::repo_moved, work::repo_key, work::repo_state, work::repo_mrs, work::repo_commits, work::commit_message])
+            session_kill_elsewhere, app_exit, app_restart, sql_ledgers, data_read, data_write, data_append, data_remove, brain_load, notify, set_hotkey, repo_peek, repo_refs, repo_sync, git_siblings, route_ask, memory_load, inbox_take, default_dir, dirs_exist, path_find, path_open_with, file_read, project_make, ledger::last_reply, ledger::reply_after, ledger::sessions_with, ledger::recent_replies, ledger::last_exchange, ledger::session_moved, ledger::turn_tools, ledger::session_workdir, ledger::ledger_scan, remote::remote_start, remote::remote_stop, remote::remote_publish, remote::remote_reclaim, remote::spaces_find, usage::claude_usage, usage::codex_usage, usage::accounts, usage::claude_models, datadog::dd_connect, datadog::dd_disconnect, datadog::dd_alerts, jira::jira_connect, jira::jira_disconnect, jira::jira_me, jira::jira_search, jira::jira_mine, jira::jira_sprint, jira::jira_projects, jira::jira_statuses, jira::jira_view, jira::jira_image, ci::ci_runs, ci::ci_jobs, ci::ci_log, argo::argo_status, argo::argo_logout, argo::argo_apps, argo::argo_app, argo::argo_reach, argo::argo_trail, jira::jira_transitions, jira::jira_transition, jira::jira_comment, tokens::token_usage, github::gh_status, github::glab_status, github::pr_view, github::pr_diff, github::pr_comments, github::repo_slug, github::pr_status, github::pr_review_requests, github::pr_mine, github::pr_list, github::pr_comment, github::pr_line_comment, github::pr_reply, github::pr_review, github::pr_merge, github::pr_close, github::pr_reopen, term_load, habits::habits, habits::corrections, skills::skill_usage, skills::skills_list, skills::skill_apply, skills::skill_retire, work::worktree_add, work::worktree_drop, work::repo_changes, work::repo_stat, work::repo_has, work::repo_snapshot, work::repo_diff, work::repo_moved, work::repo_key, work::repo_state, work::repo_mrs, work::repo_commits, work::commit_message])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|app, event| {

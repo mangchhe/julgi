@@ -618,6 +618,18 @@ export function text(key: string, tail?: number): string {
   return lines.join("\n").trim();
 }
 
+/** 터미널은 그대로 두고 열쇠만 바꾼다. 세션 안에서 /branch 등으로 다른 세션으로 옮겨 갔을 때 쓴다. command: 다시 띄울 때의 명령 */
+export function rekey(from: string, to: string, command: string): boolean {
+  const entry = pool.get(from);
+  if (!entry || pool.has(to)) return false;
+  // create와 open의 콜백들이 이 객체를 들고 있다. 새로 만들지 않고 안을 고친다
+  entry.spec.key = to;
+  entry.spec.command = command;
+  pool.delete(from);
+  pool.set(to, entry);
+  return true;
+}
+
 export function dispose(key: string) {
   const entry = pool.get(key);
   if (!entry) return;

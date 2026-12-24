@@ -19,11 +19,12 @@ export const DEFAULT_RULES: Rule[] = [
 // i18n-on
 
 /** 답을 읽지 못하면 할 일이 있는 것으로 둔다. 놓치는 것보다 한 번 더 부르는 편이 낫다 */
-export const parseTriage = (raw: string): { need: boolean; bot: number; why: string } => {
+/** ok: 모델이 정말 판정했는가. 아니면 need는 짐작이다 */
+export const parseTriage = (raw: string): { ok: boolean; need: boolean; bot: number; why: string } => {
   try {
     const got = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)) as { need?: boolean; bot?: number; why?: string };
-    return { need: got.need !== false, bot: Number.isInteger(got.bot) && got.bot! > 0 ? got.bot! : 0, why: String(got.why ?? "").slice(0, 160) };
+    return { ok: typeof got.need === "boolean", need: got.need !== false, bot: Number.isInteger(got.bot) && got.bot! > 0 ? got.bot! : 0, why: String(got.why ?? "").slice(0, 160) };
   } catch {
-    return { need: true, bot: 0, why: "" };
+    return { ok: false, need: true, bot: 0, why: "" };
   }
 };

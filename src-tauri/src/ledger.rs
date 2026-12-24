@@ -775,45 +775,67 @@ pub fn steps(session_id: &str) -> Vec<(String, String)> {
     read_range(&path, size.saturating_sub(TAIL_BYTES), TAIL_BYTES).map(|tail| steps_of(&tail)).unwrap_or_default()
 }
 
-/// 세션에서 내가 마지막으로 한 말과 그 답. 엉뚱한 세션에 친 말을 다른 줄기로 옮길 때 쓴다.
+/// 세션에서 내가 마지막으로 한 말과 그 답. 엉뚱한 세션에 친 말을 다른 줄기로 옮길 때와 "내가 할 일이 있나"를 판정할 때 쓴다.
+/// 오래 일한 차례는 내 말이 기록 끝에서 멀다. 내 말이 나올 때까지 앞으로 넓혀 읽는다
 #[tauri::command(async)]
 pub fn last_exchange(session_id: String) -> Option<(String, String)> {
-    let projects = home().join(".claude/projects");
-    let path = fs::read_dir(projects)
-        .ok()?
-        .flatten()
-        .map(|project| project.path().join(format!("{session_id}.jsonl")))
-        .find(|path| path.is_file())?;
+    const MOST: u64 = 40_000_000;
+    let path = transcript(&session_id)?;
     let size = fs::metadata(&path).ok()?.len();
-    let tail = read_range(&path, size.saturating_sub(TAIL_BYTES), TAIL_BYTES)?;
+    let mut len = TAIL_BYTES;
+    loop {
+        let found = last_exchange_of(&read_range(&path, size.saturating_sub(len), len)?);
+        if found.is_some() || len >= size || len >= MOST {
+            return found;
+        }
+        len = (len * 4).min(MOST);
+    }
+}
+
+fn last_exchange_of(tail: &str) -> Option<(String, String)> {
     let mut asked: Option<String> = None;
     let mut reply = String::new();
     for line in tail.lines() {
+        if !line.contains("\"type\":\"user\"") && !line.contains("\"type\":\"assistant\"") {
+            continue;
+        }
         let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
-        // 컨텍스트를 줄이며 끼워 넣은 요약도 내 말이 아니다
-        if v["isSidechain"] == true || v["isMeta"] == true || v["isCompactSummary"] == true {
-            continue;
-        }
-        let content = &v["message"]["content"];
-        let text = match content.as_str() {
-            Some(text) => text.to_string(),
-            None => content.as_array().into_iter().flatten().filter_map(|part| part["text"].as_str()).collect::<Vec<_>>().join("\n"),
-        };
-        let text = text.trim();
-        if text.is_empty() {
-            continue;
-        }
-        if v["type"] == "user" {
-            // 도구 결과나 시스템이 끼워 넣은 글은 내 말이 아니다
-            if !text.starts_with('<') {
-                asked = Some(text.to_string());
-                reply.clear();
+        if let Some(said) = my_words(&v) {
+            asked = Some(said);
+            reply.clear();
+        } else if v["type"] == "assistant" && v["isSidechain"] != true && asked.is_some() {
+            let text = v["message"]["content"].as_array().into_iter().flatten().filter_map(|part| part["text"].as_str()).collect::<Vec<_>>().join("\n");
+            if !text.trim().is_empty() {
+                reply = text.trim().to_string();
             }
-        } else if v["type"] == "assistant" && asked.is_some() {
-            reply = text.to_string();
         }
     }
     asked.map(|asked| (asked, reply))
+}
+
+fn transcript(session_id: &str) -> Option<PathBuf> {
+    fs::read_dir(home().join(".claude/projects")).ok()?.flatten().map(|project| project.path().join(format!("{session_id}.jsonl"))).find(|path| path.is_file())
+}
+
+/// 이 프로세스(claude)가 지금 쓰는 세션과 프로세스가 뜬 때(ms). 세션 안에서 /branch, /clear, /resume을 하면 띄울 때의 ID와 달라진다.
+/// Claude Code가 프로세스마다 ~/.claude/sessions/<pid>.json에 적어 둔다
+pub fn live_session(pid: u32) -> Option<(String, u64)> {
+    live_session_of(&fs::read_to_string(home().join(".claude/sessions").join(format!("{pid}.json"))).ok()?)
+}
+
+fn live_session_of(text: &str) -> Option<(String, u64)> {
+    let v: Value = serde_json::from_str(text).ok()?;
+    Some((v["sessionId"].as_str()?.to_owned(), v["startedAt"].as_u64()?))
+}
+
+/// 터미널이 옮겨 간 세션(id)이 앞 세션(from)에서 갈라져 나왔는가. 아직 대화 기록이 없으면 None: 이어 열 수 없으니 따라가지 않는다
+#[tauri::command(async)]
+pub fn session_moved(id: String, from: String) -> Option<bool> {
+    Some(forked_from(&read_range(&transcript(&id)?, 0, TAIL_BYTES)?, &from))
+}
+
+fn forked_from(head: &str, from: &str) -> bool {
+    head.lines().filter(|line| line.contains("\"forkedFrom\"")).filter_map(|line| serde_json::from_str::<Value>(line).ok()).any(|v| v["forkedFrom"]["sessionId"] == from)
 }
 
 #[tauri::command(async)]
@@ -1026,6 +1048,30 @@ mod turn_tools_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn last_exchange_skips_notifications_and_needs_my_words() {
+        let mine = r#"{"type":"user","origin":{"kind":"human"},"message":{"content":"배포해"}}"#;
+        let rest = [
+            r#"{"type":"user","origin":{"kind":"task-notification"},"message":{"content":"빌드 끝"}}"#,
+            r#"{"type":"assistant","isSidechain":true,"message":{"content":[{"type":"text","text":"곁가지"}]}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"배포했다"}]}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash"}]}}"#,
+        ]
+        .join("\n");
+        assert_eq!(last_exchange_of(&format!("{mine}\n{rest}")), Some(("배포해".into(), "배포했다".into())));
+        // 내 말이 읽은 범위 밖이면 None이라 더 앞까지 읽는다
+        assert_eq!(last_exchange_of(&rest), None);
+    }
+
+    #[test]
+    fn follows_a_branched_session() {
+        assert_eq!(live_session_of(r#"{"pid":7,"sessionId":"new","startedAt":1797948236659,"status":"idle"}"#), Some(("new".into(), 1797948236659)));
+        assert_eq!(live_session_of("{"), None);
+        let head = "{\"type\":\"session-owner\"}\n{\"type\":\"user\",\"forkedFrom\":{\"sessionId\":\"old\",\"messageUuid\":\"m\"}}";
+        assert!(forked_from(head, "old"));
+        assert!(!forked_from(head, "other"));
+    }
 
     #[test]
     fn past_exchanges_keep_the_last_reply_of_each_turn() {

@@ -460,6 +460,13 @@ fn serve(server: &Server, token: &str) {
                 let ok = listed && ask("wake", id, "1");
                 json(format!("{{\"ok\":{ok}}}"), if ok { 200 } else { 404 })
             }
+            // 폰에서 읽은 답: [[세션 열쇠, 그 답이 끝난 때], ...]. 맥의 내 차례에서도 내린다
+            (Method::Post, "/api/seen") => {
+                let value = body_json(&mut request);
+                let items: Vec<_> = value["items"].as_array().into_iter().flatten().filter(|item| item[1].is_u64() && shown_session("key", &item[0]).is_some()).cloned().collect();
+                let ok = !items.is_empty() && ask("seen", "replies", &serde_json::Value::from(items).to_string());
+                json(format!("{{\"ok\":{ok}}}"), if ok { 200 } else { 404 })
+            }
             // 폰에서 고른 그림. ~/.julgi/uploads 에 두고 그 경로를 돌려준다. 답에 경로를 붙이면 Claude Code가 그림을 읽는다
             (Method::Post, "/api/upload") => {
                 let ext = match param(&url, "ext").unwrap_or("") {
