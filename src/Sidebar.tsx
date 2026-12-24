@@ -58,6 +58,8 @@ type Props = {
   onWork: () => void;
   /** 스크립트가 돌린 세션. 맨 아래 한 묶음으로 접어 둔다 */
   scripts: Session[];
+  /** 하루 넘게 안 쓴 세션인가. 레포마다 한 줄로 접는다 */
+  dormant: (key: string) => boolean;
   /** 나를 기다리는 것의 수 (세션, PR, 티켓) */
   turn: number;
   /** 등록된 봇과 오늘 대신 답한 횟수 */
@@ -75,7 +77,7 @@ type Props = {
   onHistory: () => void;
 };
 
-export default function Sidebar({ open, items, threads, byId, states, tasks, changes, pinned, dead, loading, current, shown, rows, onRow, board, sent, repoOf, onRepo, onShow, onClose, onOpenSession, onSearch, prOf, prNews, sleepNews, ticketOf, work, onWork, scripts, turn, rules, ruleRuns, crewRows, onCrew, faceBy, onQueue, onRules, onSettings, onHistory }: Props) {
+export default function Sidebar({ open, items, threads, byId, states, tasks, changes, pinned, dead, loading, current, shown, rows, onRow, board, sent, dormant, repoOf, onRepo, onShow, onClose, onOpenSession, onSearch, prOf, prNews, sleepNews, ticketOf, work, onWork, scripts, turn, rules, ruleRuns, crewRows, onCrew, faceBy, onQueue, onRules, onSettings, onHistory }: Props) {
   const shownOpen = open.find((o) => o.key === current) ?? open.find((o) => shown.includes(o.key));
   const repoShown0 = shownOpen ? repoOf(shownOpen) : ""; // 지금 칸에 뜬 레포
   const openIds = new Set(open.map((o) => o.sessionId));
@@ -84,9 +86,13 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
   // 잠든 세션들은 접어 둔다. 일은 ⌘L로 보내면 Julgi가 맞는 세션을 찾아 깨우니, 평소엔 볼 일이 없다. 연 상태는 기억한다
   const [sleepOpen, setSleepOpen] = useState(() => localStorage.getItem("julgi.sleepOpen") === "1");
   const toggleSleep = () => setSleepOpen((v) => (localStorage.setItem("julgi.sleepOpen", v ? "0" : "1"), !v));
-  // ⌃1–9로 못 가는 10번부터의 쉬는 세션은 접어 둔다. 연 상태는 기억한다
-  const [idleOpen, setIdleOpen] = useState(() => localStorage.getItem("julgi.idleOpen") === "1");
-  const toggleIdle = () => setIdleOpen((v) => (localStorage.setItem("julgi.idleOpen", v ? "0" : "1"), !v));
+  // 하루 넘게 안 쓴 세션과 ⌃1–9로 못 가는 10번부터의 쉬는 세션은 레포마다 접어 둔다. 펴 둔 레포는 기억한다
+  const [idleOpen, setIdleOpen] = useState<string[]>(() => (localStorage.getItem("julgi.idleRepos") ?? "").split("\n").filter(Boolean));
+  const toggleIdle = (repo: string) => {
+    const next = idleOpen.includes(repo) ? idleOpen.filter((r) => r !== repo) : [...idleOpen, repo];
+    localStorage.setItem("julgi.idleRepos", next.join("\n"));
+    setIdleOpen(next);
+  };
   const hovering = useRef(false);
   const frozen = useRef<string[]>([]);
   const [, setUnhover] = useState(0);
@@ -133,7 +139,7 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
   for (const t of tasks) if (t.session && open.some((o) => o.sessionId === t.lead)) jobOf.set(t.session, t);
   // 일감을 기다리는 조율 세션은 일하는 중으로 본다(그 아래에서 일이 돌고 있다)
   // PR에 일이 생긴 세션도 일하는 중이 아니면 내 차례로 본다
-  const rankBoth = rankBy(states, prNews, dead, sent);
+  const rankBoth = rankBy(states, prNews, dead, sent, dormant);
   const rankOf = (key: string) => rankBoth(key)[0];
   // 번호(⌃1–⌃9)는 일감을 맡은 세션을 빼고 매긴다
   // 번호는 묶음 안에서 칸에 뜬 자리를 따른다(칸 머리에 같은 번호가 보인다). 칸 밖의 것은 그 뒤로 연 순서
@@ -171,13 +177,16 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
     .sort((a, b) => Number(a.kind === "recent") - Number(b.kind === "recent") || b.at - a.at)
     .slice(0, config.recentWork)
     .sort((a, b) => b.at - a.at);
-  // 접을 세션: 번호가 9를 넘고(⌃1–9로 못 감), 쉬는 중이고, 어느 칸(덮어 둔 칸 포함)에도 없고, 지금 보는 것도 보낸 일도 아닌 것
+  // 접을 세션: 하루 넘게 안 썼거나, 번호가 9를 넘고(⌃1–9로 못 감), 쉬는 중이고, 어느 칸(덮어 둔 칸 포함)에도 없고, 지금 보는 것도 보낸 일도 아닌 것
   const restful = (k: string) => rankOf(k) === 2 && !board.includes(k) && k !== current && !sent[k.slice(2)];
+  const folded = new Set(tops.filter(({ o }) => dormant(o.key) || (numIn(numbered, o.key) > 9 && restful(o.key))).map(({ o }) => o.key));
+  // 접는 것은 묶음의 맨 끝에 모은다. 덮어 둔 칸의 세션은 번호가 앞이라 그대로 두면 접는 줄이 가운데에 낀다
+  tops.sort((a, b) => repoOrder.indexOf(repoOfTop(a.o)) - repoOrder.indexOf(repoOfTop(b.o)) || +folded.has(a.o.key) - +folded.has(b.o.key));
   const ranked: { o: Open; i: number; rank: number; job?: Job; head: boolean; repo?: { name: string; n: number; mine: number }; rest?: boolean; fold?: number }[] = [];
   tops.forEach((top, n) => {
     const name = repoOfTop(top.o);
     const same = tops.filter((t) => repoOfTop(t.o) === name);
-    const resting = same.filter((t) => numIn(numbered, t.o.key) > 9 && restful(t.o.key));
+    const resting = same.filter((t) => folded.has(t.o.key));
     const rest = resting.includes(top);
     ranked.push({ ...top, head: n === 0, rest, fold: rest && resting[0] === top ? resting.length : undefined, repo: n === 0 || repoOfTop(tops[n - 1].o) !== name ? { name, n: same.length, mine: same.filter((t) => t.rank === 0).length } : undefined });
     open.forEach((o, i) => {
@@ -305,13 +314,13 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
                 </div>
               )}
               {fold !== undefined && !foldedRepos.has(repoOfTop(o)) && (
-                <div className="grp repo fold idle-fold" onClick={toggleIdle} title={tr`칸에도 없고 쉬고 있는 세션. 일은 ⌘L로 보내면 맞는 세션을 찾아 깨운다`}>
+                <div className="grp repo fold idle-fold" onClick={() => toggleIdle(repoOfTop(o))} title={tr`하루 넘게 안 썼거나 10번 뒤에서 쉬는 세션. 누르면 펴지고, 고르면 이어진다`}>
                   <span>
-                    {idleOpen ? "▾" : "▸"} {tr`10번부터 쉬는 세션 ${fold}개`}
+                    {idleOpen.includes(repoOfTop(o)) ? "▾" : "▸"} {tr`쉬는 세션 ${fold}`}
                   </span>
                 </div>
               )}
-            {(!rest || idleOpen) && !(repoOrder.length > 1 && foldedRepos.has(repoOfTop(o))) && <div
+            {(!rest || idleOpen.includes(repoOfTop(o))) && !(repoOrder.length > 1 && foldedRepos.has(repoOfTop(o))) && <div
               data-k={o.key}
               className={"row" + (job ? " child" : "") + (o.key === current ? " on" : pane >= 0 ? " vis" : "") + (pane >= 0 ? " in-pane" : board.includes(o.key) || job || rankOf(o.key) === 0 || sent[o.sessionId ?? ""] ? "" : " idle")}
               title={job ? job.ask.split("\n")[0] : (threadOf(o.sessionId)?.name ?? s?.title ?? o.label)}

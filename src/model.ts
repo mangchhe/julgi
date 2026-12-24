@@ -228,6 +228,16 @@ export const waiting = (s?: TermState) => s?.state === "wait" || s?.state === "a
 /** 답을 끝내고 쉬는가. 재우거나 요약할 때는 보고만 한 것도 같이 본다 */
 export const replied = (s?: TermState) => s?.state === "wait" || s?.state === "told";
 
+/**
+ * 쉰 세션을 재워도 되는가. 일하는 중, 허락을 묻는 중, 멈춘 것은 두고, 답은 끝났어도 뒤에서 명령이 도는 것(doing: shell)도 둔다. 재우면 그것까지 죽는다.
+ * 시간은 벽시계로 센다. 터미널만 끄고 탭과 칸 자리, 안 읽은 답은 그대로 남아서 자리를 비운 사이 재워도 잃는 것이 없다
+ */
+export const canRest = (x: { state?: string; doing?: string; usedAt: number; now: number; limit: number }) =>
+  (!x.state || x.state === "wait" || x.state === "told") && (!x.doing || x.doing === "idle") && x.now - x.usedAt > x.limit;
+/** 하루 넘게 안 쓴 세션인가. 왼쪽 목록에서 접어 둔다. 일하는 중이거나 나를 부르는 것(calls)은 아니다 */
+export const isDormant = (x: { state?: string; calls: boolean; usedAt: number; now: number }) =>
+  !x.calls && (!x.state || x.state === "wait" || x.state === "told" || x.state === "idle") && x.usedAt > 0 && x.now - x.usedAt > 86_400_000;
+
 /** Julgi가 재운 때. 그 뒤로 대화 기록이 또 바뀌면 다른 곳에서 쓰고 있다는 뜻이다 */
 const sleptAt = new Map<string, number>();
 export const markSlept = (sessionId: string) => void sleptAt.set(sessionId, Date.now() / 1000);
@@ -444,7 +454,7 @@ export const config = {
   /** 아래 상태 줄에 Codex 사용량을 보여 준다. Codex CLI가 대화 기록에 적어 둔 마지막 값을 읽는다 */
   codexUsage: true,
   /** 세션들이 쓰는 메모리 합계가 이만큼(GB)을 넘으면, 답까지 보고 쉬는 세션을 오래 쉰 것부터 시간을 기다리지 않고 재운다. 0이면 안 한다 */
-  memoryLimitGb: 8,
+  memoryLimitGb: 5,
   /** 세션을 닫기 전에 한 번 묻는다 */
   confirmClose: true,
   /** 화면 색. 설정(⌘,)에서 고른다 */
@@ -506,9 +516,10 @@ export const forkCommand = (from: string, id: string) => `${newCommand(id)} --re
  * 목록에서의 차례 등급: 0 내 차례(PR에 일이 생겨 손댈 것 포함), 1 일하는 중(일감을 기다리는 조율 세션, 아직 안 본 보낸 일 포함), 2 쉬는 것.
  * 보낸 일은 막 띄워 아직 상태가 없어도 쉬는 것 뒤로 가지 않는다
  * 둘째 값은 같은 등급 안의 차례: 내 차례는 기다리기 시작한 때(오래 기다린 것이 위), 나머지는 0(연 순서를 따른다)
+ * old: 하루 넘게 안 쓴 세션. 읽은 답이 남아 있어도 쉬는 것의 맨 뒤로 간다
  */
-export const rankBy = (states: Record<string, TermState>, news: Record<string, unknown>, dead: string[], sent: Record<string, unknown> = {}) => (key: string): [number, number] =>
-  dead.includes(key) ? [2, 0] : waiting(states[key]) || (news[key] && states[key]?.state !== "run") ? [0, states[key]?.since ?? 0] : states[key]?.state === "run" || states[key]?.state === "hold" || sent[key.slice(2)] ? [1, 0] : [2, 0];
+export const rankBy = (states: Record<string, TermState>, news: Record<string, unknown>, dead: string[], sent: Record<string, unknown> = {}, old: (key: string) => boolean = () => false) => (key: string): [number, number] =>
+  dead.includes(key) ? [2, 0] : old(key) ? [2, 1] : waiting(states[key]) || (news[key] && states[key]?.state !== "run") ? [0, states[key]?.since ?? 0] : states[key]?.state === "run" || states[key]?.state === "hold" || sent[key.slice(2)] ? [1, 0] : [2, 0];
 export function openGroups(open: Open[], tasks: Job[], repoOf: (o: Open) => string, panes: (string | null)[] = [], rank?: (key: string) => [number, number]) {
   const groups: { repo: string; keys: string[] }[] = [];
   for (const o of open) {

@@ -42,7 +42,7 @@ import { TicketWork, firstKey, onlyKey, JiraConn, setKnownKeys, Ticket, TicketFu
 import { prNo, isLab, newsOf, openPr, prOf, PrStatus, PrTarget, prUrl, repoName, ReviewAsk } from "./pr";
 import * as terms from "./terms";
 import { rank } from "./route";
-import { commonModel, swapPane, openGroups, unfolded, rankBy, numIn, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, foldedRepos, toggleFold, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Sent, sentDone, Session, TermState, Thread, waiting, withPrompt } from "./model";
+import { canRest, isDormant, commonModel, swapPane, openGroups, unfolded, rankBy, numIn, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, foldedRepos, toggleFold, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Sent, sentDone, Session, TermState, Thread, waiting, withPrompt } from "./model";
 import { selftest } from "./selftest";
 import { getLang, tr } from "./i18n";
 import { Block, codeBlocks } from "./codeblocks";
@@ -666,6 +666,11 @@ export default function App() {
     for (const [when, here] of p.marks) if (when <= t) at = here;
     return p.here - at;
   };
+  /** 재운 세션의 마지막 상태. 터미널이 꺼지면 상태 파일도 없어져서, 안 읽은 답이 내 차례에서 사라지지 않게 들고 있는다 */
+  const slept = useRef<Record<string, TermState>>({});
+  /** 터미널의 claude가 지금 하는 일 (idle, busy, shell). 10초마다 읽는다 */
+  const doing = useRef<Record<string, string>>({});
+  const emptied = useRef(new Set<string>()); // 대화가 있는지 확인하는 중인 빈 세션
   const emptySince = useRef(0); // 빈 칸이 생긴 때
   const backfillAt = useRef(0);
   const backfilled = useRef(0);
@@ -767,7 +772,15 @@ export default function App() {
    * 지금 레포의 덮어 둔 칸은 세지 않는다: 지금 칸이 그 레포의 요리대이고, ⌘W로 내린 것은 내린 것이다
    */
   /** 왼쪽 목록과 ⌃1–9, ⌘⇧[ ]가 같이 쓰는 차례 등급 (model.ts rankBy) */
-  const rankNow = () => rankBy(live.current.states, live.current.prNews, live.current.dead, sentRef.current);
+  /** 왼쪽 목록에서 접을 세션: 하루 넘게 안 썼고, 화면에 없고, 고정하지 않았고, 나를 부르지도 않는 것 */
+  const dormantRef = useRef<(key: string) => boolean>(() => false);
+  dormantRef.current = (key) => {
+    const o = open.find((x) => x.key === key);
+    const s = byId.get(o?.sessionId ?? "");
+    if (!o?.sessionId || !s || pinned.includes(key) || shownKeys().includes(key) || sentRef.current[o.sessionId]) return false;
+    return isDormant({ state: states[key]?.state, calls: calls(key) || !!prNews[key], usedAt: Math.max((s.said_at || s.mtime) * 1000, states[key]?.since ?? 0), now: Date.now() });
+  };
+  const rankNow = () => rankBy(live.current.states, live.current.prNews, live.current.dead, sentRef.current, dormantRef.current);
   const onBoard = (k: string) => boardKeys().includes(k);
   /** 요리대 차례: 지금 칸, 그다음 덮어 둔 다른 레포의 칸. 번호(⌃1–9)도 이 차례라, 어디에도 안 올라온 세션은 묶음 맨 뒤로 간다 */
   const boardKeys = (panes = live.current.panes) => {
@@ -1836,6 +1849,7 @@ export default function App() {
     limits.current = move(limits.current);
     rawStates.current = move(rawStates.current);
     lastStates.current = move(lastStates.current);
+    slept.current = move(slept.current);
     previous.current = previous.current.map(swap);
     for (const [repo, keys] of Object.entries(repoPanes.current)) repoPanes.current[repo] = keys.map(swap);
     const cur = live.current;
@@ -2005,6 +2019,7 @@ export default function App() {
       void summarize(key.slice(2));
       markSlept(key.slice(2));
     }
+    delete slept.current[key];
     terms.dispose(key);
     setOpen((list) => list.filter((o) => o.key !== key));
     setDead((list) => list.filter((k) => k !== key));
@@ -2135,16 +2150,19 @@ export default function App() {
   const [usageWhy, setUsageWhy] = useState("");
   const [loadOpen, setLoadOpen] = useState(false);
   const readLoad = () =>
-    void invoke<Record<string, [number, number, ([string, number] | null)?]>>("term_load").then((raw) => {
+    void invoke<Record<string, [number, number, ([string, number, string] | null)?]>>("term_load").then((raw) => {
       const rows: Record<string, [number, number]> = {};
+      const busyNow: Record<string, string> = {};
       for (const o of live.current.open) {
         const hit = raw[String(terms.idOf(o.key))];
         if (!hit) continue;
         rows[o.key] = [hit[0], hit[1]];
         // 이 터미널을 띄우기 전에 적힌 것은 같은 번호를 쓰던 옛 프로세스의 것이다
-        const [id, at] = hit[2] ?? ["", 0];
-        if (id && o.sessionId && id !== o.sessionId && at >= Date.now() - terms.age(o.key) - 5000) void actions.current.follow(o, id);
+        const [id, at, what] = hit[2] ?? ["", 0, ""];
+        busyNow[o.key] = what;
+        if (id && o.sessionId && id !== o.sessionId && terms.opened(o.key) && at >= Date.now() - terms.age(o.key) - 5000) void actions.current.follow(o, id);
       }
+      doing.current = busyNow;
       loadRef.current = { ...loadRef.current, at: Date.now(), rows };
       setLoad(rows);
     }, () => {});
@@ -2968,7 +2986,7 @@ export default function App() {
     if (config.memoryLimitGb > 0 && total > config.memoryLimitGb && mem.at > mem.sleptAt && now - startedAt.current > 120_000) {
       const idle = (o: Open) => Math.min(terms.idle(o.key), now - (shownAt.current[o.key] ?? 0));
       const can = open
-        .filter((o) => o.key.startsWith("c:") && terms.opened(o.key) && !terms.drafting(o.key) && !visible.includes(o.key) && !handing.includes(o.key) && !pinned.includes(o.key))
+        .filter((o) => o.key.startsWith("c:") && terms.opened(o.key) && !terms.drafting(o.key) && !visible.includes(o.key) && !handing.includes(o.key) && !pinned.includes(o.key) && (!doing.current[o.key] || doing.current[o.key] === "idle") && live.current.byId.has(o.sessionId ?? ""))
         // 답까지 본 세션이거나, 켠 뒤로 한 번도 안 띄운 세션만
         .filter((o) => (states[o.key] ? states[o.key].state === "told" || (states[o.key].state === "wait" && seen.current[o.key] === states[o.key].since) : true) && idle(o) > 600_000)
         .sort((a, b) => idle(b) - idle(a));
@@ -2989,32 +3007,36 @@ export default function App() {
       for (const o of open) {
         const st = states[o.key];
         const last = (live.current.byId.get(o.sessionId ?? "")?.mtime ?? 0) * 1000;
-        // 터미널이 꺼진 탭(이미 재웠거나 켠 뒤로 안 띄움)은 그대로 둔다. "목록에 보이는 기간"을 넘긴 것만 목록에서 뺀다
+        // 터미널이 꺼진 탭(이미 재웠거나 켠 뒤로 안 띄움)은 그대로 둔다. "목록에 보이는 기간"을 넘긴 것만 목록에서 뺀다. 안 읽은 답이 있으면 남긴다
         if (!terms.opened(o.key)) {
-          if (o.key.startsWith("c:") && last > 0 && now - last > config.recentDays * 86_400_000 && !onBoard(o.key) && !pinned.includes(o.key) && !sentRef.current[o.sessionId ?? ""]) {
+          if (o.key.startsWith("c:") && last > 0 && now - last > config.recentDays * 86_400_000 && !onBoard(o.key) && !pinned.includes(o.key) && !sentRef.current[o.sessionId ?? ""] && !calls(o.key)) {
             record("재움", tr`"${nameOf(o.key)}" · ${config.recentDays}일 넘게 안 써서 목록에서 뺌`, o.sessionId); // i18n-ok
             close(o.key);
           }
           continue;
         }
-        // 답을 본 뒤 오래 쉰 세션. 띄웠지만 상태가 없는 것은 대화가 마지막으로 바뀐 때로 쉬었는지를 본다
-        const never = !st && last > 0 && hereSince(last) > limit;
-        // 칸에 띄워 본 것도 쓴 것으로 친다. 마지막으로 칸에서 본 때부터 다시 센다
-        const looked = hereSince(shownAt.current[o.key] ?? 0) > limit && hereSince(now - terms.idle(o.key)) > limit;
-        // 보고만 한 세션은 내가 답을 봤는지와 상관없이 쉰 시간만 본다
-        // 칸에 떠 있는 세션은 지금 손에 잡고 있는 일이다. 재우지 않고 칸 머리에 "쉼"만 표시한다(아래)
-        // 다른 레포로 넘어가며 덮어 둔 요리대도 같다. 그 레포로 돌아오면 그대로 있어야 한다
-        if (onBoard(o.key)) continue;
-        // 글을 보낸 것도 쓴 것이다. 보낸 때부터 다시 센다. 잠든 세션을 글과 함께 깨우면 상태가 오기 전이라 위의 never로 잡혀 1초 만에 다시 재워졌다
-        const sentAt = sentRef.current[o.sessionId ?? ""]?.at;
-        if (sentAt && hereSince(sentAt) <= limit) continue;
-        const rested = looked && (never || (st?.state === "told" && hereSince(st.since) > limit) || (st?.state === "wait" && seen.current[o.key] === st.since && hereSince(st.since) > limit));
-        // 고정한 세션은 재우지 않는다. 며칠씩 이어 가는 주 세션을 그렇게 둔다
-        if (rested && o.key.startsWith("c:") && !terms.drafting(o.key) && !handing.includes(o.key) && !pinned.includes(o.key)) {
-          record("재움", tr`"${nameOf(o.key)}" · 답을 본 뒤 Julgi 앞에 있던 시간으로 ${config.sleepHours}시간 넘게 쉬어서. 탭은 남김`, o.sessionId); // i18n-ok
+        // 화면에 보이는 칸과 고정한 세션은 두고, 나머지는 오래 쉬었으면 끈다. 덮어 둔 다른 레포의 칸도 자리는 남아서 돌아오면 그대로 이어진다.
+        // 띄운 것, 칸에서 본 것, 글을 치거나 보낸 것도 쓴 것이다. 잠든 세션을 글과 함께 깨우면 상태가 오기 전이라 이것이 없으면 바로 다시 재워진다
+        if (!o.sessionId || !o.key.startsWith("c:") || visible.includes(o.key) || pinned.includes(o.key) || handing.includes(o.key) || terms.drafting(o.key)) continue;
+        const usedAt = Math.max(st?.since ?? 0, shownAt.current[o.key] ?? 0, now - terms.idle(o.key), now - terms.age(o.key), sentRef.current[o.sessionId]?.at ?? 0);
+        const rest = (limit: number) => canRest({ state: st?.state, doing: doing.current[o.key], usedAt, now, limit });
+        // 말을 한 번도 안 건 새 세션은 이어 열 대화가 없어 재울 수 없다. 하루가 지나면 닫는다
+        if (!live.current.byId.has(o.sessionId)) {
+          if (!st && rest(86_400_000)) void closeEmpty(o);
+        } else if (rest(limit)) {
+          record("재움", tr`"${nameOf(o.key)}" · ${config.sleepHours}시간 넘게 쉬어서. 탭은 남김`, o.sessionId); // i18n-ok
           nap(o);
         }
       }
+  };
+  /** 대화가 정말 없는 세션만 닫는다. 목록에 아직 안 잡힌 것일 수 있어 기록을 직접 본다 */
+  const closeEmpty = async (o: Open) => {
+    if (emptied.current.has(o.key)) return;
+    emptied.current.add(o.key);
+    const talked = await invoke<unknown>("last_exchange", { sessionId: o.sessionId }).catch(() => true);
+    if (talked || shownKeys().includes(o.key) || !live.current.open.some((x) => x.key === o.key)) return void emptied.current.delete(o.key);
+    record("재움", tr`"${nameOf(o.key)}" · 말을 건 적 없이 하루가 지나서 닫음`, o.sessionId); // i18n-ok
+    close(o.key);
   };
   /** 칸 머리의 "재우기": 오래 쉰 칸의 세션을 내 손으로 재운다 */
   const sleepPane = (key: string, sessionId?: string) => {
@@ -3029,6 +3051,8 @@ export default function App() {
     if (!o.sessionId) return;
     void summarize(o.sessionId);
     markSlept(o.sessionId);
+    const st = live.current.states[o.key];
+    if (st?.state === "wait" || st?.state === "told") slept.current[o.key] = st;
     terms.dispose(o.key);
     terms.create({ key: o.key, cwd: o.cwd, command: resumeCommand(o.sessionId) });
   };
@@ -3852,7 +3876,11 @@ export default function App() {
         const next: Record<string, TermState> = {};
         for (const o of live.current.open) {
           const hit = raw[String(terms.idOf(o.key))];
-          if (!hit) continue;
+          if (!hit) {
+            if (slept.current[o.key]) next[o.key] = slept.current[o.key];
+            continue;
+          }
+          delete slept.current[o.key];
           rawStates.current[o.key] = hit;
           // 내가 Esc로 멈추면 Claude Code는 끝났다고 알려 주지 않는다. 일한다면서 화면이 한참 조용하면 멈춘 것으로 본다
           const out = terms.outAt(o.key);
@@ -4458,6 +4486,7 @@ export default function App() {
           onRow={toggleRow}
           board={boardKeys(panes)}
           sent={sent}
+          dormant={dormantRef.current}
           repoOf={repoOfOpen}
           onRepo={(repo) => enterRepo(repo)}
           loading={!ledger}
@@ -4512,7 +4541,7 @@ export default function App() {
         ref={panesEl}
         style={zoom ? undefined : { gridTemplateRows: fill(rowList().map((r) => stack.tall[r] ?? 1)).map((t) => `minmax(0, ${t}fr)`).join(" ") }}
       >
-        {(() => { const groups = openGroups(open, tasks, repoOfOpen, boardKeys(panes), rankBy(states, prNews, dead, sent)); const now = repoNow(); return rowList().map((repo, r, list) => {
+        {(() => { const groups = openGroups(open, tasks, repoOfOpen, boardKeys(panes), rankBy(states, prNews, dead, sent, dormantRef.current)); const now = repoNow(); return rowList().map((repo, r, list) => {
           const here = repo === now;
           const keys = here ? panes : rowKeys(repo);
           const own = rowWidths.current[repo];

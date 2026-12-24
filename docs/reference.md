@@ -65,7 +65,7 @@ Change them in `⌘,`; they apply at once and are saved to `~/.julgi/config.json
 | `remote`, `remotePort` | off, 4747 | Phone view |
 | `usage` | off | Show Claude subscription limits in the status bar |
 | `codexUsage` | on | Show Codex limits next to them, read from the last values Codex CLI wrote to its transcripts (no network) |
-| `memoryLimitGb` | 8 | Sleep idle sessions when total memory passes this. 0 disables |
+| `memoryLimitGb` | 5 | Sleep idle sessions when total memory passes this. 0 disables |
 | `skipPermissions` | `off` | Launch without permission prompts. `mine` (sessions I opened), `all` |
 | `triage` | on | Read each finished reply and bring the session to My turn only when there is something to decide or answer |
 | `limitResume` | on | When a session stops on a usage limit, remember the reset time in the reply and, if nobody has spoken to it by then, send "continue where you left off" |

@@ -817,15 +817,16 @@ fn transcript(session_id: &str) -> Option<PathBuf> {
     fs::read_dir(home().join(".claude/projects")).ok()?.flatten().map(|project| project.path().join(format!("{session_id}.jsonl"))).find(|path| path.is_file())
 }
 
-/// 이 프로세스(claude)가 지금 쓰는 세션과 프로세스가 뜬 때(ms). 세션 안에서 /branch, /clear, /resume을 하면 띄울 때의 ID와 달라진다.
+/// 이 프로세스(claude)가 지금 쓰는 세션, 프로세스가 뜬 때(ms), 하는 일(idle, busy, 뒤에서 명령이 돌면 shell).
+/// 세션 안에서 /branch, /clear, /resume을 하면 띄울 때의 ID와 달라진다.
 /// Claude Code가 프로세스마다 ~/.claude/sessions/<pid>.json에 적어 둔다
-pub fn live_session(pid: u32) -> Option<(String, u64)> {
+pub fn live_session(pid: u32) -> Option<(String, u64, String)> {
     live_session_of(&fs::read_to_string(home().join(".claude/sessions").join(format!("{pid}.json"))).ok()?)
 }
 
-fn live_session_of(text: &str) -> Option<(String, u64)> {
+fn live_session_of(text: &str) -> Option<(String, u64, String)> {
     let v: Value = serde_json::from_str(text).ok()?;
-    Some((v["sessionId"].as_str()?.to_owned(), v["startedAt"].as_u64()?))
+    Some((v["sessionId"].as_str()?.to_owned(), v["startedAt"].as_u64()?, v["status"].as_str().unwrap_or("").to_owned()))
 }
 
 /// 터미널이 옮겨 간 세션(id)이 앞 세션(from)에서 갈라져 나왔는가. 아직 대화 기록이 없으면 None: 이어 열 수 없으니 따라가지 않는다
@@ -1066,7 +1067,7 @@ mod tests {
 
     #[test]
     fn follows_a_branched_session() {
-        assert_eq!(live_session_of(r#"{"pid":7,"sessionId":"new","startedAt":1797948236659,"status":"idle"}"#), Some(("new".into(), 1797948236659)));
+        assert_eq!(live_session_of(r#"{"pid":7,"sessionId":"new","startedAt":1797948236659,"status":"idle"}"#), Some(("new".into(), 1797948236659, "idle".into())));
         assert_eq!(live_session_of("{"), None);
         let head = "{\"type\":\"session-owner\"}\n{\"type\":\"user\",\"forkedFrom\":{\"sessionId\":\"old\",\"messageUuid\":\"m\"}}";
         assert!(forked_from(head, "old"));

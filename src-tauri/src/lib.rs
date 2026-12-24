@@ -207,10 +207,10 @@ fn pty_kill(state: State<Ptys>, id: u32) {
 }
 
 /// 살아 있는 터미널마다 훅이 적어 둔 상태와 그 시각. 훅이 없는 터미널(셸)은 빠진다.
-/// 터미널마다 그 안에서 도는 프로세스 전부(셸, claude, 그 자식들)가 쓰는 메모리(KB)와 CPU(%),
-/// 그리고 그 안의 claude가 지금 쓰는 세션과 그것이 뜬 때
+/// 터미널마다 그 안에서 도는 프로세스 전부(셸, claude, 그 자식들)가 쓰는 메모리(KB, 스왑으로 밀려난 것까지)와 CPU(%),
+/// 그리고 그 안의 claude가 지금 쓰는 세션과 그것이 뜬 때, 하는 일
 #[tauri::command(async)]
-fn term_load(state: State<Ptys>) -> HashMap<u32, (u64, f32, Option<(String, u64)>)> {
+fn term_load(state: State<Ptys>) -> HashMap<u32, (u64, f32, Option<(String, u64, String)>)> {
     let roots: Vec<(u32, u32)> = state.0.lock().unwrap().iter().filter_map(|(id, s)| Some((*id, s.child.process_id()?))).collect();
     let Ok(out) = std::process::Command::new("ps").args(["-axo", "pid=,ppid=,rss=,pcpu="]).output() else { return HashMap::new() };
     // pid → (부모, 메모리, CPU)
@@ -233,7 +233,7 @@ fn term_load(state: State<Ptys>) -> HashMap<u32, (u64, f32, Option<(String, u64)
         let mut stack = vec![root];
         while let Some(pid) = stack.pop() {
             if let Some((_, r, c)) = rows.get(&pid) {
-                rss += r;
+                rss += footprint_kb(pid).unwrap_or(*r);
                 cpu += c;
             }
             // 부모를 먼저 보므로 처음 찾은 것이 터미널의 claude다. 그것이 띄운 claude는 그 아래에 있다
@@ -243,6 +243,21 @@ fn term_load(state: State<Ptys>) -> HashMap<u32, (u64, f32, Option<(String, u64)
         out.insert(id, (rss, cpu, live));
     }
     out
+}
+
+/// 프로세스가 정말 쓰는 메모리(KB). ps의 rss는 스왑으로 밀려나거나 압축된 것을 빼서, 쉬는 세션이 거의 안 쓰는 것처럼 보인다.
+/// 활성 상태 보기의 "메모리"와 같은 값이다. 다른 사용자의 프로세스(login)는 읽지 못해 None
+#[cfg(target_os = "macos")]
+fn footprint_kb(pid: u32) -> Option<u64> {
+    // SAFETY: 0으로 채운 rusage_info_v2를 넘기고, 커널은 그 판(V2)의 크기만큼만 쓴다
+    unsafe {
+        let mut info: libc::rusage_info_v2 = std::mem::zeroed();
+        (libc::proc_pid_rusage(pid as i32, libc::RUSAGE_INFO_V2, (&raw mut info).cast()) == 0).then_some(info.ri_phys_footprint / 1024)
+    }
+}
+#[cfg(not(target_os = "macos"))]
+fn footprint_kb(_pid: u32) -> Option<u64> {
+    None
 }
 
 #[tauri::command]
@@ -1009,6 +1024,18 @@ pub fn run() {
 #[cfg(test)]
 mod resume_tests {
     use super::resumed_id;
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn footprint_counts_memory_this_process_touched() {
+        use super::footprint_kb;
+        let before = footprint_kb(std::process::id()).unwrap();
+        let held = std::hint::black_box(vec![1u8; 64 << 20]);
+        let after = footprint_kb(std::process::id()).unwrap();
+        assert!(after >= before + 50_000, "{before} -> {after}");
+        drop(held);
+        assert_eq!(footprint_kb(u32::MAX >> 1), None);
+    }
 
     #[test]
     fn finds_the_resumed_session_but_not_a_fork() {

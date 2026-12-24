@@ -26,7 +26,7 @@ export default {
   "갈아타는 크기": "Handoff size",
   "이보다 큰 세션에 보낼 때는 인계 글만 들고 새 세션으로 넘어간 뒤 보낸다. 대화 한도가 200k면 150k, 1M이면 500k쯤이 맞다": "When sending to a session larger than this, Julgi hands off to a fresh session with only the handoff note, then sends. About 150k fits a 200k context limit, and 500k a 1M limit",
   "알아서 재우기": "Auto sleep",
-  "답까지 본 뒤 이 시간 넘게 쉰 세션을 재운다. Julgi 창을 보고 있던 시간만 센다 (자리를 비운 밤사이는 안 셈). 재워도 목록의 탭은 남고, 누르면 이어진다. 칸에 떠 있는 세션은 재우지 않고 칸 머리에 \"쉼\"만 표시한다": "Puts a session to sleep once it has rested this long after you saw its reply. Only time spent looking at the Julgi window counts (nights away do not). Its row stays in the list and resumes when you pick it. Sessions shown in a pane are never put to sleep; the pane header just marks them idle",
+  "이 시간 넘게 쉰 세션을 재운다. 재워도 탭과 칸 자리, 안 읽은 답은 남고, 누르면 이어진다. 지금 보이는 칸, 고정한 세션, 일하는 중이거나 뒤에서 명령이 도는 세션은 두고, 보이는 칸은 오래 쉬면 칸 머리에 \"쉼\"만 표시한다": "Puts a session to sleep once it has rested this long. Its row, its place in a pane and any unread reply stay, and it resumes when you pick it. Panes on screen, pinned sessions, working sessions and ones still running a command in the background are left alone; a pane on screen only gets a \"resting\" mark",
   "{0}시간": "{0}h",
   "안 재움": "Never",
   "메모리 한도": "Memory limit",
