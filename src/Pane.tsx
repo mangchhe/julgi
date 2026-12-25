@@ -42,6 +42,8 @@ type Props = {
   handed?: boolean;
   /** 고정한 세션은 Julgi가 다른 세션으로 바꿔 끼우지 않는다 */
   pinned: boolean;
+  /** 지금 도는 서브 에이전트의 설명 */
+  agents?: string[];
   /** 칸에 떠 있지만 재울 시간만큼 손대지 않은 세션. 알아서 재우지 않고 표시만 한다 */
   rested?: { hours: number; sleep: () => void };
   /** 갈아타기가 Julgi를 다시 켜는 바람에 끊긴 채 남아 있다. 아래 알림에서 다시 하거나 버린다 */
@@ -57,7 +59,7 @@ type Props = {
   onFocus: () => void;
 };
 
-export default function Pane({ common, termKey, num, focused, active, label, cwd, session, thread, memory, state, members, thread_ops, info, onInfoClose, finding, handing, handed, stemDone, rested, stalled, empty, ticketNote, deployLine, pinned, change, review, ticketEnded, onPin, onFindClose, onFocus }: Props) {
+export default function Pane({ common, termKey, num, focused, active, label, cwd, session, thread, memory, state, members, thread_ops, info, onInfoClose, finding, handing, handed, stemDone, rested, stalled, empty, ticketNote, deployLine, pinned, agents, change, review, ticketEnded, onPin, onFindClose, onFocus }: Props) {
   const body = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -137,7 +139,8 @@ export default function Pane({ common, termKey, num, focused, active, label, cwd
                   {ticketEnded} ✕
                 </span>
               )}
-              {!handing && STATE_LABEL[state] && <span className={state}>{STATE_LABEL[state]}</span>}
+              {!!agents?.length && <span className="run" title={agents.join("\n")}>{tr`에이전트 ${agents.length}개`}</span>}
+              {!handing && STATE_LABEL[state] && !(state === "hold" && agents?.length) && <span className={state}>{STATE_LABEL[state]}</span>}
               {session?.model && (
                 <span className={"tok model" + (common && session.model !== common ? " odd" : "")} title={session.model}>
                   {modelName(session.model)}

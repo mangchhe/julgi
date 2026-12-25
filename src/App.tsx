@@ -115,6 +115,10 @@ export default function App() {
   const [panes, setPanes] = useState<(string | null)[]>([null]);
   const [widths, setWidths] = useState([1]); // 칸 너비 비율
   const [focus, setFocus] = useState(0);
+  // 세션 id → 지금 도는 서브 에이전트. 본 세션이 답을 끝냈어도 이것이 있으면 아직 일하는 중이다
+  const [agents, setAgents] = useState<Record<string, string[]>>({});
+  const agentsRef = useRef(agents);
+  agentsRef.current = agents;
   const [stack, setStack] = useState<Stack>({ rows: [], at: 0, tall: {} });
   // Julgi 안에서 펴 보는 파일(터미널에서 ⌘ 클릭한 경로, 스킬 목록에서 고른 스킬)
   const [fileShown, setFileShown] = useState<FileTarget | null>(null);
@@ -2210,7 +2214,7 @@ export default function App() {
       .map((o) => {
         const st = states[o.key];
         const ch = changesRef.current[o.cwd];
-        return { key: o.key, id: o.sessionId, pty: terms.idOf(o.key), now: st?.state === "run" || st?.state === "hold" ? terms.nowOf(o.key) : "", name: nameOf(o.key), repo: repoOfOpen(o), said: (live.current.byId.get(o.sessionId ?? "")?.said_at ?? 0) * 1000, state: st?.state ?? "", label: STATE_LABEL[st?.state ?? ""] ?? tr("열려 있음"), since: st?.since ?? 0, seen: st?.state === "wait" && looked[o.key] === st.since, unsure: !!o.sessionId && triaged.current[o.sessionId]?.since === st?.since && !!triaged.current[o.sessionId]?.failed, why: (limits.current[o.key] && tr`한도에 걸림 · ${clock(limits.current[o.key].at)}에 이어 감`) || (o.sessionId && triaged.current[o.sessionId]?.since === st?.since && triaged.current[o.sessionId]?.why) || "", changed: ch && ch.by === o.sessionId && ch.files ? tr`파일 ${ch.files} +${ch.adds} −${ch.dels}` : "", dir: dirOf(o), model: modelName(live.current.byId.get(o.sessionId ?? "")?.model), choices: st?.state === "ask" ? choicesOf(terms.text(o.key, 30)) : [], chain: live.current.threads.find((t) => t.sessions.includes(o.sessionId!))?.sessions.filter((id) => id !== o.sessionId).slice(-3) ?? [], progress: progressRef.current[live.current.threads.find((t) => t.sessions.includes(o.sessionId!))?.id ?? o.sessionId!], pr: (() => { const t = prOfSession(o.sessionId); return t ? { ...t, url: prUrl(t) } : undefined; })() };
+        return { key: o.key, id: o.sessionId, pty: terms.idOf(o.key), now: st?.state === "run" || st?.state === "hold" ? terms.nowOf(o.key) : "", name: nameOf(o.key), repo: repoOfOpen(o), said: (live.current.byId.get(o.sessionId ?? "")?.said_at ?? 0) * 1000, state: st?.state ?? "", label: agentsRef.current[o.sessionId ?? ""]?.length ? tr`에이전트 ${agentsRef.current[o.sessionId ?? ""].length}개 도는 중` : STATE_LABEL[st?.state ?? ""] ?? tr("열려 있음"), since: st?.since ?? 0, seen: st?.state === "wait" && looked[o.key] === st.since, unsure: !!o.sessionId && triaged.current[o.sessionId]?.since === st?.since && !!triaged.current[o.sessionId]?.failed, why: (limits.current[o.key] && tr`한도에 걸림 · ${clock(limits.current[o.key].at)}에 이어 감`) || (o.sessionId && triaged.current[o.sessionId]?.since === st?.since && triaged.current[o.sessionId]?.why) || "", changed: ch && ch.by === o.sessionId && ch.files ? tr`파일 ${ch.files} +${ch.adds} −${ch.dels}` : "", dir: dirOf(o), model: modelName(live.current.byId.get(o.sessionId ?? "")?.model), choices: st?.state === "ask" ? choicesOf(terms.text(o.key, 30)) : [], chain: live.current.threads.find((t) => t.sessions.includes(o.sessionId!))?.sessions.filter((id) => id !== o.sessionId).slice(-3) ?? [], progress: progressRef.current[live.current.threads.find((t) => t.sessions.includes(o.sessionId!))?.id ?? o.sessionId!], pr: (() => { const t = prOfSession(o.sessionId); return t ? { ...t, url: prUrl(t) } : undefined; })() };
       })
       .sort((a, b) => a.since - b.since);
     // 잠든 최근 세션: 폰에서 깨워 이어 할 수 있게. 폰에서 프로젝트별로 골라 보므로 레포마다 몇 개씩 넘긴다. 한 레포가 자리를 다 차지하지 않게
@@ -3870,8 +3874,14 @@ export default function App() {
     const onFile = (e: Event) => setFileShown((e as CustomEvent<FileTarget>).detail);
     window.addEventListener("julgi:file", onFile);
 
+    let tick = 0;
     const stateTimer = setInterval(() => {
       if (config.remote) actions.current.publishRemote();
+      // 서브 에이전트는 6초마다 본다. 기록 파일을 읽어야 해서 상태처럼 자주 보지 않는다
+      if (tick++ % 4 === 0) {
+        const ids = live.current.open.flatMap((o) => (o.sessionId ? [o.sessionId] : []));
+        void invoke<Record<string, string[]>>("agents_running", { ids }).then((next) => next && setAgents((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next)), () => {});
+      }
       void invoke<Record<string, [string, number]>>("term_states").then((raw) => {
         const next: Record<string, TermState> = {};
         for (const o of live.current.open) {
@@ -3890,7 +3900,8 @@ export default function App() {
           const answered = hit[0] === "ask" && terms.keyAt(o.key) > hit[1] && Date.now() - terms.keyAt(o.key) > 4000;
           const st = stalled ? { state: "stuck", since: Math.max(out, hit[1]) } : answered ? { state: "wait", since: hit[1] } : { state: hit[0], since: hit[1] };
           // 일감을 맡기고 답을 끝낸 조율 세션은 내가 답할 차례가 아니다. 결과가 오면 Julgi가 넣어 준다
-          const holding = st.state === "wait" && tasksRef.current.some((t) => t.lead === o.sessionId && (t.status === "대기" || t.status === "하는 중")); // i18n-ok
+          // 서브 에이전트를 뒤에서 돌리며 답을 끝낸 세션도 같다. 에이전트가 끝나면 Claude Code가 알아서 이어 간다
+          const holding = st.state === "wait" && (!!agentsRef.current[o.sessionId ?? ""]?.length || tasksRef.current.some((t) => t.lead === o.sessionId && (t.status === "대기" || t.status === "하는 중"))); // i18n-ok
           // 일감을 맡은 세션이 답을 끝낸 것도 내 차례가 아니다. 결과는 조율 세션으로 간다
           const worker = st.state === "wait" && tasksRef.current.some((t) => t.session === o.sessionId);
           // 답을 끝냈으면 그 답을 읽고 내가 할 일이 있는지 본다. 판정이 나올 때까지(몇 초)는 일하는 중으로 두고,
@@ -4484,6 +4495,7 @@ export default function App() {
           shown={shownKeys()}
           rows={rowList()}
           onRow={toggleRow}
+          agents={agents}
           board={boardKeys(panes)}
           sent={sent}
           dormant={dormantRef.current}
@@ -4615,6 +4627,7 @@ export default function App() {
                   return tk && ticketDone[tk] && !threadOf(o?.sessionId)?.done ? tr`티켓 끝남 · ${ticketDone[tk]}` : undefined;
                 })()}
                 pinned={!!key && pinned.includes(key)}
+                agents={agents[o?.sessionId ?? ""]}
                 stalled={!!key && stalled.includes(key)}
                 empty={key ? undefined : { repo: repoNow(), others: open.filter((x) => waiting(states[x.key]) && repoOfOpen(x) !== repoNow()).length, many: panes.length > 1 }}
                 rested={key && rested.includes(key) ? { hours: config.sleepHours, sleep: () => sleepPane(key, o?.sessionId) } : undefined}

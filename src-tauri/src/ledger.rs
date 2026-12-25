@@ -768,6 +768,85 @@ pub fn turn_tools(session_id: String) -> Vec<(String, Value)> {
     read_range(&path, size.saturating_sub(TAIL_BYTES), TAIL_BYTES).map(|tail| turn_tools_of(&tail)).unwrap_or_default()
 }
 
+/// 띄운 에이전트 가운데 아직 안 끝난 것: (toolUseId, 설명, 뒤에서 도는가). 끝나면 본 세션 기록에 그 id가 남는다.
+/// 뒤에서 도는 것은 완료 알림(<tool-use-id>)으로, 앞에서 도는 것은 그 도구의 결과("tool_use_id")로 끝난 것을 안다
+fn unfinished(done: &Done, launched: Vec<(String, String, bool)>) -> Vec<String> {
+    launched.into_iter().filter(|(id, _, background)| !if *background { &done.noticed } else { &done.answered }.contains(id)).map(|(_, what, _)| what).collect()
+}
+
+/// 본 세션 기록에서 본 끝 표시: 완료 알림이 온 도구 id와 결과가 온 도구 id. 어디까지 읽었는지도 둔다
+#[derive(Default)]
+struct Done {
+    read: u64,
+    noticed: std::collections::HashSet<String>,
+    answered: std::collections::HashSet<String>,
+}
+
+impl Done {
+    fn take(&mut self, text: &str) {
+        for (mark, end, into) in [("<tool-use-id>", "<", &mut self.noticed), ("\"tool_use_id\":\"", "\"", &mut self.answered)] {
+            for piece in text.split(mark).skip(1) {
+                if let Some(id) = piece.split(end).next().filter(|id| !id.is_empty() && id.len() < 80) {
+                    into.insert(id.to_owned());
+                }
+            }
+        }
+    }
+}
+
+/// 세션마다 지금 도는 서브 에이전트의 설명. 본 세션이 답을 끝냈어도 이것이 있으면 아직 일하는 중이다
+#[tauri::command(async)]
+pub fn agents_running(ids: Vec<String>) -> HashMap<String, Vec<String>> {
+    // 30분 넘게 아무것도 안 쓴 에이전트는 끝난 것으로 본다(앱이 꺼지며 끊긴 것 등)
+    const QUIET: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+    let Ok(dirs) = fs::read_dir(home().join(".claude/projects")) else { return HashMap::new() };
+    let dirs: Vec<PathBuf> = dirs.flatten().map(|d| d.path()).collect();
+    let mut out = HashMap::new();
+    for id in ids {
+        let Some(dir) = dirs.iter().map(|d| d.join(&id)).find(|p| p.join("subagents").is_dir()) else { continue };
+        let fresh = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age < QUIET);
+        let launched: Vec<(String, String, bool)> = fs::read_dir(dir.join("subagents"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name().to_string_lossy().into_owned();
+                let stem = name.strip_suffix(".meta.json")?;
+                if !fresh(&dir.join("subagents").join(format!("{stem}.jsonl"))) {
+                    return None;
+                }
+                let meta: Value = serde_json::from_str(&fs::read_to_string(e.path()).ok()?).ok()?;
+                Some((meta["toolUseId"].as_str()?.to_owned(), meta["description"].as_str().unwrap_or("").to_owned(), meta["requestShape"] == "background"))
+            })
+            .collect();
+        if launched.is_empty() {
+            continue;
+        }
+        // 기록이 수백 MB라 처음 한 번만 다 읽고, 그다음은 늘어난 만큼만 읽는다. 끝 표시는 몇십 MB 앞에 있을 수 있다
+        static SEEN: std::sync::Mutex<Option<HashMap<PathBuf, Done>>> = std::sync::Mutex::new(None);
+        let main = dir.with_extension("jsonl");
+        let size = fs::metadata(&main).map(|m| m.len()).unwrap_or(0);
+        let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+        let done = seen.get_or_insert_with(HashMap::new).entry(main.clone()).or_default();
+        if size < done.read {
+            *done = Done::default();
+        }
+        const PART: u64 = 16_000_000;
+        while done.read < size {
+            // 조각 경계에 걸린 표시를 놓치지 않게 조금 겹쳐 읽는다
+            let from = done.read.saturating_sub(200);
+            let Some(text) = read_range(&main, from, PART) else { break };
+            done.take(&text);
+            done.read = (from + PART).min(size);
+        }
+        let left = unfinished(done, launched);
+        if !left.is_empty() {
+            out.insert(id, left);
+        }
+    }
+    out
+}
+
 pub fn steps(session_id: &str) -> Vec<(String, String)> {
     let found = fs::read_dir(home().join(".claude/projects")).ok().and_then(|dirs| dirs.flatten().map(|project| project.path().join(format!("{session_id}.jsonl"))).find(|path| path.is_file()));
     let Some(path) = found else { return Vec::new() };
@@ -949,6 +1028,14 @@ mod workdir_tests {
 #[cfg(test)]
 mod name_tests {
     use super::*;
+
+    #[test]
+    fn agents_end_by_their_own_kind_of_mark() {
+        let mut done = Done::default();
+        done.take("{\"tool_use_id\":\"t1\"}\n<task-notification><tool-use-id>t2</tool-use-id>");
+        let launched = vec![("t1".into(), "앞, 끝남".into(), false), ("t2".into(), "뒤, 끝남".into(), true), ("t3".into(), "뒤, 도는 중".into(), true), ("t1".into(), "뒤인데 시작 결과만 있음".into(), true)];
+        assert_eq!(unfinished(&done, launched), vec!["뒤, 도는 중".to_owned(), "뒤인데 시작 결과만 있음".to_owned()]);
+    }
 
     #[test]
     fn steps_start_after_my_last_message() {

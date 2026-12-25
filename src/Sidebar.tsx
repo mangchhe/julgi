@@ -49,6 +49,8 @@ type Props = {
   prOf: (key: string) => { target: PrTarget; status: PrStatus; news?: string } | undefined;
   /** PR에 일이 생긴 세션. 내 차례로 올린다 */
   prNews: Record<string, string>;
+  /** 세션 id → 지금 도는 서브 에이전트의 설명 */
+  agents: Record<string, string[]>;
   /** 잠든 세션 가운데 PR에 일이 생긴 것: 세션 ID → 까닭과 PR */
   sleepNews: Record<string, { news: string; pr: PrTarget }>;
   /** 이 세션의 티켓과 그 상태 (Jira가 연결돼 있을 때) */
@@ -77,7 +79,7 @@ type Props = {
   onHistory: () => void;
 };
 
-export default function Sidebar({ open, items, threads, byId, states, tasks, changes, pinned, dead, loading, current, shown, rows, onRow, board, sent, dormant, repoOf, onRepo, onShow, onClose, onOpenSession, onSearch, prOf, prNews, sleepNews, ticketOf, work, onWork, scripts, turn, rules, ruleRuns, crewRows, onCrew, faceBy, onQueue, onRules, onSettings, onHistory }: Props) {
+export default function Sidebar({ open, items, threads, byId, states, tasks, changes, pinned, dead, loading, current, shown, rows, onRow, agents, board, sent, dormant, repoOf, onRepo, onShow, onClose, onOpenSession, onSearch, prOf, prNews, sleepNews, ticketOf, work, onWork, scripts, turn, rules, ruleRuns, crewRows, onCrew, faceBy, onQueue, onRules, onSettings, onHistory }: Props) {
   const shownOpen = open.find((o) => o.key === current) ?? open.find((o) => shown.includes(o.key));
   const repoShown0 = shownOpen ? repoOf(shownOpen) : ""; // 지금 칸에 뜬 레포
   const openIds = new Set(open.map((o) => o.sessionId));
@@ -367,8 +369,8 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
                 <div className={"row-meta" + (!job && st?.state === "ask" ? " wait" : "")}>
                   {job // 일감의 상태는 저장된 값이다 i18n-ok
                     ? [tr`일감 ${tr(job.status)}`, job.redo ? tr`다시 ${job.redo}번` : ""].filter(Boolean).join(" · ") // i18n-ok
-                    : [st?.state === "hold" ? tr`일감 기다리는 중 · ${tasks.filter((t) => t.lead === o.sessionId && (t.status === "대기" || t.status === "하는 중")).length}개` : st?.state === "ask" || st?.state === "dead" ? STATE_LABEL[st.state] : ""].filter(Boolean).join(" · ") /* i18n-ok */}
-                  {!job && s?.repo && <>{st?.state === "hold" || st?.state === "ask" || st?.state === "dead" ? " · " : ""}<span className="repo-tag" style={{ "--h": hueOf(s.repo) } as React.CSSProperties}>{s.repo}</span></>}
+                    : [agents[o.sessionId ?? ""]?.length ? tr`에이전트 ${agents[o.sessionId ?? ""].length}개` : "", st?.state === "hold" && agents[o.sessionId ?? ""]?.length ? "" : st?.state === "hold" ? tr`일감 기다리는 중 · ${tasks.filter((t) => t.lead === o.sessionId && (t.status === "대기" || t.status === "하는 중")).length}개` : st?.state === "ask" || st?.state === "dead" ? STATE_LABEL[st.state] : ""].filter(Boolean).join(" · ") /* i18n-ok */}
+                  {!job && s?.repo && <>{st?.state === "hold" || st?.state === "ask" || st?.state === "dead" || agents[o.sessionId ?? ""]?.length ? " · " : ""}<span className="repo-tag" style={{ "--h": hueOf(s.repo) } as React.CSSProperties}>{s.repo}</span></>}
                   {(() => {
                     const pr = job ? undefined : prOf(o.key);
                     if (!pr) return null;

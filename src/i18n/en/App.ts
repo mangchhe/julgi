@@ -1,4 +1,5 @@
 export default {
+  "에이전트 {0}개 도는 중": "{0} agents running",
   "세션이 일하다 멈춰 있다": "A session stopped in the middle of work",
   "세션이 허락을 기다린다": "A session is waiting for permission",
   "세션이 내 답을 기다린다": "A session is waiting for your reply",

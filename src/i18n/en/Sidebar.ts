@@ -1,4 +1,5 @@
 export default {
+  "에이전트 {0}개": "{0} agents",
   "세션·줄기·산출물 찾기, 새로 열기": "Find sessions, stems and artifacts, or open a new one",
   "찾기": "Find",
   "작업: PR을 묶음별로 둘러본다 (⌘U)": "Work: browse PRs by group (⌘U)",

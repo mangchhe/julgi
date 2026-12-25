@@ -1,4 +1,5 @@
 export default {
+  "에이전트 {0}개": "{0} agents",
   "줄기": "Stem",
   "고정하면 이 세션을 재우지 않고, 이 칸을 다른 세션으로 바꾸지도 않는다 (⌘⇧P)": "Pinned sessions are not put to sleep, and this pane is not switched to another session (⌘⇧P)",
   "고정됨": "Pinned",
