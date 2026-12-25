@@ -363,8 +363,8 @@ const EN = {
   "맥에서 쓰는 중이라 멈췄다.": "Paused: in use on the Mac.", "이 터미널은 끝났다.": "This terminal has ended.", "터미널을 열지 못했다.": "Could not open the terminal.",
   "진행 과정 {0}": "Steps {0}", "골랐다: {0}": "Chose: {0}", "물음이 바뀌었다. 다시 본다": "The question changed. Refreshing", "멈추기": "Stop", "한 번 더 누르면 멈춘다": "Tap again to stop", "멈추라고 했다": "Told it to stop", "변경 보기": "Changes", "변경": "Changes", "파일 {0}": "{0} files", "길어서 앞부분만": "truncated", "… {0}줄 더": "… {0} more lines", "바뀐 것이 없다": "No changes", "변경을 읽지 못했다": "Could not read the changes", "잠든 세션": "Sleeping", "깨우기": "Wake", "깨우는 중. 열리면 바로 보여 준다": "Waking it. It opens here when ready", "깨우지 못했다": "Could not wake it", "모델: Opus": "Model: Opus", "모델: Sonnet": "Model: Sonnet", "모드 바꾸기": "Switch mode", "모드를 바꿨다": "Mode switched", "접기": "Less", "더 ⋯": "More ⋯", "그림을 올리는 중": "Uploading the picture", "그림: {0}": "Picture: {0}", "그림을 붙였다": "Picture attached", "그림을 올리지 못했다": "Could not upload the picture", "진행 중 · {0}": "Working · {0}", "보냈다. 시작을 기다리는 중": "Sent. Waiting for it to start", "생각하는 중": "Thinking", "읽음": "Read", "실행": "Run", "고침": "Edit", "씀": "Write", "찾음": "Search", "맡김": "Agent", "웹": "Web",
   "마지막 답을 읽지 못했다.": "Could not read the last reply.", "읽지 못했다.": "Could not read it.",
-  "맥의 Julgi가 {0}부터 응답하지 않는다.": "Julgi on the Mac stopped responding {0}.",
-  "맥의 Julgi에서 아직 상태를 받지 못했다.": "No status from Julgi on the Mac yet.",
+  "맥에 {0}초째 닿지 않는다.": "Can't reach the Mac for {0}s.",
+  "맥의 Julgi가 {0}초째 새 상태를 안 넘긴다.": "Julgi on the Mac hasn't sent an update for {0}s.",
   "나를 기다리는 세션": "sessions waiting on me", "나를 기다리는 것이 없다": "Nothing is waiting on me",
   "일하는 중 {0}": "{0} working", "열려 있음 {0}": "{0} open", "오늘 {0}번 대신 답함": "answered {0} times today for me",
   "내 차례": "My turn", "일하는 중": "Working", "열려 있음": "Open", "확인이 필요함": "Needs confirmation", "답을 기다림": "Waiting for my reply",
@@ -1002,10 +1002,12 @@ function hop(key) {
   history.replaceState(null, "", location.pathname + location.search + "#s=" + encodeURIComponent(key));
 }
 function paint() {
-  const old = !state || Date.now() - state.at > 12000;
-  $("conn").classList.toggle("off", old);
-  $("conn").setAttribute("aria-label", old ? T("연결 끊김") : T("연결됨"));
-  if (!$("banner").dataset.auth) { $("banner").hidden = !state || !old; if (state && old) $("banner").textContent = state.at ? T("맥의 Julgi가 {0}부터 응답하지 않는다.", ago(state.at)) : T("맥의 Julgi에서 아직 상태를 받지 못했다."); }
+  // 두 가지를 가른다: 폰이 맥에 닿지 않는 것(받기가 15초째 실패)과, 닿는데 맥의 Julgi가 상태를 안 넘기는 것(맥이 잰 나이가 30초 넘음)
+  const away = !!state && Date.now() - lastOk > 15000;
+  const stuck = !!state && !away && (state.age || 0) > 30000;
+  $("conn").classList.toggle("off", !state || away || stuck);
+  $("conn").setAttribute("aria-label", away || stuck ? T("연결 끊김") : T("연결됨"));
+  if (!$("banner").dataset.auth) { $("banner").hidden = !away && !stuck; if (away) $("banner").textContent = T("맥에 {0}초째 닿지 않는다.", Math.round((Date.now() - lastOk) / 1000)); else if (stuck) $("banner").textContent = T("맥의 Julgi가 {0}초째 새 상태를 안 넘긴다.", Math.round(state.age / 1000)); }
   $("title").textContent = view === "home" ? state?.mac || "Julgi" : view === "all" ? T("세션") : view === "acts" ? T("한 일") : "";
   if (!state) { if (view !== "one") $(view).replaceChildren(el("div", "skel"), el("div", "skel"), el("div", "skel")); return; }
   const waiting = state.sessions.filter(mine).length;
@@ -1082,8 +1084,11 @@ function paintSpaces() {
   frame.hidden = !url;
 }
 let calledBefore = null;
+/** 마지막으로 상태를 받은 때(폰 시계). 폰을 다시 켜면 그때부터 다시 센다: 꺼 둔 사이는 끊긴 것이 아니다 */
+let lastOk = Date.now();
 const pull = () => api("/api/state").then((s) => {
   delete $("banner").dataset.auth;
+  lastOk = Date.now();
   // 맥의 터미널이 다른 세션으로 옮겨 가면(/branch 등) 열쇠가 바뀐다. 보던 터미널을 따라간다
   const was = view === "one" && state && state.sessions.find((x) => x.key === picked);
   if (s && s.sessions) state = s;
@@ -1162,7 +1167,7 @@ pull().then(route, route);
 // 세션 하나를 보는 동안은 1초마다, 그 밖에는 3초마다 읽는다
 let beat = 0;
 setInterval(() => { if (view === "one" || beat++ % 3 === 0) pull(); }, 1000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) pull(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { lastOk = Math.max(lastOk, Date.now() - 5000); pull(); } });
 </script>
 </body>
 </html>

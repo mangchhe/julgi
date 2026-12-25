@@ -418,6 +418,8 @@ fn serve(server: &Server, token: &str) {
                 let mut state: serde_json::Value = STATE.lock().ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| serde_json::json!({}));
                 if let Some(map) = state.as_object_mut().filter(|m| !m.is_empty()) {
                     map.insert("mac".into(), mac_name().into());
+                    let age = PUBLISHED.lock().ok().and_then(|at| at.map(|t| t.elapsed().as_millis() as u64)).unwrap_or(0);
+                    map.insert("age".into(), age.into());
                 }
                 json(state.to_string(), 200)
             }
@@ -533,7 +535,13 @@ pub fn remote_publish(state: String) {
     if let Ok(mut held) = STATE.lock() {
         *held = state;
     }
+    if let Ok(mut at) = PUBLISHED.lock() {
+        *at = Some(std::time::Instant::now());
+    }
 }
+
+/// 앱이 마지막으로 상태를 넘긴 때. 폰은 이것으로 앱이 멈췄는지 본다(폰과 맥의 시계 차이와 상관없다)
+static PUBLISHED: Mutex<Option<std::time::Instant>> = Mutex::new(None);
 
 /// 같은 Tailscale 계정의 다른 맥 가운데 폰에서 보기를 켠 것들: (맥 이름, 주소). 스페이스에 저절로 올라온다.
 /// 주소에 토큰은 없다. 그 맥이 이 맥을 같은 계정으로 알아보고 들인다(same_owner)

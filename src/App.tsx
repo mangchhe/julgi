@@ -772,12 +772,12 @@ export default function App() {
    * 지금 레포의 덮어 둔 칸은 세지 않는다: 지금 칸이 그 레포의 요리대이고, ⌘W로 내린 것은 내린 것이다
    */
   /** 왼쪽 목록과 ⌃1–9, ⌘⇧[ ]가 같이 쓰는 차례 등급 (model.ts rankBy) */
-  /** 왼쪽 목록에서 접을 세션: 하루 넘게 안 썼고, 화면에 없고, 고정하지 않았고, 나를 부르지도 않는 것 */
+  /** 왼쪽 목록에서 접을 세션: 하루 넘게 안 썼고, 화면에도 덮어 둔 칸(요리대)에도 없고, 고정하지 않았고, 나를 부르지도 않는 것 */
   const dormantRef = useRef<(key: string) => boolean>(() => false);
   dormantRef.current = (key) => {
     const o = open.find((x) => x.key === key);
     const s = byId.get(o?.sessionId ?? "");
-    if (!o?.sessionId || !s || pinned.includes(key) || shownKeys().includes(key) || sentRef.current[o.sessionId]) return false;
+    if (!o?.sessionId || !s || pinned.includes(key) || onBoard(key) || shownKeys().includes(key) || sentRef.current[o.sessionId]) return false;
     return isDormant({ state: states[key]?.state, calls: calls(key) || !!prNews[key], usedAt: Math.max((s.said_at || s.mtime) * 1000, states[key]?.since ?? 0), now: Date.now() });
   };
   const rankNow = () => rankBy(live.current.states, live.current.prNews, live.current.dead, sentRef.current, dormantRef.current);
