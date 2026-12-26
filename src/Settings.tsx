@@ -114,6 +114,7 @@ const SECTIONS: { id: string; title: string; hint: string; needs?: "jira" | "arg
     rows: [
       { kind: "number", key: "termPad", label: tr("안쪽 여백"), note: tr("터미널 글자와 칸 가장자리 사이의 간격"), step: 2, min: 0, max: 32, show: (n) => `${n}px` },
       { kind: "number", key: "termLine", label: tr("줄 간격"), note: tr("터미널 줄 사이의 간격. 1.00이 글자 높이 그대로다"), step: 5, min: 100, max: 180, show: (n) => (n / 100).toFixed(2) },
+      { kind: "number", key: "termScrollback", label: tr("터미널이 기억하는 줄 수"), note: tr("터미널 하나가 위로 거슬러 볼 수 있는 줄 수. 줄이면 메모리를 덜 쓴다. 세션 8개에 2만 줄이면 화면 쪽 메모리가 600MB쯤 된다. 줄여도 대화 기록은 세션에 그대로 남는다"), step: 5000, min: 5000, max: 50000, show: (n) => tr`${n.toLocaleString()}줄` },
       { kind: "pick", key: "cursorStyle", label: tr("커서 모양"), note: tr("터미널에서 글자를 치는 자리의 모양"), options: [["block", tr("네모")], ["bar", tr("세로줄")], ["underline", tr("밑줄")]] },
       { kind: "toggle", key: "cursorBlink", label: tr("커서 깜빡임"), note: tr("끄면 커서가 깜빡이지 않고 켜져 있다") },
       { kind: "number", key: "dimOthers", label: tr("안 쓰는 칸 어둡게"), note: tr("칸이 여럿일 때 지금 치고 있지 않은 칸을 이만큼 어둡게 한다. 0이면 그대로다"), step: 10, min: 0, max: 60, show: (n) => `${n}%` },

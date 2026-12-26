@@ -522,12 +522,12 @@ export default function App() {
     void invoke(data ? "data_write" : "data_remove", data ? { name: "background.txt", text: data } : { name: "background.txt" });
   };
   useEffect(() => void invoke<string | null>("data_read", { name: "background.txt" }).then((data) => (data?.startsWith("data:image/") || data?.startsWith("preset:")) && setBg(data.trim()), () => {}), []);
-  const [look, bgShow, bgBlur] = [`${config.termPad}/${config.termLine}/${config.cursorStyle}/${config.cursorBlink}/${config.dimOthers}`, config.bgShow, config.bgBlur];
+  const [look, bgShow, bgBlur] = [`${config.termPad}/${config.termLine}/${config.cursorStyle}/${config.cursorBlink}/${config.dimOthers}/${config.termScrollback}`, config.bgShow, config.bgBlur];
   useEffect(() => {
     const root = document.documentElement.style;
     root.setProperty("--term-pad", `${config.termPad}px`);
     root.setProperty("--dim-others", String(1 - config.dimOthers / 100));
-    terms.setLook({ lineHeight: config.termLine / 100, cursorStyle: ["bar", "underline"].includes(config.cursorStyle) ? (config.cursorStyle as "bar" | "underline") : "block", cursorBlink: config.cursorBlink });
+    terms.setLook({ lineHeight: config.termLine / 100, cursorStyle: ["bar", "underline"].includes(config.cursorStyle) ? (config.cursorStyle as "bar" | "underline") : "block", cursorBlink: config.cursorBlink, scrollback: Math.max(1000, config.termScrollback) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [look]);
   const [winOpacity, winBlur] = [config.winOpacity, config.winBlur];

@@ -380,6 +380,8 @@ export const config = {
   termLine: 115,
   cursorStyle: "block",
   cursorBlink: true,
+  /** 터미널 하나가 위로 기억하는 줄 수. 줄이면 메모리를 덜 쓴다 */
+  termScrollback: 20000,
   dimOthers: 0,
   // 창의 불투명도(%). 100이면 지금처럼 꽉 찬 바탕이고, 낮추면 뒤의 바탕화면이 비친다. winBlur: 비치는 뒤쪽을 흐리게
   winOpacity: 100,

@@ -59,7 +59,7 @@ let glass = false;
 // 바탕색은 그대로 두고 알파만 0으로 한다. 검정(#00000000)으로 하면 흐린 글자 뒤에 검은 네모가 남는다
 const themed = (): ITheme => (glass && /^#[0-9a-f]{6}$/i.test(theme.background ?? "") ? { ...theme, background: theme.background + "00" } : theme);
 /** 꾸미기 설정에서 오는 터미널 모양 */
-let look: { lineHeight: number; cursorStyle: "block" | "bar" | "underline"; cursorBlink: boolean } = { lineHeight: 1.15, cursorStyle: "block", cursorBlink: true };
+let look: { lineHeight: number; cursorStyle: "block" | "bar" | "underline"; cursorBlink: boolean; scrollback: number } = { lineHeight: 1.15, cursorStyle: "block", cursorBlink: true, scrollback: 20000 };
 /** 마우스를 올린 링크의 글자색과 바탕색. 테마의 강조색과 그 옅은 색 */
 let linkColor = { fg: "#6cb4ee", bg: "#16324a" };
 let theme: ITheme = { background: "#0b1620", foreground: "#dbe7f1", cursor: "#6cb4ee", selectionBackground: "#24506f" };
@@ -124,7 +124,7 @@ export function create(spec: TermSpec) {
     lineHeight: look.lineHeight,
     cursorBlink: look.cursorBlink,
     cursorStyle: look.cursorStyle,
-    scrollback: 20000,
+    scrollback: look.scrollback,
     allowProposedApi: true,
     allowTransparency: glass,
     theme: themed(),

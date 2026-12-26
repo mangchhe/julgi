@@ -351,4 +351,7 @@ export default {
   "폰 푸시 켜기 (ntfy)": "Turn on phone push (ntfy)",
   "ntfy.sh에 나만 아는 주제를 하나 만들어 알림을 보낸다. 세션 이름과 알림 한 줄이 그 서비스를 거친다. 내 서버가 있으면 주소를 고쳐 쓴다": "Makes a topic only you know on ntfy.sh and sends notifications there. The session name and one line of text pass through that service. If you run your own server, change the address",
   "폰에 ntfy 앱을 깔고 이 QR을 찍어 그 주제를 구독하면, 세션이 내 차례가 될 때 폰에 알림이 온다. 맥에서 Julgi 창을 안 보고 있을 때만 보낸다": "Install the ntfy app on your phone and scan this QR to subscribe to the topic; you get a push when a session becomes your turn. It is sent only while you are not looking at the Julgi window on the Mac",
+  "터미널이 기억하는 줄 수": "Lines a terminal remembers",
+  "터미널 하나가 위로 거슬러 볼 수 있는 줄 수. 줄이면 메모리를 덜 쓴다. 세션 8개에 2만 줄이면 화면 쪽 메모리가 600MB쯤 된다. 줄여도 대화 기록은 세션에 그대로 남는다": "How far back you can scroll in one terminal. Fewer lines use less memory: eight sessions at 20,000 lines take about 600 MB on the screen side. The conversation itself stays in the session either way",
+  "{0}줄": "{0} lines",
 } as Record<string, string>;
