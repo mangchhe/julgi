@@ -206,9 +206,11 @@ export async function selftest(actions: Actions, live: Live) {
     // 켤 때마다 다른 열쇠를 쓴다. 같은 열쇠면 지난번 배치를 되살리며 그 자리에 셸이 먼저 뜬다
     const key = "c:selftest-hold-" + Date.now();
     // 세션 ID가 있는 명령이어야 지킴이가 그 이름으로 남는다
-    actions.current!.openTerm({ key, label: "점검", cwd: "/tmp" }, "echo --session-id 22222222-2222-4222-8222-222222222222 > /dev/null; echo HOLD_PID=$$; printf wait > ~/.julgi/state/$JULGI_TERM; cat");
-    await wait(3000);
-    await log("hold text", terms.text(key).replace(/\n+/g, " | "));
+    // JULGI_SELFTEST_HOLD_CLAUDE를 같이 주면 진짜 Claude를 띄운다(말은 걸지 않는다). 다시 붙었을 때 화면이 그대로인지 본다
+    const real = await invoke<boolean>("env_flag", { name: "JULGI_SELFTEST_HOLD_CLAUDE" });
+    actions.current!.openTerm({ key, label: "점검", cwd: "/tmp" }, real ? newCommand("33333333-3333-4333-8333-333333333333") : "echo --session-id 22222222-2222-4222-8222-222222222222 > /dev/null; echo HOLD_PID=$$; printf wait > ~/.julgi/state/$JULGI_TERM; cat");
+    await wait(real ? 10000 : 3000);
+    await log("hold text", terms.text(key).slice(0, 700).replace(/\n+/g, " | "));
     await log("hold state", live.current!.states[key] ?? "없음");
     await log("held", await invoke("held_sessions"));
     if (await invoke<boolean>("env_flag", { name: "JULGI_SELFTEST_HOLD_END" })) actions.current!.close(key);

@@ -221,7 +221,9 @@ fn pty_resize(state: State<Ptys>, id: u32, cols: u16, rows: u16) -> Result<(), S
     }
     let mut map = state.0.lock().unwrap();
     let session = map.get_mut(&id).ok_or_else(|| say("세션 없음", "No such session"))?;
-    session.link.resize(cols, rows).map_err(err)
+    // 안의 프로그램이 막 끝난 터미널이면 줄이 끊겨 있다. 크기를 못 바꾼 것은 오류로 치지 않는다
+    let _ = session.link.resize(cols, rows);
+    Ok(())
 }
 
 #[tauri::command]
