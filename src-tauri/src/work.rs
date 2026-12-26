@@ -570,6 +570,29 @@ pub fn file_create(root: String, rel: String) -> Result<String, String> {
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// ~/.ssh/config에 적어 둔 서버 이름들. ⌘K의 "ssh"가 고를 것을 보여 준다
+#[tauri::command(async)]
+pub fn ssh_hosts() -> Vec<String> {
+    let path = std::path::Path::new(&std::env::var("HOME").unwrap_or_default()).join(".ssh/config");
+    hosts_in(&std::fs::read_to_string(path).unwrap_or_default())
+}
+
+/// `Host a b` 줄의 이름들. 여럿을 가리키는 무늬(*, ?, !)는 서버 하나가 아니라서 뺀다
+fn hosts_in(config: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for line in config.lines() {
+        let mut words = line.split(|c: char| c.is_whitespace() || c == '=').filter(|w| !w.is_empty());
+        if words.next().is_some_and(|w| w.eq_ignore_ascii_case("host")) {
+            for name in words.filter(|w| w.chars().all(|c| c.is_ascii_alphanumeric() || "._-@".contains(c))) {
+                if !out.iter().any(|o| o == name) {
+                    out.push(name.to_owned());
+                }
+            }
+        }
+    }
+    out
+}
+
 /// root 아래의 상대 경로를 진짜 경로로. 위로 올라가는 ..과 절대 경로는 안 받는다
 fn inside(root: &str, rel: &str) -> Result<std::path::PathBuf, String> {
     let rel = rel.trim();
@@ -655,6 +678,7 @@ mod files_tests {
         for bad in ["../out.ts", "/tmp/x", "src//x", "src/", ""] {
             assert!(file_create(path.clone(), bad.into()).is_err(), "{bad}");
         }
+        assert_eq!(hosts_in("# 주석\nHost dev  build-1\n  HostName 10.0.0.2\nhost=stage\nHost *\nHost !x *.corp\nHost dev\n"), ["dev", "build-1", "stage"]);
         // 이름 바꾸기: 있는 자리로는 안 옮기고 레포 밖으로도 안 나간다
         let moved = file_move(path.clone(), "src/new/b.ts".into(), "src/moved/c.ts".into()).unwrap();
         assert!(std::path::Path::new(&moved).is_file() && !dir.join("src/new/b.ts").exists());

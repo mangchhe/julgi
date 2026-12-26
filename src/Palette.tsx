@@ -12,6 +12,8 @@ export type Pick =
   | { kind: "new"; cwd: string }
   /** 그 폴더에서 셸(터미널)을 연다 */
   | { kind: "shell"; cwd: string }
+  /** 그 서버에 ssh로 붙은 터미널을 연다. host는 ~/.ssh/config의 이름이나 user@host */
+  | { kind: "remote"; host: string }
   | { kind: "link"; url: string }
   /** 이 번호의 PR을 연다. repo가 없으면 지금 칸의 레포에서 */
   | { kind: "pr"; number: number; repo?: string }
@@ -72,6 +74,12 @@ export default function Palette({ open, sessions, byId, cwd, repos = [], onPick,
   const [query, setQuery] = useState("");
   const [sel, setSel] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  // "ssh"로 시작하면 ~/.ssh/config의 서버를 보여 준다. 그때 한 번만 읽는다
+  const sshQuery = query.match(/^(?:ssh|원격)(?:\s+(.*))?$/i);
+  const [hosts, setHosts] = useState<string[]>();
+  useEffect(() => {
+    if (sshQuery && !hosts) void invoke<string[]>("ssh_hosts").then(setHosts, () => setHosts([]));
+  }, [!!sshQuery]);
   const list = useRef<HTMLDivElement>(null);
 
   useEffect(() => input.current?.focus(), []);
@@ -193,6 +201,14 @@ export default function Palette({ open, sessions, byId, cwd, repos = [], onPick,
     }
     // "sh 이름"(또는 셸, 터미널)으로 시작하면 레포만 찾아 그 폴더의 셸을 연다. 이름을 안 치면 지금 폴더가 맨 위다
     const shQuery = query.match(/^(?:sh|셸|쉘|터미널)(?:\s+(.*))?$/i);
+    if (sshQuery) {
+      const want = (sshQuery[1] ?? "").trim();
+      const rows: Row[] = (hosts ?? []).filter((h) => h.toLowerCase().includes(want.toLowerCase())).slice(0, 30).map((h) => ({ pick: { kind: "remote", host: h }, title: tr`+ 원격 터미널 · ${h}`, meta: `ssh ${h}`, isNew: true }));
+      // 적어 두지 않은 서버도 이름을 다 치면 붙는다
+      if (/^[\w.@-]+$/.test(want) && !(hosts ?? []).includes(want)) rows.push({ pick: { kind: "remote", host: want }, title: tr`+ 원격 터미널 · ${want}`, meta: `ssh ${want}`, isNew: true });
+      if (!rows.length) rows.push({ pick: { kind: "remote", host: "" }, title: !hosts ? tr`서버 목록을 읽는 중` : hosts.length ? tr`맞는 서버가 없다` : tr`~/.ssh/config에 적어 둔 서버가 없다`, meta: tr`ssh 뒤에 서버 이름이나 user@host를 친다`, isLink: true });
+      return rows;
+    }
     if (shQuery) {
       const want = (shQuery[1] ?? "").trim().toLowerCase();
       const dirs = new Map<string, string>(); // 레포 이름 → 폴더. 지도의 본 폴더가 먼저고, 세션의 워크트리는 그다음이다
@@ -273,7 +289,7 @@ export default function Palette({ open, sessions, byId, cwd, repos = [], onPick,
     for (const folder of folders)
       out.push({ pick: { kind: "new", cwd: folder }, title: tr`+ 새 세션 · ${repoOf(folder)}`, meta: folder.replace(/^\/Users\/[^/]+/, "~"), isNew: true });
     return out;
-  }, [query, open, sessions, byId, cwd, prs, tickets, hits, !!jira, needle, linkHits, said, textHits]);
+  }, [query, open, sessions, byId, cwd, prs, tickets, hits, !!jira, needle, linkHits, said, textHits, hosts]);
 
   const at = Math.min(sel, rows.length - 1);
   useEffect(() => {
@@ -305,7 +321,7 @@ export default function Palette({ open, sessions, byId, cwd, repos = [], onPick,
         <input
           ref={input}
           value={query}
-          placeholder={tr`이름을 친다. 하던 세션이 먼저 나온다 · "sh 레포"는 그 레포의 셸 · "pr", "jira"는 PR과 티켓`}
+          placeholder={tr`이름을 친다. 하던 세션이 먼저 나온다 · "sh 레포"는 그 레포의 셸 · "ssh 서버"는 원격 터미널 · "pr", "jira"는 PR과 티켓`}
           onChange={(e) => {
             setQuery(e.target.value);
             setSel(0);

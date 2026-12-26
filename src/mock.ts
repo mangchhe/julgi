@@ -354,6 +354,8 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
       return null;
     case "file_create":
       return `${args.root}/${args.rel}`;
+    case "ssh_hosts":
+      return ["dev-box", "build-1", "stage"];
     case "file_move":
       return `${args.root}/${args.to}`;
     case "file_trash":

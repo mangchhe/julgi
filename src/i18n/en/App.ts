@@ -34,6 +34,7 @@ export default {
   "\"{0}\"은 방금까지 다른 곳에서 쓰던 세션이다. 거기서 닫았으면 한 번 더 누른다.": "\"{0}\" was in use somewhere else a moment ago. If you closed it there, press once more.",
   "새 세션 · {0}": "New session · {0}",
   "셸 · {0}": "Shell · {0}",
+  "원격 · {0}": "Remote · {0}",
   "고침: ": "Updated: ",
   "\"{0}\"에서 브레인에 {1}개: {2}": "From \"{0}\", {1} into the brain: {2}",
   "바로잡은 말 {0}번": "Corrected {0} times",

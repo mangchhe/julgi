@@ -3148,6 +3148,9 @@ export default function App() {
       // 번호만 쳤으면 지금 칸의 레포에서 연다. GitHub 레포일 때만 된다
       const cwd = cwdOf(current);
       void invoke<string | null>("repo_slug", { path: cwd }).then((repo) => (repo ? openPr({ repo, number: p.number }) : say(tr`${repoOf(cwd)}는 GitHub 레포가 아니다.`)));
+    } else if (p.kind === "remote") {
+      // 서버 이름은 셸 명령에 그대로 들어간다. 이름에 쓸 수 있는 글자만 받는다
+      if (/^[\w.@-]+$/.test(p.host)) newShell(live.current.home || cwdOf(current), `ssh -t ${p.host}`, tr`원격 · ${p.host}`);
     } else if (p.kind === "shell") newShell(p.cwd);
     else newSession(p.cwd);
   };
