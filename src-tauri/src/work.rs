@@ -180,6 +180,8 @@ pub fn repo_undo(path: String, from: String, to: String) -> Result<String, Strin
     if !ok(&from) || !ok(&to) {
         return Err(say("되돌릴 범위를 알 수 없다", "Unknown range to undo"));
     }
+    // 세션 폴더가 레포 안의 하위 폴더일 수 있다. 거기서 apply하면 그 폴더 밖의 파일은 말없이 건너뛴다. 레포 맨 위에서 한다
+    let path = git(&path, &["rev-parse", "--show-toplevel"]).filter(|top| !top.is_empty()).ok_or_else(|| say("git 레포가 아니다", "Not a git repository"))?;
     let patch = Command::new("git").args(["-C", &path, "diff", "--binary", &from, &to]).output().ok().filter(|o| o.status.success()).map(|o| o.stdout).unwrap_or_default();
     if patch.is_empty() {
         return Err(say("이 답에서 바뀐 것이 없다", "This reply changed nothing"));
@@ -529,6 +531,21 @@ mod undo_tests {
         run(&["checkout", "-q", "--", "."]);
         run(&["stash", "apply", "-q", &before]);
         assert_eq!(read("a.txt"), "one\nTWO\nthree\n");
+
+        // 하위 폴더에서 불러도 그 폴더 밖의 파일까지 되돌린다
+        run(&["checkout", "-q", "--", "."]);
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        write("sub/c.txt", "c\n");
+        run(&["add", "."]);
+        run(&["commit", "-qm", "sub"]);
+        let s0 = repo_snapshot(path.clone(), "t-3".into()).unwrap();
+        write("a.txt", "one\nROOT\nthree\n");
+        write("sub/c.txt", "C\n");
+        let s1 = repo_snapshot(path.clone(), "t-4".into()).unwrap();
+        repo_undo(dir.join("sub").to_string_lossy().into_owned(), s0, s1).unwrap();
+        assert_eq!(read("a.txt"), "one\ntwo\nthree\n");
+        assert_eq!(read("sub/c.txt"), "c\n");
+        write("a.txt", "one\nTWO\nthree\n");
 
         // 같은 줄이 그 뒤에 또 바뀌었으면 첫 답만 되돌릴 수 없고, 아무것도 안 바뀐다
         write("a.txt", "one\nTWO again\nthree\n");

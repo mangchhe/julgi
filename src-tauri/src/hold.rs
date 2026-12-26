@@ -246,6 +246,9 @@ impl Link {
 /// 소켓에 붙는다. 돌려주는 두 번째 것은 터미널 출력을 읽을 쪽(지난 화면부터 나온다). 다른 앱이 붙어 있으면 Err("BUSY")
 pub fn attach(sock: &Path) -> Result<(Link, UnixStream), String> {
     let mut stream = UnixStream::connect(sock).map_err(err)?;
+    // 멎은 지킴이 때문에 앱이 서지 않게: 첫 줄은 3초 안에 와야 하고, 보내는 것은 5초 넘게 막히면 오류다
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
     let mut line = Vec::new();
     let mut byte = [0u8; 1];
     while line.len() < 64 && stream.read_exact(&mut byte).is_ok() && byte[0] != b'\n' {
@@ -257,6 +260,7 @@ pub fn attach(sock: &Path) -> Result<(Link, UnixStream), String> {
     }
     let pid = line.strip_prefix(HELLO).and_then(|rest| rest.trim().parse().ok()).ok_or("not a hold socket")?;
     let stem = sock.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let _ = stream.set_read_timeout(None);
     let reader = stream.try_clone().map_err(err)?;
     Ok((Link { stream, pid, stem }, reader))
 }
@@ -268,8 +272,11 @@ pub fn alive() -> Vec<(String, PathBuf)> {
         let path = entry.path();
         let Some(stem) = path.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(".sock")) else { continue };
         let Some((name, pid)) = stem.rsplit_once('.') else { continue };
+        // 그 pid가 살아 있고 정말 지킴이인가. 다시 켠 뒤 다른 프로그램이 같은 pid를 받았을 수 있다
         // SAFETY: 신호 0은 아무것도 보내지 않고 프로세스가 있는지만 본다
-        if pid.parse::<i32>().is_ok_and(|pid| pid > 0 && unsafe { libc::kill(pid, 0) } == 0) {
+        let held = pid.parse::<i32>().is_ok_and(|pid| pid > 0 && unsafe { libc::kill(pid, 0) } == 0)
+            && std::process::Command::new("/bin/ps").args(["-o", "args=", "-p", pid]).output().is_ok_and(|out| String::from_utf8_lossy(&out.stdout).contains("--hold"));
+        if held {
             out.push((name.to_owned(), path));
         } else {
             let _ = std::fs::remove_file(&path);

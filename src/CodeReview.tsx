@@ -61,6 +61,8 @@ type Props = {
   prefer?: string[];
   /** 세션에 말을 보낸다 */
   onSay: (text: string) => void;
+  /** 세션이 일하는 중이다. 그동안은 파일을 되돌리지 않는다 */
+  busy?: boolean;
   onClose: () => void;
 };
 
@@ -182,7 +184,7 @@ export function parse(diff: string): FileDiff[] {
  * 읽기 좋게 문법 색칠은 하지만, 고치기나 파일 탐색 같은 에디터의 일은 하지 않는다. 여기서만 되는 것 두 가지를 한다:
  * 답마다 찍어 둔 상태로 "이번 답에서 바뀐 것"만 보기, 그리고 줄에 대고 세션에게 말하기.
  */
-export default function Review({ places: given, known, sessions, prefer = [], onSay, onClose }: Props) {
+export default function Review({ places: given, known, sessions, prefer = [], onSay, busy, onClose }: Props) {
   const [placeAt, setPlaceAt] = useState(0);
   // 같은 레포의 다른 워크트리도 고를 수 있게 뒤에 붙인다. 세션이 메인 폴더를 두고 워크트리로 옮겨 일하는 일이 있다
   const [trees, setTrees] = useState<Place[]>([]);
@@ -313,6 +315,7 @@ export default function Review({ places: given, known, sessions, prefer = [], on
   const [reread, setReread] = useState(0);
   const undoTurn = () => {
     if (!place || ver.kind !== "turn" || !ver.from || !ver.to) return setUndo({ armed: 0, text: tr`되돌리기는 답 하나를 골랐을 때 쓴다. ←→로 답을 고른다` });
+    if (busy) return setUndo({ armed: 0, text: tr`세션이 일하는 중에는 되돌리지 않는다. 세션이 고치고 있는 파일과 엇갈린다. 답이 끝난 뒤에 한다` });
     if (Date.now() > undo.armed) return setUndo({ armed: Date.now() + 3000, text: tr`u를 한 번 더 누르면 이 답이 고친 것만 작업 폴더에서 되돌린다: ${ver.label.slice(0, 40)}` });
     void invoke<string>("repo_undo", { path: place.cwd, from: ver.from, to: ver.to }).then(
       (before) => {

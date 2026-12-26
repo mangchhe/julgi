@@ -298,4 +298,7 @@ export default {
   "Julgi가 다시 켜지면서 하던 일이 끊겼다. 멈춘 곳부터 이어서 해 줘.": "Julgi was restarted and your work was cut off. Continue from where you stopped.",
   "\"{0}\": Julgi가 다시 켜져서 하던 일을 이어 가게 했다": "\"{0}\": Julgi was restarted, so it was told to continue",
   "지금 끄면 하던 일이 멈춘다. 30분 안에 다시 켜면 멈춘 곳부터 이어 간다.": "Quitting now stops the work. Open Julgi again within 30 minutes and it continues from where it stopped.",
+  "이 PR을 올린 세션이 열려 있지 않다. ⌘K로 그 세션을 열거나 ⌘L로 새로 시킨다": "The session that opened this PR is not open. Open it with ⌘K or send new work with ⌘L",
+  "PR #{0}의 CI 검사가 실패했다: {1}. 실패한 검사의 로그를 보고 원인을 고친 뒤 다시 올려 줘.": "CI checks on PR #{0} failed: {1}. Read the logs of the failed checks, fix the cause and push again.",
+  "\"{0}\"에 넘겼다": "Handed to \"{0}\"",
 } as Record<string, string>;

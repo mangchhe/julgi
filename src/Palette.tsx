@@ -109,7 +109,8 @@ export default function Palette({ open, sessions, byId, cwd, repos = [], onPick,
   }, [needle]);
   // 친 말이 제목이나 요약에 없어도, 대화 안에서 그 말이 오간 세션을 기록 전체에서 찾는다. "그 얘기 어느 세션에서 했더라?"
   // 기록을 다 훑는 일이라 조금 쉬었다가, 두세 글자가 아니라 말이 될 만큼 쳤을 때만 찾는다
-  const said = needle || /^(jira|티켓|pr|#)/i.test(query.trim()) ? "" : query.trim();
+  // 티켓·PR만 찾는 말("jira …", "pr …", "#…")이나 산출물을 찾는 말(링크, 이슈 같은 낱말)일 때는 대화를 훑지 않는다. 그 가림은 아래의 것과 같은 식을 쓴다
+  const said = needle || jiraQuery || /^(?:pr\b|#)/i.test(query.trim()) || LINK_WORDS.some(([word]) => word.test(query)) ? "" : query.trim();
   const [textHits, setTextHits] = useState<{ said: string; ids: string[] }>({ said: "", ids: [] });
   useEffect(() => {
     if (new TextEncoder().encode(said).length < 6) return;

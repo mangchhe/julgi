@@ -62,4 +62,5 @@ export default {
   "되돌리기는 답 하나를 골랐을 때 쓴다. ←→로 답을 고른다": "Undo works on one reply. Pick a reply with ←→",
   "u를 한 번 더 누르면 이 답이 고친 것만 작업 폴더에서 되돌린다: {0}": "Press u again to undo only what this reply changed in the working folder: {0}",
   "되돌렸다. 세션은 아직 모른다. 되살리려면 그 폴더에서 git stash apply {0}": "Undone. The session does not know yet. To bring it back, run git stash apply {0} in that folder",
+  "세션이 일하는 중에는 되돌리지 않는다. 세션이 고치고 있는 파일과 엇갈린다. 답이 끝난 뒤에 한다": "Not while the session is working: it would cross the files the session is changing. Do it after the reply ends",
 } as Record<string, string>;

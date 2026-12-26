@@ -96,17 +96,19 @@ fn pty_spawn(
             match hold::attach(&sock) {
                 Ok((mut link, reader)) => {
                     let _ = link.resize(cols, rows);
-                    // 첫 입력으로 넣으려던 글이 있으면 돌고 있는 세션에 붙여 넣는다. 그냥 붙기만 하면 그 글이 사라진다
-                    if let Some(text) = command.as_deref().and_then(prompt_file).and_then(|path| std::fs::read_to_string(path).ok()) {
-                        let _ = link.write(format!("\x1b[200~{text}\x1b[201~").as_bytes());
-                        let app = app.clone();
+                    log_line(format!("reattach {name}"));
+                    // 첫 입력으로 넣으려던 글이 있으면 돌고 있는 세션에 붙여 넣는다. 그냥 붙기만 하면 그 글이 사라진다.
+                    // 지난 화면을 읽기 시작한 뒤에 보낸다. 먼저 보내면 지킴이는 화면을 보내느라, 앱은 글을 보내느라 서로 기다린다
+                    let prompt = command.as_deref().and_then(prompt_file).and_then(|path| std::fs::read_to_string(path).ok());
+                    adopt(app.clone(), &state, id, link, reader, on_data, true);
+                    if let Some(text) = prompt {
                         thread::spawn(move || {
+                            thread::sleep(std::time::Duration::from_millis(300));
+                            pty_type(&app, id, format!("\x1b[200~{text}\x1b[201~").as_bytes());
                             thread::sleep(std::time::Duration::from_millis(400));
                             pty_type(&app, id, b"\r");
                         });
                     }
-                    log_line(format!("reattach {name}"));
-                    adopt(app, &state, id, link, reader, on_data, true);
                     return Ok(());
                 }
                 // 다른 Julgi(개발판 등)가 붙어 쓰고 있다

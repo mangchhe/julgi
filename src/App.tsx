@@ -3873,6 +3873,17 @@ export default function App() {
     // PR 링크는 어디서 눌러도 여기로 와서 Julgi 안의 PR 화면으로 열린다
     const onPr = (e: Event) => setPrShown((e as CustomEvent<PrTarget>).detail);
     window.addEventListener("julgi:pr", onPr);
+    // PR 화면의 "실패한 검사를 세션에 넘기기": 그 PR을 올린 열린 세션에게 고치라고 한다
+    const onFixPr = (e: Event) => {
+      const { repo, number, names } = (e as CustomEvent<PrTarget & { names: string[] }>).detail;
+      const o = live.current.open.find((x) => ((pr) => pr && pr.repo === repo && pr.number === number)(prOfSession(x.sessionId)));
+      if (!o) return say(tr`이 PR을 올린 세션이 열려 있지 않다. ⌘K로 그 세션을 열거나 ⌘L로 새로 시킨다`);
+      const text = tr`PR #${number}의 CI 검사가 실패했다: ${names.join(", ") || "?"}. 실패한 검사의 로그를 보고 원인을 고친 뒤 다시 올려 줘.`;
+      deliver(o.key, text);
+      given(o.key, text);
+      say(tr`"${nameOf(o.key).slice(0, 40)}"에 넘겼다`);
+    };
+    window.addEventListener("julgi:fixpr", onFixPr);
     const onFile = (e: Event) => setFileShown((e as CustomEvent<FileTarget>).detail);
     window.addEventListener("julgi:file", onFile);
 
@@ -4309,6 +4320,7 @@ export default function App() {
       window.removeEventListener("focus", scan);
       window.removeEventListener("focus", onFocusBack);
       window.removeEventListener("julgi:pr", onPr);
+      window.removeEventListener("julgi:fixpr", onFixPr);
       window.removeEventListener("julgi:file", onFile);
       window.removeEventListener("keydown", onKey, true);
     };
@@ -4636,6 +4648,7 @@ export default function App() {
                 }}
                 state={key && dead.includes(key) ? "dead" : key ? (states[key]?.state ?? "") : ""}
                 since={key ? states[key]?.since : undefined}
+                why={o?.sessionId && triaged.current[o.sessionId]?.since === states[key ?? ""]?.since ? triaged.current[o.sessionId]?.why : undefined}
                 info={info && on}
                 onInfoClose={() => (setInfo(false), terms.focus(key ?? ""))}
                 finding={finding && on}
@@ -4686,6 +4699,7 @@ export default function App() {
                           terms.submitWhenClear(key, text);
                           say(tr("세션에 보냈다. 터미널은 ⌘E로 본다"));
                         },
+                        busy: states[key]?.state === "run",
                         onClose: () => toggleReview(key),
                       }
                     : undefined

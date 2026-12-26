@@ -25,6 +25,8 @@ type Props = {
   state: string;
   /** 지금 상태가 된 때(ms). 칸 머리에 얼마나 됐는지 적는다 */
   since?: number;
+  /** 왜 내 차례로 올렸는지(작은 모델이 답을 읽고 적은 한 줄). 상태 표시에 올리면 보인다 */
+  why?: string;
   members: Member[];
   thread_ops: ThreadOps;
   info: boolean;
@@ -61,7 +63,7 @@ type Props = {
   onFocus: () => void;
 };
 
-export default function Pane({ common, termKey, num, focused, active, label, cwd, session, thread, memory, state, since, members, thread_ops, info, onInfoClose, finding, handing, handed, stemDone, rested, stalled, empty, ticketNote, deployLine, pinned, agents, change, review, ticketEnded, onPin, onFindClose, onFocus }: Props) {
+export default function Pane({ common, termKey, num, focused, active, label, cwd, session, thread, memory, state, since, why, members, thread_ops, info, onInfoClose, finding, handing, handed, stemDone, rested, stalled, empty, ticketNote, deployLine, pinned, agents, change, review, ticketEnded, onPin, onFindClose, onFocus }: Props) {
   const body = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -152,7 +154,7 @@ export default function Pane({ common, termKey, num, focused, active, label, cwd
                 </span>
               )}
               {!!agents?.length && <span className="run" title={agents.join("\n")}>{tr`에이전트 ${agents.length}개`}</span>}
-              {!handing && STATE_LABEL[state] && !(state === "hold" && agents?.length) && <span className={state}>{STATE_LABEL[state]}{took && ` · ${took}`}</span>}
+              {!handing && STATE_LABEL[state] && !(state === "hold" && agents?.length) && <span className={state} title={why || undefined}>{STATE_LABEL[state]}{took && ` · ${took}`}</span>}
               {session?.model && (
                 <span className={"tok model" + (common && session.model !== common ? " odd" : "")} title={session.model}>
                   {modelName(session.model)}

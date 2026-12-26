@@ -57,4 +57,5 @@ export default {
   "운영에 안 돌린 SQL {0}개가 장부에 있다.": "{0} SQL statement(s) in the ledger are not run on production.",
   "운영에 안 돌린 SQL {0}개, 그중 배포 전에 돌릴 것 {1}개.": "{0} SQL not yet run in production, {1} of them before deploy.",
   "장부 보기": "Open the ledger",
+  "실패한 검사를 세션에 넘기기": "Hand the failed checks to the session",
 } as Record<string, string>;

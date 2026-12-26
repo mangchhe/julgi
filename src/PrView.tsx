@@ -51,16 +51,19 @@ const METHODS: [string, string][] = [
 const when = (iso: string) => (iso ? ago(Date.parse(iso) / 1000) : "");
 
 /** CI 검사들을 실패·도는 중·통과로 센다. CheckRun은 status/conclusion, 옛 상태 API는 state로 온다 */
+/** 검사 하나가 실패했나, 도는 중인가, 통과했나 */
+function kindOf(c: Check): "fail" | "run" | "ok" {
+  const s = (c.conclusion || c.state || "").toUpperCase();
+  if (c.__typename === "CheckRun" ? c.status !== "COMPLETED" : s === "PENDING" || s === "EXPECTED") return "run";
+  return ["FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"].includes(s) ? "fail" : "ok";
+}
 export function tally(checks: Check[]) {
   const n = { fail: 0, run: 0, ok: 0 };
-  for (const c of checks) {
-    const s = (c.conclusion || c.state || "").toUpperCase();
-    if (c.__typename === "CheckRun" ? c.status !== "COMPLETED" : s === "PENDING" || s === "EXPECTED") n.run += 1;
-    else if (["FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"].includes(s)) n.fail += 1;
-    else n.ok += 1;
-  }
+  for (const c of checks) n[kindOf(c)] += 1;
   return n;
 }
+/** 실패한 검사들의 이름 */
+export const failed = (checks: Check[]) => checks.filter((c) => kindOf(c) === "fail").map((c) => c.name || c.context || "").filter(Boolean);
 
 /** 줄에 붙을 코멘트인가. 오른쪽(바뀐 뒤) 코멘트는 새 줄 번호, 왼쪽(바뀌기 전)은 옛 줄 번호로 맞춘다 */
 const onLine = (c: LineComment, l: Line) => (c.side === "LEFT" ? l.kind !== "add" && l.oldNo === c.line : l.kind !== "del" && l.newNo === c.line);
@@ -297,6 +300,12 @@ export default function PrView({ target, onClose, inline = false, autoFocus = tr
                   {checks.fail ? tr`CI 실패 ${checks.fail}` : checks.run ? tr`CI 도는 중 ${checks.run}` : tr`CI 통과`}
                   {checks.fail + checks.run > 0 && ` / ${checks.fail + checks.run + checks.ok}`}
                 </span>
+              )}
+              {/* 실패한 검사를 이 PR을 올린 세션에 넘긴다. 어느 검사인지는 올리면 보인다 */}
+              {checks && checks.fail > 0 && view.state === "OPEN" && (
+                <button type="button" tabIndex={-1} className="rv-hand2" title={failed(view.statusCheckRollup ?? []).join("\n")} onClick={() => window.dispatchEvent(new CustomEvent("julgi:fixpr", { detail: { ...target, names: failed(view.statusCheckRollup ?? []) } }))}>
+                  {tr`실패한 검사를 세션에 넘기기`}
+                </button>
               )}
               {view.reviewDecision && <span className={view.reviewDecision === "APPROVED" ? "pr-ok" : view.reviewDecision === "CHANGES_REQUESTED" ? "pr-bad" : ""}>{DECISION[view.reviewDecision] ?? view.reviewDecision}</span>}
               {notes.length > 0 && <span>{tr`줄 코멘트 ${notes.length}`}</span>}

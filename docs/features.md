@@ -89,6 +89,7 @@ A rule is this: **in this situation, send this message.** When a session finishe
 
 - GitHub PRs and GitLab MRs open inside Julgi: diff, line comments and replies, CI, reviews.
 - Comment, approve, request changes, merge, close.
+- **Failed checks go to the session.** When CI fails on a PR, one button in the PR view tells the session that opened it which checks failed and asks it to fix them.
 - Julgi watches your PRs and the ones your sessions opened, and tells you when CI breaks, someone comments or a review lands. A sleeping session is woken when its PR has news.
 
 ## CI and deploys
