@@ -308,6 +308,19 @@ export async function selftest(actions: Actions, live: Live) {
     return void log("done", "ok");
   }
   // 화면이 실제 웹뷰에서 제대로 그려지는지: 새로 쓴 CSS 기능을 이 웹뷰가 아는지, 좁은 칸 머리에서 표시가 잘리지 않는지, 그림이 열리는지
+  // 로컬 미리 보기: JULGI_SELFTEST_WEB_URL의 쪽이 틀 안에서 실제로 뜨는가. 그 쪽이 parent.postMessage("julgi-peek-ok")를 보내야 한다
+  const peek = await invoke<string | null>("env_value", { name: "JULGI_SELFTEST_WEB_URL" }).catch(() => null);
+  if (peek) {
+    let got = false;
+    const hear = (e: MessageEvent) => void (e.data === "julgi-peek-ok" && (got = true));
+    window.addEventListener("message", hear);
+    window.dispatchEvent(new CustomEvent("julgi:file", { detail: { path: peek, url: peek } }));
+    await until(() => got, 10000);
+    window.removeEventListener("message", hear);
+    const frame = document.querySelector<HTMLIFrameElement>(".web-frame")?.getBoundingClientRect();
+    await log("web", { origin: location.origin, loaded: got, frame: frame ? [Math.round(frame.width), Math.round(frame.height)] : null });
+    return;
+  }
   if (await invoke<boolean>("env_flag", { name: "JULGI_SELFTEST_UI" })) {
     await log("webkit", navigator.userAgent.match(/AppleWebKit\/[\d.]+/)?.[0] ?? navigator.userAgent);
     await log("css", { container: CSS.supports("container-type: inline-size"), has: CSS.supports("selector(:has(a))"), colorMix: CSS.supports("color", "color-mix(in srgb, red 50%, blue)") });

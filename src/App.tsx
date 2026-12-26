@@ -4320,7 +4320,8 @@ export default function App() {
       event.preventDefault();
       void getCurrentWindow().hide();
     });
-    if (import.meta.env.DEV) void selftest(actions, live);
+    // 배포판과 같은 출처(tauri://)에서 점검해야 할 때는 VITE_SELFTEST=1로 빌드한다. 보통의 배포판에는 들어가지 않는다
+    if (import.meta.env.DEV || import.meta.env.VITE_SELFTEST) void selftest(actions, live);
 
     return () => {
       gone = true;
