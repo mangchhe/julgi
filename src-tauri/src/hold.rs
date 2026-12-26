@@ -44,6 +44,52 @@ struct Shared {
     client: Option<UnixStream>,
     /// 몇 번째로 붙은 앱인가. 끊긴 앱의 뒷정리가 새로 붙은 앱을 떼지 않게 한다
     turn: u64,
+    /// 지금 켜져 있는 터미널 모드. 지난 화면의 앞이 잘렸으면 다시 붙는 앱에 이것부터 보낸다
+    modes: Modes,
+}
+
+/// 터미널 안의 프로그램이 켜 둔 모드(여러 줄 붙여넣기, 마우스, 키 입력 방식 등)를 출력에서 읽어 기억한다.
+/// 프로그램은 대개 시작할 때 한 번만 켜므로, 지난 화면의 앞이 잘리면 다시 붙은 화면은 그 모드를 모른다
+#[derive(Default)]
+struct Modes {
+    /// `ESC [ ? n h`로 켜진 것들
+    set: std::collections::BTreeSet<u32>,
+    /// `ESC [ > n u`로 쌓인 키 입력 방식
+    keys: Vec<u32>,
+    /// 읽다 만 제어열. 출력은 아무 데서나 끊겨 온다
+    seq: Option<Vec<u8>>,
+}
+
+impl Modes {
+    fn feed(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            match self.seq.take() {
+                None => self.seq = (b == 0x1b).then(Vec::new),
+                Some(seq) if seq.is_empty() => self.seq = if b == b'[' { Some(vec![b]) } else { (b == 0x1b).then(Vec::new) },
+                Some(seq) if (0x40..=0x7e).contains(&b) => self.done(&seq[1..], b),
+                Some(mut seq) if seq.len() <= 32 => {
+                    seq.push(b);
+                    self.seq = Some(seq);
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    fn done(&mut self, body: &[u8], end: u8) {
+        let Some((kind, rest)) = body.split_first() else { return };
+        let nums: Vec<u32> = String::from_utf8_lossy(rest).split(';').filter_map(|n| n.parse().ok()).collect();
+        match (kind, end) {
+            (b'?', b'h') => self.set.extend(nums),
+            (b'?', b'l') => self.set.retain(|n| !nums.contains(n)),
+            (b'>', b'u') if self.keys.len() < 16 => self.keys.push(nums.first().copied().unwrap_or(0)),
+            (b'<', b'u') => self.keys.truncate(self.keys.len().saturating_sub(nums.first().copied().unwrap_or(1).max(1) as usize)),
+            _ => {}
+        }
+    }
+    fn replay(&self) -> Vec<u8> {
+        let set = self.set.iter().map(|n| format!("\x1b[?{n}h"));
+        set.chain(self.keys.iter().map(|n| format!("\x1b[>{n}u"))).collect::<String>().into_bytes()
+    }
 }
 
 /// 지킴이의 몸통: 터미널을 띄우고, 소켓으로 붙는 앱 하나와 이어 준다. 안의 프로그램이 끝나면 돌아온다
@@ -63,7 +109,7 @@ pub fn serve(sock: &Path, cols: u16, rows: u16, cwd: &str, argv: &[String], term
     let writer = Arc::new(Mutex::new(pair.master.take_writer().map_err(err)?));
     let master = Arc::new(Mutex::new(pair.master));
     let killer = Arc::new(Mutex::new(child.clone_killer()));
-    let shared = Arc::new(Mutex::new(Shared { past: VecDeque::new(), cut: false, client: None, turn: 0 }));
+    let shared = Arc::new(Mutex::new(Shared { past: VecDeque::new(), cut: false, client: None, turn: 0, modes: Modes::default() }));
 
     let _ = std::fs::remove_file(sock);
     let listener = UnixListener::bind(sock).map_err(err)?;
@@ -81,7 +127,8 @@ pub fn serve(sock: &Path, cols: u16, rows: u16, cwd: &str, argv: &[String], term
                 let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
                 let (a, b) = sh.past.as_slices();
                 let skip = if sh.cut { a.iter().position(|c| *c == b'\n').map_or(0, |i| i + 1) } else { 0 };
-                let sent = stream.write_all(format!("{HELLO} {pid}\n").as_bytes()).and_then(|_| stream.write_all(&a[skip..])).and_then(|_| stream.write_all(b));
+                let modes = if sh.cut { sh.modes.replay() } else { Vec::new() };
+                let sent = stream.write_all(format!("{HELLO} {pid}\n").as_bytes()).and_then(|_| stream.write_all(&modes)).and_then(|_| stream.write_all(&a[skip..])).and_then(|_| stream.write_all(b));
                 let Ok(mut input) = sent.and_then(|_| stream.try_clone()) else { continue };
                 sh.turn += 1;
                 let turn = sh.turn;
@@ -133,6 +180,7 @@ pub fn serve(sock: &Path, cols: u16, rows: u16, cwd: &str, argv: &[String], term
             Ok(n) => {
                 let mut sh = shared.lock().unwrap();
                 sh.past.extend(&buf[..n]);
+                sh.modes.feed(&buf[..n]);
                 if sh.past.len() > KEEP {
                     let over = sh.past.len() - KEEP;
                     sh.past.drain(..over);
@@ -345,6 +393,15 @@ mod tests {
             got.extend(&buf[..n]);
         }
         String::from_utf8_lossy(&got).into_owned()
+    }
+
+    /// 켠 모드는 남고 끈 모드는 빠진다. 제어열이 끊겨 와도 읽는다
+    #[test]
+    fn modes_that_are_still_on_are_replayed() {
+        let mut m = Modes::default();
+        m.feed(b"hi\x1b[?2004h\x1b[?1004;25h text \x1b[>1u\x1b[?25l\x1b[2J\x1b[?10");
+        m.feed(b"49h\x1b[?1049l\x1b[>5u\x1b[<u\x1b[?u");
+        assert_eq!(String::from_utf8(m.replay()).unwrap(), "\x1b[?1004h\x1b[?2004h\x1b[>1u");
     }
 
     /// 붙었다 떨어졌다 다시 붙어도 안의 프로그램은 그대로 돌고, 지난 화면을 돌려받는다
