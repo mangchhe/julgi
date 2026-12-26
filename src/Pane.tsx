@@ -154,7 +154,7 @@ export default function Pane({ common, termKey, num, focused, active, label, cwd
                 </span>
               )}
               {!!agents?.length && <span className="run" title={agents.join("\n")}>{tr`에이전트 ${agents.length}개`}</span>}
-              {!handing && STATE_LABEL[state] && !(state === "hold" && agents?.length) && <span className={state} title={why || undefined}>{STATE_LABEL[state]}{took && ` · ${took}`}</span>}
+              {!handing && STATE_LABEL[state] && !(state === "hold" && agents?.length) && <span className={state} title={why || undefined}>{STATE_LABEL[state]}{took && <i className="took"> · {took}</i>}</span>}
               {session?.model && (
                 <span className={"tok model" + (common && session.model !== common ? " odd" : "")} title={session.model}>
                   {modelName(session.model)}
