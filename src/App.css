@@ -1636,14 +1636,14 @@ body.dragging .pane-body { pointer-events: none; }
 /* 작업 보드 (⌘R): 왼쪽은 한 줄 = 한 작업, 오른쪽은 고른 작업의 요약과 답하기 */
 .wb { width: min(1500px, 96vw); height: min(820px, 88vh); display: grid; grid-template-columns: minmax(0, 1fr) 400px; background: var(--surface); border: 1px solid var(--accent); border-radius: 12px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5); overflow: hidden; outline: none; }
 .wb-list { overflow-y: auto; padding: 6px 10px 12px; border-right: 1px solid var(--line); }
-.wb-row { display: grid; grid-template-columns: minmax(0, 1fr) 92px 88px; gap: 12px; align-items: center; padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 12.5px; }
-.wb-row.pr { grid-template-columns: minmax(0, 1fr) 92px 170px 88px; }
-.wb-row.dep { grid-template-columns: minmax(0, 1fr) 92px 150px 88px; }
-.wb-row.tk { grid-template-columns: minmax(0, 1fr) 92px 150px 88px; }
-.wb-row.pr.dep { grid-template-columns: minmax(0, 1fr) 92px 170px 150px 88px; }
-.wb-row.pr.tk { grid-template-columns: minmax(0, 1fr) 92px 170px 150px 88px; }
-.wb-row.dep.tk { grid-template-columns: minmax(0, 1fr) 92px 150px 150px 88px; }
-.wb-row.pr.dep.tk { grid-template-columns: minmax(0, 1fr) 92px 170px 150px 150px 88px; }
+.wb-row { display: grid; grid-template-columns: minmax(180px, 1fr) 92px 88px; gap: 12px; align-items: center; padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 12.5px; }
+.wb-row.pr { grid-template-columns: minmax(180px, 1fr) 92px minmax(0, 170px) 88px; }
+.wb-row.dep { grid-template-columns: minmax(180px, 1fr) 92px minmax(0, 150px) 88px; }
+.wb-row.tk { grid-template-columns: minmax(180px, 1fr) 92px minmax(0, 150px) 88px; }
+.wb-row.pr.dep { grid-template-columns: minmax(180px, 1fr) 92px minmax(0, 170px) minmax(0, 150px) 88px; }
+.wb-row.pr.tk { grid-template-columns: minmax(180px, 1fr) 92px minmax(0, 170px) minmax(0, 150px) 88px; }
+.wb-row.dep.tk { grid-template-columns: minmax(180px, 1fr) 92px minmax(0, 150px) minmax(0, 150px) 88px; }
+.wb-row.pr.dep.tk { grid-template-columns: minmax(180px, 1fr) 92px minmax(0, 170px) minmax(0, 150px) minmax(0, 150px) 88px; }
 .wb-row:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .wb-row.on { background: var(--accent-soft); }
 .wb-row.calls .wb-title b { color: var(--wait); }
