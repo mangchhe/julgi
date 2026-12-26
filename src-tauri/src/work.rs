@@ -555,6 +555,26 @@ pub fn file_write(path: String, text: String, was: String) -> Result<(), String>
     })
 }
 
+/// 폴더 창에서 새 파일을 만든다. root 아래의 상대 경로만 받고(위로 올라가는 ..과 절대 경로는 안 받는다), 이미 있으면 만들지 않는다.
+/// 중간 폴더가 없으면 같이 만든다. 돌려주는 값은 만든 파일의 경로
+#[tauri::command(async)]
+pub fn file_create(root: String, rel: String) -> Result<String, String> {
+    let rel = rel.trim();
+    let bad = rel.is_empty() || rel.starts_with('/') || rel.ends_with('/') || rel.split('/').any(|part| part.is_empty() || part == "." || part == "..");
+    if bad || !std::path::Path::new(&root).is_dir() {
+        return Err(say("쓸 수 없는 경로다", "This path cannot be used"));
+    }
+    let path = std::path::Path::new(&root).join(rel);
+    if path.exists() {
+        return Err(say("이미 있는 파일이다", "The file already exists"));
+    }
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    std::fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
 #[cfg(test)]
 mod files_tests {
     use super::*;
@@ -583,6 +603,13 @@ mod files_tests {
         assert!(file_write(dir.join("src/none.ts").to_string_lossy().into_owned(), "x".into(), "".into()).is_err());
         assert!(file_write(dir.join("src").to_string_lossy().into_owned(), "x".into(), "".into()).is_err());
         assert!(!dir.join("src/a.ts.julgi-tmp").exists());
+        // 새 파일: 중간 폴더까지 만들고, 이미 있거나 레포 밖으로 나가는 경로는 안 받는다
+        let made = file_create(path.clone(), "src/new/b.ts".into()).unwrap();
+        assert!(std::path::Path::new(&made).is_file());
+        assert!(file_create(path.clone(), "src/new/b.ts".into()).is_err());
+        for bad in ["../out.ts", "/tmp/x", "src//x", "src/", ""] {
+            assert!(file_create(path.clone(), bad.into()).is_err(), "{bad}");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

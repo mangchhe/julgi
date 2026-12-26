@@ -100,6 +100,32 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
     const lang = langOf(path);
     return lang && rows.length <= 5000 ? rows.map((l) => paint(l, lang)) : [];
   }, [text, path]);
+  // 고치는 동안에도 색칠한다: 글 칸 뒤에 색칠한 글을 똑같은 자리에 깔고, 글 칸의 글자는 비치게 한다. 아주 긴 파일(1500줄 넘음)은 색 없이 둔다
+  const paintedDraft = useMemo(() => {
+    if (draft === undefined) return undefined;
+    const lang = langOf(path);
+    const rows = draft.split("\n");
+    if (!lang || rows.length > 1500) return undefined;
+    const plain = (l: string) => l.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    return rows.map((l) => paint(l, lang) ?? plain(l)).join("\n") + "\n";
+  }, [draft, path]);
+  const paintRef = useRef<HTMLPreElement>(null);
+  // 새 파일 만들기: 칸이 열려 있으면 그 경로(레포 맨 위부터)
+  const [fresh, setFresh] = useState<string>();
+  const create = () => {
+    if (!fresh?.trim() || !sure()) return;
+    void invoke<string>("file_create", { root, rel: fresh.trim() }).then(
+      (made) => {
+        setFiles((old) => [...old, fresh.trim()].sort());
+        setFresh(undefined);
+        setGraph(false);
+        setLine(undefined);
+        setPath(made);
+        setNote(tr`만들었다. E로 고친다`);
+      },
+      (why) => setNote(String(why)),
+    );
+  };
   const nodes = useMemo(() => tree(files), [files]);
   const rel = root && path.startsWith(root + "/") ? path.slice(root.length + 1) : "";
   // 찾는 말이 있으면 나무 대신 맞는 파일을 죽 늘어놓는다
@@ -166,7 +192,26 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
       <div className="fv" ref={box} tabIndex={-1} onMouseDown={(e) => e.stopPropagation()} onKeyDown={onKey}>
         {files.length > 0 && (
           <div className="fv-tree">
-            <input className="fv-find" tabIndex={-1} value={query} placeholder={tr`파일 찾기 ( / )`} onChange={(e) => setQuery(e.target.value)} />
+            <div className="fv-tools">
+              <input className="fv-find" tabIndex={-1} value={query} placeholder={tr`파일 찾기 ( / )`} onChange={(e) => setQuery(e.target.value)} />
+              <button type="button" tabIndex={-1} className="fv-new" title={tr`새 파일 만들기`} onClick={() => setFresh(fresh === undefined ? (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/") + 1) : "") : undefined)}>
+                +
+              </button>
+            </div>
+            {fresh !== undefined && (
+              <input
+                className="fv-find fv-fresh"
+                autoFocus
+                tabIndex={-1}
+                value={fresh}
+                placeholder={tr`새 파일 경로 (예: src/a.ts) · Enter`}
+                onChange={(e) => setFresh(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) e.preventDefault(), e.stopPropagation(), create();
+                  else if (e.key === "Escape") e.preventDefault(), e.stopPropagation(), setFresh(undefined), box.current?.focus();
+                }}
+              />
+            )}
             <div className="fv-nodes">
               {query.trim()
                 ? hits.map((f) => (
@@ -234,7 +279,21 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
                 <pre className="fv-gutter" ref={gutter} aria-hidden="true">
                   {draft.split("\n").map((_, i) => i + 1).join("\n")}
                 </pre>
-                <textarea className="fv-edit" autoFocus spellCheck={false} wrap="off" value={draft} onChange={(e) => setDraft(e.target.value)} onScroll={(e) => gutter.current && (gutter.current.scrollTop = e.currentTarget.scrollTop)} />
+                <div className="fv-edit-stack">
+                  {paintedDraft !== undefined && <pre className="fv-edit-paint" ref={paintRef} aria-hidden="true" dangerouslySetInnerHTML={{ __html: paintedDraft }} />}
+                  <textarea
+                    className={"fv-edit" + (paintedDraft !== undefined ? " painted" : "")}
+                    autoFocus
+                    spellCheck={false}
+                    wrap="off"
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onScroll={(e) => {
+                      if (gutter.current) gutter.current.scrollTop = e.currentTarget.scrollTop;
+                      if (paintRef.current) (paintRef.current.scrollTop = e.currentTarget.scrollTop), (paintRef.current.scrollLeft = e.currentTarget.scrollLeft);
+                    }}
+                  />
+                </div>
               </div>
             ) : raw ? (
               <div className="fv-code">

@@ -511,12 +511,12 @@ body.dragging .pane-body { pointer-events: none; }
 .rv-note textarea { width: 100%; box-sizing: border-box; font: 13.5px/1.5 -apple-system, "Apple SD Gothic Neo", system-ui, sans-serif; color: var(--ink); background: var(--bg); border: 1px solid var(--accent); border-radius: 6px; padding: 6px 9px; outline: none; resize: vertical; }
 
 /* 문법 색칠. 테마의 색을 그대로 써서 어느 테마에서든 맞는다 */
-.rv-line .hljs-keyword, .rv-line .hljs-built_in, .rv-line .hljs-literal, .rv-line .hljs-meta, .fv-code .hljs-keyword, .fv-code .hljs-built_in, .fv-code .hljs-literal, .fv-code .hljs-meta { color: var(--accent); }
-.rv-line .hljs-string, .rv-line .hljs-regexp, .rv-line .hljs-symbol, .rv-line .hljs-attr, .fv-code .hljs-string, .fv-code .hljs-regexp, .fv-code .hljs-symbol, .fv-code .hljs-attr { color: var(--ok); }
-.rv-line .hljs-number, .fv-code .hljs-number { color: var(--wait); }
-.rv-line .hljs-comment, .rv-line .hljs-quote, .fv-code .hljs-comment, .fv-code .hljs-quote { color: var(--muted); font-style: italic; }
-.rv-line .hljs-title, .rv-line .hljs-type, .rv-line .hljs-section, .rv-line .hljs-name, .fv-code .hljs-title, .fv-code .hljs-type, .fv-code .hljs-section, .fv-code .hljs-name { color: color-mix(in srgb, var(--accent) 55%, var(--ink)); font-weight: 600; }
-.rv-line .hljs-variable, .rv-line .hljs-params, .rv-line .hljs-property, .fv-code .hljs-variable, .fv-code .hljs-params, .fv-code .hljs-property { color: var(--ink); }
+.rv-line .hljs-keyword, .rv-line .hljs-built_in, .rv-line .hljs-literal, .rv-line .hljs-meta, .fv-code .hljs-keyword, .fv-code .hljs-built_in, .fv-code .hljs-literal, .fv-code .hljs-meta, .fv-edit-paint .hljs-keyword, .fv-edit-paint .hljs-built_in, .fv-edit-paint .hljs-literal, .fv-edit-paint .hljs-meta { color: var(--accent); }
+.rv-line .hljs-string, .rv-line .hljs-regexp, .rv-line .hljs-symbol, .rv-line .hljs-attr, .fv-code .hljs-string, .fv-code .hljs-regexp, .fv-code .hljs-symbol, .fv-code .hljs-attr, .fv-edit-paint .hljs-string, .fv-edit-paint .hljs-regexp, .fv-edit-paint .hljs-symbol, .fv-edit-paint .hljs-attr { color: var(--ok); }
+.rv-line .hljs-number, .fv-code .hljs-number, .fv-edit-paint .hljs-number { color: var(--wait); }
+.rv-line .hljs-comment, .rv-line .hljs-quote, .fv-code .hljs-comment, .fv-code .hljs-quote, .fv-edit-paint .hljs-comment, .fv-edit-paint .hljs-quote { color: var(--muted); font-style: italic; }
+.rv-line .hljs-title, .rv-line .hljs-type, .rv-line .hljs-section, .rv-line .hljs-name, .fv-code .hljs-title, .fv-code .hljs-type, .fv-code .hljs-section, .fv-code .hljs-name, .fv-edit-paint .hljs-title, .fv-edit-paint .hljs-type, .fv-edit-paint .hljs-section, .fv-edit-paint .hljs-name { color: color-mix(in srgb, var(--accent) 55%, var(--ink)); font-weight: 600; }
+.rv-line .hljs-variable, .rv-line .hljs-params, .rv-line .hljs-property, .fv-code .hljs-variable, .fv-code .hljs-params, .fv-code .hljs-property, .fv-edit-paint .hljs-variable, .fv-edit-paint .hljs-params, .fv-edit-paint .hljs-property { color: var(--ink); }
 
 .rv-path { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .rv-path .hs-kind { font-weight: 400; flex: none; }
@@ -1607,6 +1607,19 @@ body.dragging .pane-body { pointer-events: none; }
 .fv-node span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fv-head button.go { color: var(--bg); background: var(--accent); border-color: var(--accent); }
 .fv-edit-wrap { display: flex; height: 100%; }
+/* 글 칸과 그 뒤에 깐 색칠한 글. 둘은 글꼴, 줄 높이, 여백, 탭 폭이 같아야 글자가 포개진다 */
+.fv-edit-stack { position: relative; flex: 1; min-width: 0; height: 100%; }
+.fv-edit-paint { position: absolute; inset: 0; margin: 0; padding: 12px 16px 12px 0; box-sizing: border-box; overflow: hidden; pointer-events: none; font-family: ui-monospace, Menlo, "Apple SD Gothic Neo", monospace; font-size: 12.5px; line-height: 1.55; color: var(--ink); white-space: pre; tab-size: 4; }
+.fv-edit-stack .fv-edit { position: relative; width: 100%; background: transparent; }
+.fv-edit.painted { color: transparent; caret-color: var(--ink); }
+/* 기울인 글자는 폭이 달라 글 칸의 글자와 어긋난다. 고치는 칸에서는 바로 세운다 */
+.fv-edit-paint .hljs-comment, .fv-edit-paint .hljs-quote { font-style: normal; }
+.fv-edit.painted::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); color: transparent; }
+.fv-tools { display: flex; align-items: center; gap: 6px; margin: 10px 10px 6px; }
+.fv-tools .fv-find { flex: 1; min-width: 0; margin: 0; }
+.fv-new { flex: none; width: 26px; height: 26px; font: inherit; font-size: 15px; line-height: 1; color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; cursor: pointer; }
+.fv-new:hover { color: var(--ink); border-color: var(--accent); }
+.fv-fresh { margin: 0 10px 6px; border-color: var(--accent); }
 .fv-gutter { flex: none; width: 52px; margin: 0; padding: 12px 14px 12px 0; box-sizing: border-box; overflow: hidden; text-align: right; font-family: ui-monospace, Menlo, "Apple SD Gothic Neo", monospace; font-size: 12.5px; line-height: 1.55; color: var(--muted); opacity: 0.6; -webkit-user-select: none; user-select: none; }
 .fv-edit { display: block; flex: 1; min-width: 0; height: 100%; box-sizing: border-box; padding: 12px 16px 12px 0; font-family: ui-monospace, Menlo, "Apple SD Gothic Neo", monospace; font-size: 12.5px; line-height: 1.55; color: var(--ink); background: var(--bg); border: 0; outline: none; resize: none; white-space: pre; tab-size: 4; }
 .fv-head b { font-size: 13.5px; white-space: nowrap; }

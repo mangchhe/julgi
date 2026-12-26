@@ -12,4 +12,7 @@ export default {
   "왼쪽에서 파일을 고른다": "Pick a file on the left",
   "깃 그래프": "Git graph",
   "모든 브랜치의 이력 · 최근 200개": "History of all branches · latest 200",
+  "만들었다. E로 고친다": "Created. Press E to edit",
+  "새 파일 만들기": "New file",
+  "새 파일 경로 (예: src/a.ts) · Enter": "Path of the new file (e.g. src/a.ts) · Enter",
 };
