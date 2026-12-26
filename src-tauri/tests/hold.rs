@@ -23,7 +23,7 @@ fn the_app_binary_holds_a_terminal_that_is_found_again_and_cleaned_up() {
     unsafe { std::env::set_var("HOME", &home) };
     let exe = Path::new(env!("CARGO_BIN_EXE_julgi"));
     let name = "11111111-1111-4111-8111-111111111111";
-    let argv = ["/bin/sh", "-c", "echo term=$JULGI_TERM mark=$MARK gone=${GONE:-none}; cat"].map(str::to_owned);
+    let argv = ["/bin/sh", "-c", "head -c 300000 /dev/zero | tr '\\0' x; echo; echo term=$JULGI_TERM mark=$MARK gone=${GONE:-none}; cat"].map(str::to_owned);
     // SAFETY: 위와 같다
     unsafe { std::env::set_var("GONE", "leaked") };
     let sock = hold::start_from(exe, name, 80, 24, "/tmp", &argv, &[("MARK", "set".to_owned())], &["GONE".to_owned()]).unwrap();
@@ -39,6 +39,13 @@ fn the_app_binary_holds_a_terminal_that_is_found_again_and_cleaned_up() {
     thread::sleep(Duration::from_millis(200));
     hold::keep(&[name.to_owned()]);
     assert!(hold::find(name).is_some());
+    // 세션의 ID가 바뀌면 새 ID로 찾고, 새 ID가 목록에 있으면 남는다
+    let moved = "33333333-3333-4333-8333-333333333333";
+    hold::rename(name, moved);
+    assert!(hold::find(name).is_none() && hold::find(moved).is_some());
+    hold::keep(&[moved.to_owned()]);
+    assert!(hold::find(moved).is_some());
+    let name = moved;
     hold::keep(&[]);
     for _ in 0..100 {
         if hold::find(name).is_none() {

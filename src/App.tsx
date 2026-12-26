@@ -1,4 +1,4 @@
-import FileView, { FileTarget, openOutside } from "./FileView";
+import FileView, { FileTarget, fileGuard, openOutside } from "./FileView";
 import { SqlEvent, SqlItem, SqlPhase, appendSql, drafts, envsOf, extract, fold, isProd, loadSql, newId, norm, pending, ranSql, render, sqlBoard } from "./sqlbook";
 import SqlView, { ALL_REPOS, SqlFilter } from "./SqlView";
 import Hint from "./Hint";
@@ -1852,6 +1852,8 @@ export default function App() {
     const forked = await invoke<boolean | null>("session_moved", { id, from }).catch(() => null);
     if (forked === null || busy() || !live.current.open.some((x) => x.key === was && x.sessionId === from)) return;
     if (!terms.rekey(was, key, resumeCommand(id))) return;
+    // 터미널을 쥔 지킴이도 새 ID로 찾게 한다. 안 그러면 다시 켰을 때 이 세션을 못 찾아 새로 띄운다
+    void invoke("hold_rename", { from, to: id }).catch(() => {});
     const name = nameOf(was);
     const swap = <K extends string | null>(k: K) => (k === was ? key : k);
     const move = <T,>(map: Record<string, T>) => {
@@ -3996,8 +3998,9 @@ export default function App() {
         // 그 창의 글 칸(고치는 칸, 파일 찾기)에 치는 글자와 ⌘S, E, / 는 그 창이 받는다. 여기서는 창을 닫는 키와 밖에서 열기만 받는다
         const typing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement;
         if (typing) return;
-        if (e.key === "Escape" || (cmd && e.code === "KeyW")) e.stopPropagation(), e.preventDefault(), setFileShown(null);
-        else if (e.key === "o" && !e.metaKey && !e.ctrlKey && !e.altKey) e.stopPropagation(), e.preventDefault(), void openOutside(fileRef.current.path), setFileShown(null);
+        // 저장하지 않은 글이 있으면 한 번은 막는다(그 창이 알린다)
+        if (e.key === "Escape" || (cmd && e.code === "KeyW")) e.stopPropagation(), e.preventDefault(), fileGuard.sure() && setFileShown(null);
+        else if (e.key === "o" && !e.metaKey && !e.ctrlKey && !e.altKey) e.stopPropagation(), e.preventDefault(), fileGuard.sure() && (void openOutside(fileRef.current.path), setFileShown(null));
         return;
       }
       // PR 화면이 떠 있으면 그 화면만 상대한다. ⌘W는 뒤의 세션이 아니라 PR 화면을 닫는다.
@@ -4439,12 +4442,13 @@ export default function App() {
         // 줄기 파일이 없거나 깨졌으면 거르지 않는다
       }
       // 대화가 한 번도 없었던 세션은 이어 열 수 없으니 뺀다
-      const list = (saved.open ?? []).filter((o) => !o.sessionId || (known.has(o.sessionId) && !finished.has(o.sessionId)));
+      const held = new Set((await invoke<string[] | null>("held_sessions").catch(() => null)) ?? []);
+      // 끝낸 줄기의 세션이라도 터미널이 아직 돌고 있으면(일부러 다시 연 것이다) 그대로 다시 붙는다
+      const list = (saved.open ?? []).filter((o) => !o.sessionId || (known.has(o.sessionId) && (!finished.has(o.sessionId) || held.has(o.sessionId))));
       // 내가 Julgi를 껐거나 컴퓨터가 꺼져서 일하던 세션이 끊겼으면, 꺼진 지 30분이 안 됐을 때 이어 가라는 말을 첫 입력으로 넣어 띄운다.
       // 꺼진 때는 따로 적지 않고 세션의 대화 기록이 마지막으로 쓰인 때로 본다(일하던 세션은 꺼지는 순간까지 쓴다)
       // 앱이 죽거나 새 빌드로 바뀐 동안에도 뒤에서 돌던 세션들. 끊기지 않았으니 이어 가라고 할 것 없이 다시 붙기만 한다.
       // 열려 있지 않은 세션의 것이나 지난번의 셸처럼 주인 없이 남은 터미널은 끝낸다
-      const held = new Set((await invoke<string[] | null>("held_sessions").catch(() => null)) ?? []);
       // 자체 점검(JULGI_SELFTEST_HOLD)이 남겨 둔 터미널은 열린 세션이 아니라서, 그때는 치우지 않는다
       if (!(await invoke<boolean>("env_flag", { name: "JULGI_SELFTEST_HOLD" }).catch(() => false))) void invoke("hold_keep", { ids: list.flatMap((o) => (o.sessionId ? [o.sessionId] : [])) }).catch(() => {});
       let cut: string[] = [];

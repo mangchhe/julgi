@@ -335,12 +335,13 @@ export default function Review({ places: given, known, sessions, prefer = [], on
   }, [place?.cwd]);
   const [full, setFull] = useState<FileDiff | undefined>(undefined);
   // 답 하나가 고친 것만 되돌리기(u). 두 번 눌러야 한다: 첫 번은 묻고, 3초 안의 둘째 번에 한다
-  const [undo, setUndo] = useState<{ armed: number; text: string }>({ armed: 0, text: "" });
+  const [undo, setUndo] = useState<{ armed: number; text: string; to?: string }>({ armed: 0, text: "" });
   const [reread, setReread] = useState(0);
   const undoTurn = () => {
     if (!place || ver.kind !== "turn" || !ver.from || !ver.to) return setUndo({ armed: 0, text: tr`되돌리기는 답 하나를 골랐을 때 쓴다. ←→로 답을 고른다` });
     if (busy) return setUndo({ armed: 0, text: tr`세션이 일하는 중에는 되돌리지 않는다. 세션이 고치고 있는 파일과 엇갈린다. 답이 끝난 뒤에 한다` });
-    if (Date.now() > undo.armed) return setUndo({ armed: Date.now() + 3000, text: tr`u를 한 번 더 누르면 이 답이 고친 것만 작업 폴더에서 되돌린다: ${ver.label.slice(0, 40)}` });
+    // 물어본 그 답일 때만 한다. 그사이 다른 답으로 옮겼으면 다시 묻는다
+    if (Date.now() > undo.armed || undo.to !== ver.to) return setUndo({ armed: Date.now() + 3000, to: ver.to, text: tr`u를 한 번 더 누르면 이 답이 고친 것만 작업 폴더에서 되돌린다: ${ver.label.slice(0, 40)}` });
     void invoke<string>("repo_undo", { path: place.cwd, from: ver.from, to: ver.to }).then(
       (before) => {
         setUndo({ armed: 0, text: tr`되돌렸다. 세션은 아직 모른다. 되살리려면 그 폴더에서 git stash apply ${before.slice(0, 10)}` });
@@ -425,7 +426,7 @@ export default function Review({ places: given, known, sessions, prefer = [], on
     else if (e.key === "f") setWhole(!whole);
     else if (e.key === "w") setWrap(!wrap);
     else if (e.key === "h") toggleHist();
-    else if (e.key === "u") undoTurn();
+    else if (e.key === "u") e.repeat || undoTurn();
     else if (e.key === "n" || e.key === "p") {
       // 파일 전체를 볼 때 바뀐 곳 사이를 건너다닌다: 바뀐 줄 묶음의 첫 줄들 가운데 화면 아래(위)의 것으로
       const rows = [...(body.current?.querySelectorAll<HTMLElement>(".rv-line") ?? [])];

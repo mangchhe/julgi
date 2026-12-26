@@ -174,18 +174,27 @@ fn adopt(app: AppHandle, state: &State<Ptys>, id: u32, link: hold::Link, mut rea
     remote::sized(id);
 }
 
-/// 명령이 이어 열거나 새로 여는 세션의 ID. 지킴이의 이름이 된다. 갈라 여는 것(--fork-session)은 새 세션이라 없다
+/// 명령이 이어 열거나 새로 여는 세션의 ID. 지킴이의 이름이 된다. 갈라 여는 것(--fork-session)은 새로 받은 ID(--session-id)가 이름이다
 fn session_name(command: &str) -> Option<&str> {
-    if command.contains("--fork-session") {
-        return None;
-    }
+    let fork = command.contains("--fork-session");
     let mut words = command.split_whitespace();
     while let Some(word) = words.next() {
-        if matches!(word, "--resume" | "-r" | "--session-id") {
+        if word == "--session-id" || (!fork && matches!(word, "--resume" | "-r")) {
             return words.next().filter(|id| id.len() == 36 && id.matches('-').count() == 4);
         }
     }
     None
+}
+
+#[cfg(test)]
+mod name_tests {
+    #[test]
+    fn a_fork_is_named_by_its_new_id() {
+        let (new, old) = ("11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222");
+        assert_eq!(super::session_name(&format!("claude --resume {old} --settings x")), Some(old));
+        assert_eq!(super::session_name(&format!("claude --session-id {new} --settings x --resume {old} --fork-session")), Some(new));
+        assert_eq!(super::session_name("zsh -l"), None);
+    }
 }
 
 /// 명령 끝에 첫 입력으로 붙인 글 파일: `… "$(cat '<경로>')"`
@@ -883,6 +892,12 @@ fn held_sessions() -> Vec<String> {
     hold::alive().into_iter().map(|(name, _)| name).filter(|name| name != hold::SHELL).collect()
 }
 
+/// 열린 세션의 ID가 바뀌었을 때 그 터미널을 새 ID로 찾게 한다
+#[tauri::command(async)]
+fn hold_rename(from: String, to: String) {
+    hold::rename(&from, &to);
+}
+
 /// 열려 있는 세션(ids)의 것이 아닌데 아무도 붙어 있지 않은 터미널을 끝낸다. 켤 때 한 번 부른다
 #[tauri::command(async)]
 fn hold_keep(ids: Vec<String>) {
@@ -1114,7 +1129,7 @@ pub fn run() {
         })
         .manage(Ptys::default())
         .invoke_handler(tauri::generate_handler![lang::set_lang, pty_spawn, pty_write, pty_resize, pty_kill, clipboard_paste, dictate, term_states, log_line, env_flag, env_value, home_dir, layout_load, layout_save, handoff_write, config_load, sessions_elsewhere,
-            session_kill_elsewhere, app_exit, held_sessions, hold_keep, app_restart, sql_ledgers, data_read, data_write, data_append, data_remove, brain_load, notify, notify_run, tray_count, set_hotkey, repo_peek, repo_refs, repo_sync, git_siblings, route_ask, memory_load, inbox_take, default_dir, dirs_exist, path_find, path_open_with, file_read, file_image, project_make, ledger::last_reply, ledger::reply_after, ledger::sessions_with, ledger::sessions_said, ledger::recent_replies, ledger::last_exchange, ledger::agents_running, ledger::session_moved, ledger::turn_tools, ledger::session_workdir, ledger::ledger_scan, remote::remote_start, remote::remote_stop, remote::remote_publish, remote::remote_reclaim, remote::spaces_find, usage::claude_usage, usage::codex_usage, usage::accounts, usage::claude_models, datadog::dd_connect, datadog::dd_disconnect, datadog::dd_alerts, jira::jira_connect, jira::jira_disconnect, jira::jira_me, jira::jira_search, jira::jira_mine, jira::jira_sprint, jira::jira_projects, jira::jira_statuses, jira::jira_view, jira::jira_image, ci::ci_runs, ci::ci_jobs, ci::ci_log, argo::argo_status, argo::argo_logout, argo::argo_apps, argo::argo_app, argo::argo_reach, argo::argo_trail, jira::jira_transitions, jira::jira_transition, jira::jira_comment, tokens::token_usage, github::gh_status, github::glab_status, github::pr_view, github::pr_diff, github::pr_comments, github::repo_slug, github::pr_status, github::pr_review_requests, github::pr_mine, github::pr_list, github::pr_comment, github::pr_line_comment, github::pr_reply, github::pr_review, github::pr_merge, github::pr_close, github::pr_reopen, term_load, habits::habits, habits::corrections, skills::skill_usage, skills::skills_list, skills::skill_apply, skills::skill_retire, work::worktree_add, work::worktree_drop, work::repo_changes, work::repo_stat, work::repo_has, work::repo_snapshot, work::repo_undo, work::dir_tree, work::file_write, work::file_create, work::repo_diff, work::repo_moved, work::repo_key, work::repo_state, work::repo_mrs, work::repo_commits, work::commit_message])
+            session_kill_elsewhere, app_exit, held_sessions, hold_keep, hold_rename, app_restart, sql_ledgers, data_read, data_write, data_append, data_remove, brain_load, notify, notify_run, tray_count, set_hotkey, repo_peek, repo_refs, repo_sync, git_siblings, route_ask, memory_load, inbox_take, default_dir, dirs_exist, path_find, path_open_with, file_read, file_image, project_make, ledger::last_reply, ledger::reply_after, ledger::sessions_with, ledger::sessions_said, ledger::recent_replies, ledger::last_exchange, ledger::agents_running, ledger::session_moved, ledger::turn_tools, ledger::session_workdir, ledger::ledger_scan, remote::remote_start, remote::remote_stop, remote::remote_publish, remote::remote_reclaim, remote::spaces_find, usage::claude_usage, usage::codex_usage, usage::accounts, usage::claude_models, datadog::dd_connect, datadog::dd_disconnect, datadog::dd_alerts, jira::jira_connect, jira::jira_disconnect, jira::jira_me, jira::jira_search, jira::jira_mine, jira::jira_sprint, jira::jira_projects, jira::jira_statuses, jira::jira_view, jira::jira_image, ci::ci_runs, ci::ci_jobs, ci::ci_log, argo::argo_status, argo::argo_logout, argo::argo_apps, argo::argo_app, argo::argo_reach, argo::argo_trail, jira::jira_transitions, jira::jira_transition, jira::jira_comment, tokens::token_usage, github::gh_status, github::glab_status, github::pr_view, github::pr_diff, github::pr_comments, github::repo_slug, github::pr_status, github::pr_review_requests, github::pr_mine, github::pr_list, github::pr_comment, github::pr_line_comment, github::pr_reply, github::pr_review, github::pr_merge, github::pr_close, github::pr_reopen, term_load, habits::habits, habits::corrections, skills::skill_usage, skills::skills_list, skills::skill_apply, skills::skill_retire, work::worktree_add, work::worktree_drop, work::repo_changes, work::repo_stat, work::repo_has, work::repo_snapshot, work::repo_undo, work::dir_tree, work::file_write, work::file_create, work::repo_diff, work::repo_moved, work::repo_key, work::repo_state, work::repo_mrs, work::repo_commits, work::commit_message])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|app, event| {

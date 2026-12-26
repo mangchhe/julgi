@@ -506,7 +506,7 @@ pub fn dir_tree(path: String) -> Option<(String, Vec<String>)> {
     let dir = if start.is_dir() { start.to_path_buf() } else { start.parent()?.to_path_buf() };
     let dir_text = dir.to_string_lossy().into_owned();
     if let Some(top) = git(&dir_text, &["rev-parse", "--show-toplevel"]).filter(|t| !t.is_empty()) {
-        let files = git(&top, &["ls-files", "-co", "--exclude-standard"])?;
+        let files = git(&top, &["-c", "core.quotepath=false", "ls-files", "-co", "--exclude-standard"])?;
         let mut list: Vec<String> = files.lines().filter(|l| !l.is_empty()).take(5000).map(str::to_owned).collect();
         list.sort();
         return Some((top, list));

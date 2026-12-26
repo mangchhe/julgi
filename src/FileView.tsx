@@ -45,6 +45,9 @@ function tree(files: string[]): Node[] {
  * 마크다운은 그려서, 그림은 그림으로, 나머지는 줄 번호와 함께 보여 준다. 글 파일은 E로 고치고 ⌘S로 저장한다.
  * 글이 아니거나 너무 크면 읽지 않고 밖의 앱으로 넘긴다. 고치는 중이 아닐 때의 Esc와 O는 App의 전역 키 처리가 받는다
  */
+/** 밖(앱의 키 처리)에서 이 창을 닫기 전에 묻는다. 저장하지 않은 글이 있으면 한 번은 막는다 */
+export const fileGuard = { sure: (): boolean => true };
+
 export default function FileView({ target, onClose }: { target: FileTarget; onClose: () => void }) {
   // 지금 보는 파일. 폴더로 열었으면 비어 있다
   const [path, setPath] = useState(target.dir ? "" : target.path);
@@ -66,7 +69,9 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
   const isImage = /\.(png|jpe?g|gif|webp|svg)$/i.test(path);
   const isMd = /\.(md|markdown)$/i.test(path);
   const [raw, setRaw] = useState(!isMd || !!target.line);
-  const dirty = draft !== undefined && draft !== text;
+  // 글 칸은 줄 끝을 \n으로만 다룬다. \r\n인 파일은 \n으로 고치고 저장할 때 되돌린다
+  const plain = useMemo(() => text?.replace(/\r\n/g, "\n"), [text]);
+  const dirty = draft !== undefined && draft !== plain;
 
   useEffect(() => {
     void invoke<[string, string[]] | null>("dir_tree", { path: target.path }).then((got) => got && (setRoot(got[0]), setFiles(got[1])), () => {});
@@ -140,7 +145,8 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
   /** 찾은 줄로 간다. 보는 중이면 그 줄을 칠하고, 고치는 중이면 글 칸을 그 줄로 밀고 찾은 말을 골라 둔다 */
   const goFound = (step: number) => {
     if (!found.length) return;
-    const at = (((findAt + step) % found.length) + found.length) % found.length;
+    // 아직 아무 데도 안 갔을 때(-1) 거꾸로 가면 맨 끝이다
+    const at = ((((findAt < 0 && step < 0 ? 0 : findAt) + step) % found.length) + found.length) % found.length;
     setFindAt(at);
     const box = document.querySelector<HTMLTextAreaElement>(".fv-edit");
     if (draft !== undefined && box) {
@@ -162,7 +168,7 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
     if (all) return setDraft(draft.replace(pattern, () => swap)), setNote(tr`${draft.match(pattern)?.length ?? 0}곳을 바꿨다`);
     // 지금 고른 줄의 첫 일치 하나만
     const rows = draft.split("\n");
-    const at = found[Math.max(0, findAt)] - 1;
+    const at = found[Math.min(found.length - 1, Math.max(0, findAt))] - 1;
     rows[at] = rows[at].replace(new RegExp(pattern.source, "i"), () => swap);
     setDraft(rows.join("\n"));
   };
@@ -178,6 +184,8 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
     setNote(tr`저장하지 않은 것이 있다. 한 번 더 누르면 버린다`);
     return false;
   };
+  fileGuard.sure = sure;
+  useEffect(() => () => void (fileGuard.sure = () => true), []);
   const pick = (file: string) => {
     if (!sure()) return;
     setGraph(false);
@@ -186,8 +194,9 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
   };
   const save = () => {
     if (draft === undefined || text === undefined) return;
-    void invoke("file_write", { path, text: draft, was: text }).then(
-      () => (setText(draft), setNote(tr`저장했다`)),
+    const out = text.includes("\r\n") ? draft.replace(/\n/g, "\r\n") : draft;
+    void invoke("file_write", { path, text: out, was: text }).then(
+      () => (setText(out), setDraft(draft), setNote(tr`저장했다`)),
       (why) => setNote(String(why)),
     );
   };
@@ -212,7 +221,12 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
     }
     if (typing) return;
     if (e.key === "g" && root) e.preventDefault(), setGraph(!graph);
-    else if (e.key === "e" && text !== undefined && !isImage && !graph) e.preventDefault(), setDraft(text), setNote("");
+    else if (e.key === "e" && plain !== undefined && !isImage && !graph) {
+      // 이미 고치는 중이면 고치던 글을 그대로 두고 글 칸으로만 간다
+      e.preventDefault();
+      if (draft === undefined) setDraft(plain), setNote("");
+      else document.querySelector<HTMLTextAreaElement>(".fv-edit")?.focus();
+    }
     else if (e.key === "/") e.preventDefault(), box.current?.querySelector<HTMLInputElement>(".fv-find")?.focus();
   };
   const name = path.split("/").pop() || root.split("/").pop();
@@ -286,7 +300,7 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
             ) : (
               <>
                 {text !== undefined && !isImage && (
-                  <button type="button" tabIndex={-1} onClick={() => (setDraft(text), setNote(""))}>
+                  <button type="button" tabIndex={-1} onClick={() => (setDraft(plain), setNote(""))}>
                     {tr`고치기`} <kbd>E</kbd>
                   </button>
                 )}
@@ -323,7 +337,7 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
                   }
                 }}
               />
-              <small>{find.trim() ? (found.length ? `${Math.max(1, findAt + 1)} / ${found.length}` : tr`없음`) : ""}</small>
+              <small>{find.trim() ? (found.length ? `${Math.min(found.length, Math.max(1, findAt + 1))} / ${found.length}` : tr`없음`) : ""}</small>
               {draft !== undefined && (
                 <>
                   <input

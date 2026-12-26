@@ -139,7 +139,10 @@ pub fn serve(sock: &Path, cols: u16, rows: u16, cwd: &str, argv: &[String], term
                     sh.cut = true;
                 }
                 if sh.client.as_mut().is_some_and(|c| c.write_all(&buf[..n]).is_err()) {
-                    sh.client = None;
+                    // 입력을 읽는 쪽도 같은 소켓을 쥐고 있다. 닫아야 앱이 끊긴 것을 안다
+                    if let Some(c) = sh.client.take() {
+                        let _ = c.shutdown(Shutdown::Both);
+                    }
                 }
             }
         }
@@ -289,9 +292,11 @@ pub fn alive() -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
     for (name, pid, path) in socks {
         if holders.contains(pid.as_str()) {
-            out.push((name, path));
+            let now = std::fs::read_to_string(path.with_extension("as")).ok().map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
+            out.push((now.unwrap_or(name), path));
         } else {
             let _ = std::fs::remove_file(&path);
+            let _ = std::fs::remove_file(path.with_extension("as"));
             let _ = std::fs::remove_file(crate::state_dir().join(format!("{name}.{pid}")));
         }
     }
@@ -303,14 +308,25 @@ pub fn find(name: &str) -> Option<PathBuf> {
     alive().into_iter().find(|(n, _)| n == name).map(|(_, path)| path)
 }
 
+/// 세션의 ID가 바뀌었다(/clear, /resume). 그 지킴이를 이제 새 ID로 찾게 적어 둔다.
+/// 소켓과 상태 파일의 이름은 터미널 안의 프로그램이 쥐고 있어서 못 바꾼다
+pub fn rename(from: &str, to: &str) {
+    if let Some(sock) = find(from) {
+        let _ = std::fs::write(sock.with_extension("as"), to);
+    }
+}
+
 /// names에 없는 지킴이 가운데 아무 앱도 붙어 있지 않은 것을 끝낸다. 다른 앱(개발판 등)이 붙어 쓰는 것은 건드리지 않는다
 pub fn keep(names: &[String]) {
     for (name, sock) in alive() {
         if names.contains(&name) {
             continue;
         }
-        if let Ok((mut link, _)) = attach(&sock) {
+        if let Ok((mut link, mut reader)) = attach(&sock) {
             link.kill();
+            // 지킴이는 지난 화면을 다 보낸 뒤에야 입력을 읽는다. 끊지 않고 끝날 때까지 받아 준다
+            let _ = reader.set_read_timeout(Some(Duration::from_secs(5)));
+            let _ = std::io::copy(&mut reader, &mut std::io::sink());
         }
     }
 }
