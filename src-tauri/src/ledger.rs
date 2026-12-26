@@ -548,19 +548,41 @@ pub fn sessions_with(text: String) -> Vec<String> {
 }
 
 /// 찾기 상자에 친 말이 대화 안에서 오간 세션 ID들, 최근에 쓴 것부터 20개. 글자를 칠 때마다 불리므로 가볍게 한다:
-/// 최근 60일 안에 쓴 기록만, 최근 것부터, 모두 합쳐 2GB까지만 읽고, 그사이 새로 찾기 시작했으면 그만둔다.
+/// 최근 60일 안에 쓴 기록만 보고, 그사이 새로 찾기 시작했으면 그만둔다.
 /// ponytail: 글자 그대로 맞춰 본다(영어 대소문자를 가린다). 색인은 없다. 기록이 훨씬 커져 느려지면 그때 색인을 둔다
 #[tauri::command(async)]
 pub fn sessions_said(text: String) -> Vec<String> {
     static LATEST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let mine = LATEST.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     let since = std::time::SystemTime::now() - std::time::Duration::from_secs(60 * 86400);
-    transcripts_with(&home().join(".claude/projects"), text.trim().as_bytes(), Some(since), 2 << 30, &|| LATEST.load(std::sync::atomic::Ordering::SeqCst) == mine)
+    transcripts_with(&home().join(".claude/projects"), text.trim().as_bytes(), Some(since), u64::MAX, &|| LATEST.load(std::sync::atomic::Ordering::SeqCst) == mine)
+}
+
+/// 파일에 needle이 들었는가. 통째로 읽지 않고 조각으로 훑다가 찾으면 바로 멈춘다(큰 기록은 수백 MB다).
+/// 조각 경계에 걸친 것을 놓치지 않게 앞 조각의 끝을 needle 길이만큼 이어 붙인다
+fn file_has(path: &Path, finder: &memchr::memmem::Finder, len: usize) -> bool {
+    let Ok(mut file) = fs::File::open(path) else { return false };
+    let mut buf = vec![0u8; (1 << 20) + len];
+    let mut kept = 0;
+    loop {
+        let Ok(n) = file.read(&mut buf[kept..]) else { return false };
+        if n == 0 {
+            return false;
+        }
+        let end = kept + n;
+        if finder.find(&buf[..end]).is_some() {
+            return true;
+        }
+        kept = end.min(len.saturating_sub(1));
+        buf.copy_within(end - kept..end, 0);
+    }
 }
 
 /// root 아래 대화 기록(*/*.jsonl) 가운데 needle이 든 것의 세션 ID, 최근에 쓴 것부터 20개.
-/// since보다 오래된 기록은 건너뛰고, 읽은 크기가 budget을 넘거나 go가 false가 되면 거기서 멈춘다
-fn transcripts_with(root: &Path, needle: &[u8], since: Option<std::time::SystemTime>, budget: u64, go: &dyn Fn() -> bool) -> Vec<String> {
+/// since보다 오래된 기록은 건너뛰고, 훑은 파일 크기의 합이 budget을 넘거나 go가 false가 되면 거기서 멈춘다.
+/// 최근 것부터 차례로 집어 여러 가닥이 나눠 읽는다
+fn transcripts_with(root: &Path, needle: &[u8], since: Option<std::time::SystemTime>, budget: u64, go: &(dyn Fn() -> bool + Sync)) -> Vec<String> {
+    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
     if needle.len() < 6 {
         return Vec::new();
     }
@@ -580,19 +602,28 @@ fn transcripts_with(root: &Path, needle: &[u8], since: Option<std::time::SystemT
         })
         .collect();
     files.sort_by(|a, b| b.0.cmp(&a.0));
-    let (mut hits, mut read) = (Vec::new(), 0u64);
-    for (_, size, path) in files {
-        if hits.len() >= 20 || read >= budget || !go() {
-            break;
+    let (next, read, found) = (AtomicUsize::new(0), AtomicU64::new(0), AtomicUsize::new(0));
+    let hits: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| loop {
+                // 앞에서부터 차례로 집으므로, 집힌 것은 모두 끝까지 본다. 그래서 앞의 20개가 정확하다
+                if found.load(Ordering::SeqCst) >= 20 || read.load(Ordering::SeqCst) >= budget || !go() {
+                    break;
+                }
+                let at = next.fetch_add(1, Ordering::SeqCst);
+                let Some((_, size, path)) = files.get(at) else { break };
+                read.fetch_add(*size, Ordering::SeqCst);
+                if file_has(path, &finder, needle.len()) {
+                    found.fetch_add(1, Ordering::SeqCst);
+                    hits.lock().unwrap().push(at);
+                }
+            });
         }
-        read += size;
-        if fs::read(&path).is_ok_and(|bytes| finder.find(&bytes).is_some()) {
-            if let Some(id) = path.file_stem() {
-                hits.push(id.to_string_lossy().into_owned());
-            }
-        }
-    }
-    hits
+    });
+    let mut hits = hits.into_inner().unwrap();
+    hits.sort_unstable();
+    hits.into_iter().take(20).filter_map(|at| files[at].2.file_stem().map(|id| id.to_string_lossy().into_owned())).collect()
 }
 
 /// since(초) 뒤에 적힌 마지막 Claude 답. 그 뒤로 답이 없으면 None.
@@ -1231,10 +1262,34 @@ mod said_tests {
         assert!(transcripts_with(&root, needle, None, u64::MAX, &|| false).is_empty());
         assert!(transcripts_with(&root, needle, None, 0, &|| true).is_empty());
         assert!(transcripts_with(&root, "짧".as_bytes(), None, u64::MAX, &|| true).is_empty());
+        // 조각 경계(1MB)에 걸친 말도 찾는다
+        let mut big = vec![b'x'; (1 << 20) - 5];
+        big.extend(needle);
+        big.extend(vec![b'y'; 3 << 20]);
+        fs::write(project.join("d.jsonl"), &big).unwrap();
+        assert_eq!(transcripts_with(&root, needle, since, u64::MAX, &|| true).len(), 2);
+        let _ = fs::remove_file(project.join("d.jsonl"));
         let _ = fs::remove_file(project.join("a.jsonl"));
         let _ = fs::remove_file(project.join("b.jsonl"));
         let _ = fs::remove_file(project.join("c.jsonl"));
         let _ = fs::remove_dir(&project);
         let _ = fs::remove_dir(&root);
+    }
+}
+
+#[cfg(test)]
+mod said_real {
+    use super::*;
+
+    /// 진짜 기록에서 얼마나 걸리는지 잰다. 평소에는 안 돈다: `cargo test said_real -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn times_a_search_over_my_own_transcripts() {
+        let since = Some(std::time::SystemTime::now() - std::time::Duration::from_secs(60 * 86400));
+        for words in ["게이트웨이 타임아웃", "세션", "zzz-no-such-words-zzz"] {
+            let at = std::time::Instant::now();
+            let hits = transcripts_with(&home().join(".claude/projects"), words.as_bytes(), since, u64::MAX, &|| true);
+            println!("{words:?}: {} hits in {:?}", hits.len(), at.elapsed());
+        }
     }
 }
