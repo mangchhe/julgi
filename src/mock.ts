@@ -132,6 +132,9 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
     case "sessions_with":
     case "sessions_said":
       return ["00000003-0000-4000-8000-000000000000"];
+    // 답 하나 되돌리기: 되돌리기 전 상태를 찍은 커밋을 돌려준다
+    case "repo_undo":
+      return "5ca1ab1e0000000000";
     case "data_append":
       if (flags.has("sql") && String(args.name).startsWith("sql-")) sqlMock.push(String(args.line));
       return null;

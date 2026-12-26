@@ -308,6 +308,21 @@ export default function Review({ places: given, known, sessions, prefer = [], on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place?.cwd]);
   const [full, setFull] = useState<FileDiff | undefined>(undefined);
+  // 답 하나가 고친 것만 되돌리기(u). 두 번 눌러야 한다: 첫 번은 묻고, 3초 안의 둘째 번에 한다
+  const [undo, setUndo] = useState<{ armed: number; text: string }>({ armed: 0, text: "" });
+  const [reread, setReread] = useState(0);
+  const undoTurn = () => {
+    if (!place || ver.kind !== "turn" || !ver.from || !ver.to) return setUndo({ armed: 0, text: tr`되돌리기는 답 하나를 골랐을 때 쓴다. ←→로 답을 고른다` });
+    if (Date.now() > undo.armed) return setUndo({ armed: Date.now() + 3000, text: tr`u를 한 번 더 누르면 이 답이 고친 것만 작업 폴더에서 되돌린다: ${ver.label.slice(0, 40)}` });
+    void invoke<string>("repo_undo", { path: place.cwd, from: ver.from, to: ver.to }).then(
+      (before) => {
+        setUndo({ armed: 0, text: tr`되돌렸다. 세션은 아직 모른다. 되살리려면 그 폴더에서 git stash apply ${before.slice(0, 10)}` });
+        setVerKey("all");
+        setReread((n) => n + 1);
+      },
+      (why) => setUndo({ armed: 0, text: String(why) }),
+    );
+  };
   const box = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => box.current?.focus(), []);
@@ -323,7 +338,7 @@ export default function Review({ places: given, known, sessions, prefer = [], on
     setNoteAt(null);
     // 폴더나 판을 바꿀 때만 다시 읽는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [place?.cwd, ver.key, ver.from]);
+  }, [place?.cwd, ver.key, ver.from, reread]);
 
   const files = useMemo(() => (diff ? parse(diff) : []), [diff]);
   const picked = files[Math.min(fileAt, files.length - 1)];
@@ -383,6 +398,7 @@ export default function Review({ places: given, known, sessions, prefer = [], on
     else if (e.key === "f") setWhole(!whole);
     else if (e.key === "w") setWrap(!wrap);
     else if (e.key === "h") toggleHist();
+    else if (e.key === "u") undoTurn();
     else if (e.key === "n" || e.key === "p") {
       // 파일 전체를 볼 때 바뀐 곳 사이를 건너다닌다: 바뀐 줄 묶음의 첫 줄들 가운데 화면 아래(위)의 것으로
       const rows = [...(body.current?.querySelectorAll<HTMLElement>(".rv-line") ?? [])];
@@ -490,6 +506,7 @@ export default function Review({ places: given, known, sessions, prefer = [], on
             )}
           </div>
         )}
+        {undo.text && <div className="rv-warn">{undo.text}</div>}
         {moved && placeAt === 0 && (
           <div className="rv-warn">
             {tr`이 폴더에는 세션이 일하는 동안 밖에서 다른 커밋이 들어왔다(브랜치를 바꿨거나 pull·merge를 했다). 답마다 찍어 둔 기록과 견주면 남의 변경이 섞여서, 지금 폴더에 남은 변경만 보여 준다.`}
@@ -631,7 +648,7 @@ export default function Review({ places: given, known, sessions, prefer = [], on
         </div>
         )}
       </div>
-      <Hint text={tr`↑↓ 파일 · ←→ 이력에서 위아래로 · f 파일 전체 · w 줄 접기 · h 이력 · n p 다음/이전 바뀐 곳 · 줄을 누르면 세션에게 말한다 · Esc`} />
+      <Hint text={tr`↑↓ 파일 · ←→ 이력에서 위아래로 · f 파일 전체 · w 줄 접기 · h 이력 · n p 다음/이전 바뀐 곳 · u 이 답 되돌리기 · 줄을 누르면 세션에게 말한다 · Esc`} />
     </div>
   );
 }

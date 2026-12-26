@@ -170,6 +170,39 @@ pub fn repo_snapshot(path: String, name: String) -> Option<String> {
     Some(sha)
 }
 
+/// 답 하나가 고친 것(from에서 to까지의 변경)만 지금 작업 폴더에서 되돌린다. 그 뒤의 다른 변경은 남는다.
+/// 되돌릴 자리가 그 뒤로 또 바뀌었으면 아무것도 건드리지 않고 오류를 낸다(전부 되거나 전혀 안 된다).
+/// 되돌리기 직전의 상태를 `refs/julgi/undo-<시각>`에 찍어 두고 그 커밋을 돌려준다. 마음이 바뀌면 `git stash apply <그 커밋>`으로 되살린다.
+/// 색인은 건드리지 않는다. git이 모르는 새 파일은 찍힌 적이 없어 되돌려지지 않는다
+#[tauri::command(async)]
+pub fn repo_undo(path: String, from: String, to: String) -> Result<String, String> {
+    let ok = |s: &String| s.chars().all(|c| c.is_ascii_hexdigit()) && s.len() >= 7;
+    if !ok(&from) || !ok(&to) {
+        return Err(say("되돌릴 범위를 알 수 없다", "Unknown range to undo"));
+    }
+    let patch = Command::new("git").args(["-C", &path, "diff", "--binary", &from, &to]).output().ok().filter(|o| o.status.success()).map(|o| o.stdout).unwrap_or_default();
+    if patch.is_empty() {
+        return Err(say("이 답에서 바뀐 것이 없다", "This reply changed nothing"));
+    }
+    let apply = |check: bool| {
+        use std::io::Write;
+        let mut cmd = Command::new("git");
+        cmd.args(["-C", &path, "apply", "-R", "--whitespace=nowarn"]);
+        if check {
+            cmd.arg("--check");
+        }
+        let mut child = cmd.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().ok()?;
+        child.stdin.take()?.write_all(&patch).ok()?;
+        child.wait().ok().filter(|s| s.success())
+    };
+    if apply(true).is_none() {
+        return Err(say("이 답 뒤에 같은 자리가 또 바뀌어서 이 답만 되돌릴 수 없다. 아무것도 건드리지 않았다", "The same lines changed again after this reply, so it cannot be undone alone. Nothing was touched"));
+    }
+    let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let before = repo_snapshot(path.clone(), format!("undo-{at}")).ok_or_else(|| say("지금 상태를 찍어 두지 못해 되돌리지 않았다", "Could not save the current state, so nothing was undone"))?;
+    apply(false).map(|_| before).ok_or_else(|| say("되돌리지 못했다", "Could not undo"))
+}
+
 /// 찍어 둔 상태(from) 뒤로 이 폴더에 세션이 만들지 않은 이력이 들어왔는가.
 /// 다른 터미널에서 브랜치를 바꾸거나 pull·merge를 하면 그렇게 된다. 그러면 from에서 지금까지의 차이에는
 /// 남의 커밋이 섞여 있어 "이 세션이 고친 것"이라고 볼 수 없다. 두 가지로 가린다:
@@ -456,6 +489,54 @@ mod moved_tests {
         sh(&dir, &["checkout", "-q", "other"]);
         assert!(repo_moved(path.clone(), from.clone(), since), "다른 브랜치로 바꿨으면 옮겨 간 것이다");
         assert!(!repo_moved(path, "zzz".into(), since), "이상한 이름은 판단하지 않는다");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod undo_tests {
+    use super::*;
+
+    /// 답 하나만 되돌리고 그 뒤의 변경은 남긴다. 같은 자리가 또 바뀌었으면 건드리지 않는다. 되돌리기 전 상태로 되살릴 수 있다
+    #[test]
+    fn undoes_one_reply_and_keeps_later_changes() {
+        let dir = std::env::temp_dir().join(format!("julgi-undo-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.to_string_lossy().into_owned();
+        let run = |args: &[&str]| assert!(Command::new("git").arg("-C").arg(&path).args(args).output().unwrap().status.success(), "{args:?}");
+        let write = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
+        let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap();
+        run(&["init", "-q"]);
+        run(&["config", "user.email", "t@example.com"]);
+        run(&["config", "user.name", "t"]);
+        write("a.txt", "one\ntwo\nthree\n");
+        write("b.txt", "keep\n");
+        run(&["add", "."]);
+        run(&["commit", "-qm", "base"]);
+        let start = repo_snapshot(path.clone(), "t-0".into()).unwrap();
+        // 첫 답: a의 둘째 줄을 고친다
+        write("a.txt", "one\nTWO\nthree\n");
+        let first = repo_snapshot(path.clone(), "t-1".into()).unwrap();
+        // 둘째 답: b를 고친다
+        write("b.txt", "keep\nmore\n");
+        let second = repo_snapshot(path.clone(), "t-2".into()).unwrap();
+
+        // 첫 답만 되돌린다: a는 돌아가고 b의 뒤 변경은 남는다
+        let before = repo_undo(path.clone(), start.clone(), first.clone()).unwrap();
+        assert_eq!(read("a.txt"), "one\ntwo\nthree\n");
+        assert_eq!(read("b.txt"), "keep\nmore\n");
+        // 되돌리기 전으로 되살린다
+        run(&["checkout", "-q", "--", "."]);
+        run(&["stash", "apply", "-q", &before]);
+        assert_eq!(read("a.txt"), "one\nTWO\nthree\n");
+
+        // 같은 줄이 그 뒤에 또 바뀌었으면 첫 답만 되돌릴 수 없고, 아무것도 안 바뀐다
+        write("a.txt", "one\nTWO again\nthree\n");
+        assert!(repo_undo(path.clone(), start.clone(), first).is_err());
+        assert_eq!(read("a.txt"), "one\nTWO again\nthree\n");
+        // 바뀐 것이 없는 범위와 이상한 값은 받지 않는다
+        assert!(repo_undo(path.clone(), second.clone(), second).is_err());
+        assert!(repo_undo(path.clone(), "HEAD; rm".into(), start).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

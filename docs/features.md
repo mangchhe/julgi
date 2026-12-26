@@ -68,6 +68,7 @@ A rule is this: **in this situation, send this message.** When a session finishe
 ## Sessions and panes
 
 - **Sidebar.** Open sessions keep their order and number (`⌘1`–`⌘9`); a dot shows the state, and one line shows the repo, PR and ticket. A pane whose session waits on you has its top line in the waiting color even when you are in another pane. Sleeping sessions are grouped by stem and repo below.
+- **Closed the wrong one?** With nothing typed, `⌘K` lists the sessions you just put to sleep first, so `⌘K`, Enter brings the last one back.
 - **Find by what was said (`⌘K`).** The finder matches session names, topics, repos and branches, and also what was said inside the conversations of the last 60 days. Type a phrase you remember and the session where it came up is listed, marked "said in the conversation". A pasted link or session ID finds every session it appeared in.
 - **Sessions run by scripts are kept apart.** Sessions started by `claude -p` or the SDK are folded into one group at the bottom, or hidden, and Julgi's own work skips them. Julgi tells them by the `entrypoint` Claude Code writes into the transcript.
 - **Panes.** Sessions waiting on you are brought into panes and the pane count follows the window. Pin a pane (`⌘⇧P`) to keep it.
@@ -82,6 +83,7 @@ A rule is this: **in this situation, send this message.** When a session finishe
 - **The range is the session's own.** Julgi snapshots the repo at each reply, so the diff is what this session did, not everything on the branch. If the session moved to a worktree, the review follows it there.
 - **Briefing and second read.** A summary of what changed and why, then a larger model rereads the change and marks bugs, risks and open questions.
 - **Tell the session.** Click a line to send a comment about it to the session.
+- **Undo one reply.** Pick a reply in the history and press `u` twice: only what that reply changed is taken back out of the working folder, and later changes stay. If the same lines changed again afterwards nothing is touched. The state before the undo is kept, and the message says how to bring it back.
 
 ## Pull requests
 

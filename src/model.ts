@@ -243,6 +243,8 @@ export const isDormant = (x: { state?: string; calls: boolean; usedAt: number; n
 /** Julgi가 재운 때. 그 뒤로 대화 기록이 또 바뀌면 다른 곳에서 쓰고 있다는 뜻이다 */
 const sleptAt = new Map<string, number>();
 export const markSlept = (sessionId: string) => void sleptAt.set(sessionId, Date.now() / 1000);
+/** 재운 지 몇 초 됐나. 이번에 켠 뒤로 재운 적이 없으면 Infinity */
+export const sleptAgo = (sessionId: string) => Date.now() / 1000 - (sleptAt.get(sessionId) ?? -Infinity);
 /** 이 시간(초) 안에 기록이 바뀐 잠든 세션은 다른 곳(다른 터미널이나 앱)에서 열려 있다고 본다 */
 const ELSEWHERE_S = 150;
 /** Julgi 밖에서 프로세스가 떠 있는 세션들 (세션 ID를 달고 뜬 것만 안다) */

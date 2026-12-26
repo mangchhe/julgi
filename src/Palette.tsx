@@ -1,6 +1,6 @@
 import Hint from "./Hint";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ago, linkLabel, Open, repoOf, Session } from "./model";
+import { ago, linkLabel, Open, repoOf, Session, sleptAgo } from "./model";
 import { invoke } from "@tauri-apps/api/core";
 import { prNo, prOf, repoName, ReviewAsk } from "./pr";
 import { CATEGORY, JiraConn, Ticket } from "./jira";
@@ -229,7 +229,10 @@ export default function Palette({ open, sessions, byId, cwd, repos = [], onPick,
       else if (has(s?.recap)) weak.push(row);
     }
     let count = 0;
-    for (const s of sessions) {
+    // 아무것도 안 쳤을 때는 방금 재운 세션이 맨 앞이다. 잘못 닫았으면 ⌘K, Enter로 바로 되살린다
+    const JUST = 600;
+    const ordered = q ? sessions : [...sessions].sort((a, b) => Math.min(sleptAgo(a.id), JUST) - Math.min(sleptAgo(b.id), JUST));
+    for (const s of ordered) {
       if (count >= MAX_SESSIONS) break;
       if (openIds.has(s.id)) continue;
       const strong = !q || has(s.title, s.topic, s.said, s.group, s.repo, s.branch);
@@ -238,7 +241,7 @@ export default function Palette({ open, sessions, byId, cwd, repos = [], onPick,
       (strong ? out : weak).push({
         pick: { kind: "session", session: s },
         title: s.title,
-        meta: [s.work ? s.work.key : "", s.repo, s.branch, ago(s.mtime)].filter(Boolean).join(" · "),
+        meta: [sleptAgo(s.id) < JUST ? tr`방금 재움` : "", s.work ? s.work.key : "", s.repo, s.branch, ago(s.mtime)].filter(Boolean).join(" · "),
         session: s,
       });
       // 찾는 말이 있으면 그 세션이 남긴 산출물도 바로 아래에 낸다. 세션을 열지 않고 링크로 간다
