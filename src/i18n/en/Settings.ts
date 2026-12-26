@@ -338,4 +338,6 @@ export default {
   "끄면(기본) 칸 밖 세션을 내 차례 → 일하는 중 → 쉬는 것 순으로 세운다. 켜면 모두 연 순서라 ⌃1–9 번호가 안 바뀐다": "Off (default): sessions outside panes go needs you → working → resting. On: all in opening order, so ⌃1–9 numbers never move",
   "주소 복사": "Copy address",
   "복사했다": "Copied",
+  "알림 소리": "Notification sound",
+  "세션이 내 차례가 되어 알릴 때 소리를 낸다. PR, 티켓, CI 알림은 소리 없이 온다": "Play a sound when a session becomes my turn. PR, ticket and CI notifications stay silent",
 } as Record<string, string>;

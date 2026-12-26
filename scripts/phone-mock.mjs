@@ -1,0 +1,50 @@
+// 폰 화면(src-tauri/assets/remote.html)을 맥의 Julgi 없이 띄워 본다. 가짜 상태를 돌려주는 작은 서버.
+//   node scripts/phone-mock.mjs [port]   →  http://localhost:1431/?t=x  (브라우저를 폰 폭으로 줄여서 본다)
+//   ?empty 를 붙이면 세션이 하나도 없는 처음 상태. 터미널(/api/term)은 흉내 내지 않는다.
+import http from "node:http";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const page = fileURLToPath(new URL("../src-tauri/assets/remote.html", import.meta.url));
+const asset = (name) => fileURLToPath(new URL(`../src-tauri/assets/${name}`, import.meta.url));
+const port = Number(process.argv[2]) || 1431;
+const min = 60_000;
+const LONG = "원인은 `RefundCalculator.kt:88` 에서 쿠폰별로 따로 반올림하기 때문입니다.\n\n## 고친 것\n\n- 합계를 먼저 구한 뒤 한 번만 반올림\n- `RefundCalculatorTest` 에 쿠폰 두 개 겹치는 경우 추가\n\n```kotlin\nval total = coupons.sumOf { it.amount }\nreturn total.setScale(0, RoundingMode.HALF_UP)\n```\n\n| 경우 | 전 | 후 |\n|---|---|---|\n| 쿠폰 2개 | 1,001원 | 1,000원 |\n\nPR을 올릴까요?";
+
+const state = (empty) => {
+  const now = Date.now();
+  const s = (key, name, repo, st, label, ago, more = {}) => ({ key, id: "id-" + key, pty: 1, now: "", name, repo, said: now - ago * min - min, state: st, label, since: now - ago * min, seen: false, unsure: false, why: "", changed: "", dir: "/tmp/" + repo, model: "Opus 5.5", choices: [], chain: [], ...more });
+  const sessions = empty ? [] : [
+    s("a", "쿠폰 중복 환불 수정", "acme-api", "wait", "내 차례", 42, { changed: "파일 3 +41 −12", why: "PR을 올릴지 묻는다", pr: { no: 1852, url: "https://example.com/pr/1852" }, progress: { goal: "쿠폰이 겹칠 때 환불 금액이 1원 어긋나는 문제 고치기", done: ["원인 찾음", "테스트 추가"], left: ["PR 올리기"], blocked: [] } }),
+    s("b", "JDK 21 교체", "acme-infra", "ask", "확인이 필요함", 5, { choices: [{ n: 1, label: "Yes" }, { n: 2, label: "Yes, and don't ask again for gradle commands" }, { n: 3, label: "No, and tell Claude what to do differently" }], why: "./gradlew build 실행 허락" }),
+    s("c", "알림 스펙 정리", "acme-admin", "run", "일하는 중", 1, { now: "⏺ Read(src/notify/spec.md)\n  ⎿ 214 lines\n⏺ 알림 종류를 표로 정리하는 중입니다…" }),
+    s("d", "아주 긴 제목의 세션은 한 줄에서 어떻게 잘리는지 보는 용도로 넣어 둔 것", "acme-shop-with-a-long-name", "wait", "내 차례", 190, { seen: true, why: "한도에 걸림 · 15:00에 이어 감" }),
+    s("e", "검색 색인 재구성", "acme-shop", "", "열려 있음", 600),
+  ];
+  return {
+    at: now, recent: 4, spaces: [], sessions,
+    sleeping: empty ? [] : ["로그인 실패 로그 조사", "배포 스크립트 정리", "README 번역"].map((name, i) => ({ id: "z" + i, name, repo: i ? "acme-api" : "acme-shop", at: now - (i + 1) * 86400e3 })),
+    folders: [{ repo: "기본 폴더 · prj", cwd: "/tmp" }, { repo: "acme-api", cwd: "/tmp/acme-api" }, { repo: "acme-admin", cwd: "/tmp/acme-admin" }, { repo: "acme-shop", cwd: "/tmp/acme-shop" }],
+    sql: empty ? [] : [{ repo: "acme-api", pending: 2, before: 1, drafts: 1 }],
+    acts: empty ? [] : [["대신 답함", "「계속할까요?」에 계속하라고 답했다"], ["재움", "검색 색인 재구성을 재웠다"], ["깨움", "PR에 리뷰가 달려 쿠폰 중복 환불 수정을 깨웠다"]].map(([kind, text], i) => ({ at: now - (i * 37 + 3) * min, kind, text })),
+    usage: [{ name: "5h", used: 62 }, { name: "week", used: 43 }], ruleRuns: empty ? 0 : 2,
+  };
+};
+const turns = (n) => Array.from({ length: n }, (_, i) => ({ said: i % 2 ? "테스트도 추가해 줘" : "쿠폰 두 개 겹칠 때 재현해봐", text: i === n - 1 ? LONG : `${i + 1}번째 답입니다. 재현했고 원인을 좁혔습니다.`, at: Date.now() - (n - i) * 9 * min }));
+
+http.createServer((req, res) => {
+  const url = new URL(req.url, "http://x");
+  const empty = (req.headers.referer || "").includes("empty");
+  const json = (body) => { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify(body)); };
+  if (url.pathname === "/") { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); return res.end(readFileSync(page)); }
+  // /frame: 넓은 브라우저에서 폰 폭 둘(390, 320)과 빈 상태를 나란히 본다
+  if (url.pathname === "/frame") { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); return res.end(`<body style="margin:0;display:flex;gap:16px;padding:12px;background:#888">${[[390, ""], [320, ""], [390, "&empty"]].map(([w, q]) => `<iframe src="/?t=x${q}" style="width:${w}px;height:690px;border:0;border-radius:18px"></iframe>`).join("")}</body>`); }
+  if (url.pathname === "/icon.png" || url.pathname === "/mascot.png") { res.writeHead(200, { "Content-Type": "image/png" }); return res.end(readFileSync(asset(url.pathname === "/icon.png" ? "remote-icon.png" : "remote-mascot.png"))); }
+  if (url.pathname === "/api/state") return json(state(empty));
+  if (url.pathname === "/api/reply") return json({ text: LONG });
+  if (url.pathname === "/api/steps") return json({ steps: ["Read src/notify/spec.md", "Grep \"NotificationType\"", "Edit docs/notify.md"] });
+  if (url.pathname === "/api/turns") return json({ turns: turns(6) });
+  if (url.pathname === "/api/digest") return json({ turns: turns(5).map((t, i) => ({ ...t, id: "id-a", key: "a", name: "쿠폰 중복 환불 수정", repo: i % 2 ? "acme-api" : "acme-admin" })) });
+  if (url.pathname === "/api/diff" || url.pathname === "/api/prdiff") return json({ diff: "diff --git a/src/Refund.kt b/src/Refund.kt\n--- a/src/Refund.kt\n+++ b/src/Refund.kt\n@@ -86,5 +86,5 @@\n fun total(coupons: List<Coupon>): BigDecimal {\n-    return coupons.sumOf { it.amount.setScale(0, HALF_UP) }\n+    val total = coupons.sumOf { it.amount }\n+    return total.setScale(0, HALF_UP)\n }\n" });
+  json({});
+}).listen(port, () => console.log(`http://localhost:${port}/?t=x`));

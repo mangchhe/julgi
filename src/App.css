@@ -54,6 +54,8 @@ body.dragging .pane-body { pointer-events: none; }
 .pane-slot:first-child { border-left: 0; }
 .pane { height: 100%; display: flex; flex-direction: column; position: relative; border-top: 2px solid transparent; box-sizing: border-box; }
 .pane.focused { border-top-color: var(--accent); }
+/* 나를 기다리는 칸은 보고 있지 않아도 윗줄로 알아본다 */
+.pane.need { border-top-color: var(--wait); }
 .pane-head { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 10px; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; border-bottom: 1px solid var(--line); flex: none; }
 .pane-head b { color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .pane-head .dot { margin-top: 0; }

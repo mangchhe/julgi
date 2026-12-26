@@ -397,10 +397,11 @@ fn set_hotkey(app: AppHandle, shortcut: String) -> Result<(), String> {
 
 /// macOS 알림을 띄운다. 창을 안 보고 있을 때 내 차례가 온 것을 알리려는 것이다
 #[tauri::command(async)]
-fn notify(app: tauri::AppHandle, title: String, body: String) {
+fn notify(app: tauri::AppHandle, title: String, body: String, sound: Option<bool>) {
     // Julgi 이름으로 보낸다. osascript로 보내면 스크립트 편집기의 알림이 되어, 누르면 스크립트 편집기가 "무제" 문서로 열린다
     use tauri_plugin_notification::NotificationExt;
-    let _ = app.notification().builder().title(title).body(body).show();
+    let note = app.notification().builder().title(title).body(body);
+    let _ = if sound == Some(true) { note.sound("Glass") } else { note }.show();
 }
 
 /// 레포 하나를 훑어본 것: README 앞머리, 맨 위 폴더와 파일, 최근 커밋. 지도를 그릴 재료다

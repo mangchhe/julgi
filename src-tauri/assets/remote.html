@@ -403,7 +403,8 @@ try { if (token) localStorage.setItem("julgi-token", token); else token = localS
 const api = (path, body) => fetch(path, { method: body ? "POST" : "GET", headers: { "x-julgi-token": token, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined }).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
 const ago = (ms) => { const s = Math.max(0, (Date.now() - ms) / 1000); return s < 60 ? T("방금") : s < 3600 ? T("{0}분 전", Math.floor(s / 60)) : s < 86400 ? T("{0}시간 전", Math.floor(s / 3600)) : T("{0}일 전", Math.floor(s / 86400)); };
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
-const store = { get: (k) => { try { return sessionStorage.getItem(k) || ""; } catch (e) { return ""; } }, set: (k, v) => { try { v ? sessionStorage.setItem(k, v) : sessionStorage.removeItem(k); } catch (e) {} } };
+// 쓰다 만 글은 폰이 화면을 내렸다 다시 띄워도 남게 localStorage에 둔다
+const store = { get: (k) => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }, set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} } };
 let state = null; // 처음 받기 전에는 뼈대만 그린다
 let view = "home", picked = "", shownFor = "", whole = false, where = "";
 let toastTimer = 0;
@@ -1124,13 +1125,14 @@ function send(text) {
 }
 $("answer-text").addEventListener("input", (e) => { grow(e.target); $("answer-send").disabled = !e.target.value.trim(); });
 $("answer").addEventListener("submit", (e) => { e.preventDefault(); send($("answer-text").value.trim()); });
-$("throw-text").addEventListener("input", (e) => ($("throw-send").disabled = !e.target.value.trim() || !where));
+$("throw-text").value = store.get("draft-new");
+$("throw-text").addEventListener("input", (e) => { store.set("draft-new", e.target.value); $("throw-send").disabled = !e.target.value.trim() || !where; });
 $("throw").addEventListener("submit", (e) => {
   e.preventDefault();
   const text = $("throw-text").value.trim();
   if (!text || !where) return;
   $("throw-send").disabled = true; store.set("where", where);
-  api("/api/new", { target: where, text }).then(() => { $("throw-text").value = ""; toast(T("던졌다. 곧 세션이 열린다")); history.back(); }, () => { toast(T("던지지 못했다")); $("throw-send").disabled = false; });
+  api("/api/new", { target: where, text }).then(() => { $("throw-text").value = ""; store.set("draft-new", ""); toast(T("던졌다. 곧 세션이 열린다")); history.back(); }, () => { toast(T("던지지 못했다")); $("throw-send").disabled = false; });
 });
 $("back").addEventListener("click", () => history.back());
 $("throw-close").addEventListener("click", () => history.back());

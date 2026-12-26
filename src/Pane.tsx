@@ -86,7 +86,7 @@ export default function Pane({ common, termKey, num, focused, active, label, cwd
   }, [finding, termKey]);
   const tokens = session?.tokens ?? 0;
   return (
-    <div className={"pane" + (focused ? " focused" : "")} onMouseDown={onFocus}>
+    <div className={"pane" + (focused ? " focused" : state === "wait" || state === "ask" || state === "stuck" ? " need" : "")} onMouseDown={onFocus}>
       <div className="pane-head">
         {termKey ? (
           <>
