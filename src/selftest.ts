@@ -228,6 +228,40 @@ export async function selftest(actions: Actions, live: Live) {
     if (await invoke<boolean>("env_flag", { name: "JULGI_SELFTEST_HOLD_END" })) actions.current!.close(key);
     return void log("done", "ok");
   }
+  // 화면이 실제 웹뷰에서 제대로 그려지는지: 새로 쓴 CSS 기능을 이 웹뷰가 아는지, 좁은 칸 머리에서 표시가 잘리지 않는지, 그림이 열리는지
+  if (await invoke<boolean>("env_flag", { name: "JULGI_SELFTEST_UI" })) {
+    await log("webkit", navigator.userAgent.match(/AppleWebKit\/[\d.]+/)?.[0] ?? navigator.userAgent);
+    await log("css", { container: CSS.supports("container-type: inline-size"), has: CSS.supports("selector(:has(a))"), colorMix: CSS.supports("color", "color-mix(in srgb, red 50%, blue)") });
+    // 터미널 하나를 띄우고 칸 폭을 억지로 줄여 가며, 칸 머리의 표시가 경계 밖으로 나가는지 잰다
+    const keys = ["s:selftest-ui"];
+    actions.current!.openTerm({ key: keys[0], label: "아주 긴 이름의 점검용 터미널", cwd: "/tmp" }, "echo UI; sleep 20");
+    await wait(2500);
+    const panes = document.querySelector<HTMLElement>(".panes");
+    const measured = [];
+    for (const width of [560, 400, 300, 220]) {
+      if (panes) panes.style.width = width + "px";
+      await wait(300);
+      const h = document.querySelector<HTMLElement>(".pane-head");
+      if (!h) continue;
+      const box = h.getBoundingClientRect();
+      const kids = [...h.children].filter((el) => getComputedStyle(el).display !== "none");
+      measured.push({ width: Math.round(box.width), shown: kids.length, clipped: kids.filter((el) => el.getBoundingClientRect().right > box.right + 0.5).length, title: Math.round(h.querySelector("b")?.getBoundingClientRect().width ?? 0) });
+    }
+    if (panes) panes.style.width = "";
+    await log("pane heads", measured);
+    // 그림 파일을 연다(앱 아이콘). 그림으로 그려졌으면 원래 크기가 나온다
+    const icon = await invoke<string>("env_value", { name: "JULGI_SELFTEST_IMAGE" }).catch(() => "");
+    if (icon) {
+      window.dispatchEvent(new CustomEvent("julgi:file", { detail: { path: icon } }));
+      await wait(1500);
+      const img = document.querySelector<HTMLImageElement>(".fv-image");
+      const body = document.querySelector(".fv-body")?.getBoundingClientRect();
+      const at = img?.getBoundingClientRect();
+      await log("image", img && body && at ? { natural: [img.naturalWidth, img.naturalHeight], gaps: [Math.round(at.left - body.left), Math.round(body.right - at.right), Math.round(at.top - body.top), Math.round(body.bottom - at.bottom)] } : "not shown");
+    }
+    keys.forEach((key) => actions.current!.close(key));
+    return void log("done", "ok");
+  }
   if (await invoke<boolean>("env_flag", { name: "JULGI_SELFTEST_HANDOFF" })) {
     await handoffTest(actions, live);
     return void log("done", "ok");
