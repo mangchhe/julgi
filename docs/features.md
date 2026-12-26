@@ -70,6 +70,7 @@ A rule is this: **in this situation, send this message.** When a session finishe
 - **Sidebar.** Open sessions keep their order and number (`⌘1`–`⌘9`); a dot shows the state, and one line shows the repo, PR and ticket. A pane whose session waits on you has its top line in the waiting color even when you are in another pane. Sleeping sessions are grouped by stem and repo below.
 - **Closed the wrong one?** With nothing typed, `⌘K` lists the sessions you just put to sleep first, so `⌘K`, Enter brings the last one back.
 - **Find by what was said (`⌘K`).** The finder matches session names, topics, repos and branches, and also what was said inside the conversations of the last 60 days. Type a phrase you remember and the session where it came up is listed, marked "said in the conversation". A pasted link or session ID finds every session it appeared in.
+- **A worktree per session (optional).** Turn it on in `⌘,` and a session opened with `⌘N` or `⌘K` starts in its own worktree (branch `julgi/<id>`), so several sessions can change one repo at once. A worktree with no changes is removed when its stem is finished.
 - **Sessions run by scripts are kept apart.** Sessions started by `claude -p` or the SDK are folded into one group at the bottom, or hidden, and Julgi's own work skips them. Julgi tells them by the `entrypoint` Claude Code writes into the transcript.
 - **Panes.** Sessions waiting on you are brought into panes and the pane count follows the window. Pin a pane (`⌘⇧P`) to keep it.
 - **Finished work leaves.** When a stem is marked done its panes close and are not restored at next launch.
@@ -90,6 +91,7 @@ A rule is this: **in this situation, send this message.** When a session finishe
 - GitHub PRs and GitLab MRs open inside Julgi: diff, line comments and replies, CI, reviews.
 - Comment, approve, request changes, merge, close.
 - **Failed checks go to the session.** When CI fails on a PR, one button in the PR view tells the session that opened it which checks failed and asks it to fix them.
+- **Review comments go to the session.** One button collects what reviewers wrote (line comments, change requests, comments) and hands it to the session that opened the PR, to fix or to say why not.
 - Julgi watches your PRs and the ones your sessions opened, and tells you when CI breaks, someone comments or a review lands. A sleeping session is woken when its PR has news.
 
 ## CI and deploys

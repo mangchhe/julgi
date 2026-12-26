@@ -201,6 +201,18 @@ export default function PrView({ target, onClose, inline = false, autoFocus = tr
   const reopen = () => void send(tr`다시 열기`, "pr_reopen", { comment: "" });
 
   const checks = view ? tally(view.statusCheckRollup ?? []) : null;
+  // PR을 올린 사람이 아닌 이들이 남긴 말. 세션에 넘길 때 한 줄씩 적는다
+  const mine = view?.author.login;
+  const short = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 400);
+  const asked = view
+    ? [
+        ...notes.filter((c) => c.user.login !== mine && c.body.trim()).map((c) => `${c.path}${c.line ? ":" + c.line : ""} (${c.user.login}): ${short(c.body)}`),
+        ...view.reviews.filter((r) => r.author.login !== mine && r.body.trim()).map((r) => `(${r.author.login}, ${REVIEW[r.state] ?? r.state}): ${short(r.body)}`),
+        ...view.comments.filter((c) => c.author.login !== mine && c.body.trim()).map((c) => `(${c.author.login}): ${short(c.body)}`),
+      ]
+    : [];
+  /** 이 PR을 올린 세션에게 말을 넘긴다. 어느 세션인지는 App이 안다 */
+  const hand = (text: string) => window.dispatchEvent(new CustomEvent("julgi:fixpr", { detail: { ...target, text } }));
   // 대화: 본문이 먼저, 그다음 코멘트와 리뷰를 시간 순으로. 글 없는 "리뷰"(줄 코멘트만 단 것)는 뺀다
   const talkItems = view
     ? [
@@ -303,8 +315,14 @@ export default function PrView({ target, onClose, inline = false, autoFocus = tr
               )}
               {/* 실패한 검사를 이 PR을 올린 세션에 넘긴다. 어느 검사인지는 올리면 보인다 */}
               {checks && checks.fail > 0 && view.state === "OPEN" && (
-                <button type="button" tabIndex={-1} className="rv-hand2" title={failed(view.statusCheckRollup ?? []).join("\n")} onClick={() => window.dispatchEvent(new CustomEvent("julgi:fixpr", { detail: { ...target, names: failed(view.statusCheckRollup ?? []) } }))}>
+                <button type="button" tabIndex={-1} className="rv-hand2" title={failed(view.statusCheckRollup ?? []).join("\n")} onClick={() => hand(tr`PR #${target.number}의 CI 검사가 실패했다: ${failed(view.statusCheckRollup ?? []).join(", ") || "?"}. 실패한 검사의 로그를 보고 원인을 고친 뒤 다시 올려 줘.`)}>
                   {tr`실패한 검사를 세션에 넘기기`}
+                </button>
+              )}
+              {/* 남이 단 리뷰 의견(줄 코멘트, 수정 요청, 코멘트)을 모아 세션에 넘긴다 */}
+              {asked.length > 0 && view.state === "OPEN" && (
+                <button type="button" tabIndex={-1} className="rv-hand2" title={asked.join("\n")} onClick={() => hand(tr`PR #${target.number}에 리뷰 의견이 달렸다. 하나씩 보고 맞으면 고쳐서 다시 올리고, 아니라고 보면 왜 그런지 내가 답할 말을 알려 줘.` + "\n\n" + asked.map((a) => "- " + a).join("\n"))}>
+                  {tr`리뷰 의견 ${asked.length}개를 세션에 넘기기`}
                 </button>
               )}
               {view.reviewDecision && <span className={view.reviewDecision === "APPROVED" ? "pr-ok" : view.reviewDecision === "CHANGES_REQUESTED" ? "pr-bad" : ""}>{DECISION[view.reviewDecision] ?? view.reviewDecision}</span>}

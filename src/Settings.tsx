@@ -101,6 +101,7 @@ const SECTIONS: { id: string; title: string; hint: string; needs?: "jira" | "arg
       { under: () => config.morning, kind: "number", key: "morningHours", label: tr("브리핑을 띄우는 간격"), note: tr("이만큼 넘게 안 봤을 때만 띄운다"), step: 1, min: 1, max: 72, show: (n) => tr`${n}시간` },
       { kind: "toggle", key: "notify", label: tr("알림"), note: tr("Julgi 창을 안 보고 있을 때 세션이 답을 끝내거나 확인을 물으면 macOS 알림을 띄운다") },
       { under: () => config.notify, kind: "toggle", key: "notifySound", label: tr("알림 소리"), note: tr("세션이 내 차례가 되어 알릴 때 소리를 낸다. PR, 티켓, CI 알림은 소리 없이 온다") },
+      { under: () => config.notify && config.notifySound, kind: "pick", key: "notifySoundName", label: tr("소리 고르기"), note: tr("내 차례 알림에 낼 소리. macOS에 든 알림음이다"), options: [["Glass", "Glass"], ["Ping", "Ping"], ["Pop", "Pop"], ["Tink", "Tink"], ["Hero", "Hero"], ["Submarine", "Submarine"]] },
       { under: () => config.notify, kind: "text", key: "notifyCommand", label: tr("알림 때 돌릴 명령"), note: tr("세션이 내 차례가 되어 알릴 때 이 셸 명령도 돌린다. 제목은 $JULGI_TITLE, 내용은 $JULGI_BODY로 받는다. 폰에 알림을 보내는 도구를 여기에 잇는다. 세션 이름이 그 도구로 나간다는 점은 알고 쓴다"), hint: 'curl -s -H "Title: $JULGI_TITLE" -d "$JULGI_BODY" ntfy.sh/my-topic' },
     { kind: "toggle", key: "confirmClose", label: tr("닫기 전에 묻기"), note: tr("⌘⇧W나 ×로 세션을 재울 때 한 번 묻는다") },
     { kind: "key", key: "hotkey", label: tr("창 꺼내기 키"), note: tr("어느 앱에서든 Julgi 창을 꺼내고 다시 넣는 키. Enter를 누른 뒤 쓸 키 조합을 누른다. Backspace면 쓰지 않는다") },
@@ -129,6 +130,7 @@ const SECTIONS: { id: string; title: string; hint: string; needs?: "jira" | "arg
     hint: tr("열고, 재우고, 넘기기"),
     rows: [
     { kind: "number", key: "hotTokens", label: tr("갈아타는 크기"), note: tr("이보다 큰 세션에 보낼 때는 인계 글만 들고 새 세션으로 넘어간 뒤 보낸다. 대화 한도가 200k면 150k, 1M이면 500k쯤이 맞다"), step: 50_000, min: 50_000, max: 2_000_000, show: (n) => kilo(n) },
+    { kind: "toggle", key: "sessionWorktree", label: tr("새 세션은 따로 딴 폴더에서"), note: tr("⌘N이나 ⌘K로 여는 새 세션을 레포의 작업 폴더가 아니라 Julgi가 만든 워크트리(브랜치 julgi/번호)에서 연다. 같은 레포에서 여러 세션이 동시에 고쳐도 서로 엇갈리지 않는다. 줄기를 끝낼 때 고친 것이 없는 워크트리는 지운다. ⌘L로 보내 열리는 세션에는 아직 적용되지 않는다") },
     { kind: "number", key: "sleepHours", label: tr("알아서 재우기"), note: tr("이 시간 넘게 쉰 세션을 재운다. 재워도 탭과 칸 자리, 안 읽은 답은 남고, 누르면 이어진다. 지금 보이는 칸, 고정한 세션, 일하는 중이거나 뒤에서 명령이 도는 세션은 두고, 보이는 칸은 오래 쉬면 칸 머리에 \"쉼\"만 표시한다"), step: 1, min: 0, max: 48, show: (n) => (n ? tr`${n}시간` : tr("안 재움")) },
     { kind: "number", key: "memoryLimitGb", label: tr("메모리 한도"), note: tr("세션들이 쓰는 메모리 합계가 이만큼을 넘으면, 답까지 보고 10분 넘게 쉰 세션을 오래 쉰 것부터 재운다(목록의 탭은 남는다). 칸에 떠 있는 세션, 고정한 세션, 일하는 중인 세션은 건드리지 않는다"), step: 1, min: 0, max: 64, show: (n) => (n ? `${n}GB` : tr("안 씀")) },
       { kind: "toggle", key: "limitResume", label: tr("한도가 풀리면 이어 가기"), note: tr("세션이 사용 한도에 걸려 멈추면 답에 적힌 풀리는 시각을 기억해 두었다가, 그때까지 아무도 그 세션에 말하지 않았으면 \"멈춘 곳부터 이어서 해 줘\"를 보낸다. 풀린 지 하루가 지난 것은 이어 가지 않는다. 기억한 것과 이어 간 것은 ⌘Y에 남는다") },

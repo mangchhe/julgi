@@ -75,7 +75,8 @@
 | `morning`, `morningHours` | 켜짐, 6 | 이 시간 넘게 비웠다 돌아오면 브리핑을 띄운다 |
 | `autoAllow`, `allowRules` | `off`, 없음 | 묻지 않고 넘길 명령: `look`(살펴보기), `check`(시험과 빌드까지), 그리고 직접 적은 앞머리나 규칙 |
 | `notify` | 켜짐 | 창을 안 보고 있을 때 내 차례가 오면 알린다 |
-| `notifySound` | 켜짐 | 그 알림에 소리를 낸다 |
+| `notifySound`, `notifySoundName` | 켜짐, `Glass` | 그 알림에 소리를 낸다. 어느 macOS 알림음인지 |
+| `sessionWorktree` | 꺼짐 | `⌘N`이나 `⌘K`로 여는 세션을 제 워크트리(브랜치 `julgi/<번호>`)에서 연다 |
 | `notifyCommand` | 없음 | 그 알림과 함께 돌릴 셸 명령. 제목은 `$JULGI_TITLE`, 내용은 `$JULGI_BODY`. 폰으로 알림을 보내는 도구를 잇는다 |
 | `mapRoot` | 없음 | 레포가 모여 있는 폴더. 그 아래의 git 레포가 지도에 들어간다 |
 | `mapFetch` | 켜짐 | 지도를 그리기 전에 원격에서 받아 온다 |

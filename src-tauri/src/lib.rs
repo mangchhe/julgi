@@ -428,11 +428,14 @@ fn set_hotkey(app: AppHandle, shortcut: String) -> Result<(), String> {
 
 /// macOS 알림을 띄운다. 창을 안 보고 있을 때 내 차례가 온 것을 알리려는 것이다
 #[tauri::command(async)]
-fn notify(app: tauri::AppHandle, title: String, body: String, sound: Option<bool>) {
+fn notify(app: tauri::AppHandle, title: String, body: String, sound: Option<bool>, sound_name: Option<String>) {
     // Julgi 이름으로 보낸다. osascript로 보내면 스크립트 편집기의 알림이 되어, 누르면 스크립트 편집기가 "무제" 문서로 열린다
     use tauri_plugin_notification::NotificationExt;
     let note = app.notification().builder().title(title).body(body);
-    let _ = if sound == Some(true) { note.sound("Glass") } else { note }.show();
+    // 소리는 macOS에 든 알림음 이름 가운데서만 받는다
+    const SOUNDS: [&str; 6] = ["Glass", "Ping", "Pop", "Tink", "Hero", "Submarine"];
+    let name = sound_name.filter(|n| SOUNDS.contains(&n.as_str())).unwrap_or_else(|| "Glass".into());
+    let _ = if sound == Some(true) { note.sound(name) } else { note }.show();
 }
 
 /// 내 차례 알림이 뜰 때 설정에 적어 둔 명령을 돌린다. 폰으로 알림을 보내는 도구(ntfy, 메신저 웹훅 등)를 잇는 자리다.

@@ -76,7 +76,8 @@ Change them in `⌘,`; they apply at once and are saved to `~/.julgi/config.json
 | `morning`, `morningHours` | on, 6 | Show the briefing when you come back after this many hours away |
 | `autoAllow`, `allowRules` | `off`, none | Commands let through without asking: `look`, `check`, plus your own prefixes or rules |
 | `notify` | on | Notify when it becomes my turn and the window is not focused |
-| `notifySound` | on | Play a sound with that notification |
+| `notifySound`, `notifySoundName` | on, `Glass` | Play a sound with that notification, and which macOS alert sound |
+| `sessionWorktree` | off | Open sessions started with `⌘N` or `⌘K` in their own worktree (branch `julgi/<id>`) |
 | `notifyCommand` | none | Shell command run with that notification; title in `$JULGI_TITLE`, text in `$JULGI_BODY`. Connects a tool that pushes to your phone |
 | `mapRoot` | none | Folder holding your repos; git repos under it go on the map |
 | `mapFetch` | on | Fetch before drawing the map |

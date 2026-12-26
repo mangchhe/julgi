@@ -955,14 +955,20 @@ export default function App() {
     openTerm({ key: "c:" + s.id, label: s.title, cwd: s.cwd, sessionId: s.id }, resumeCommand(s.id), false, add);
   };
   /** ⌘N: 지금 칸에 연다. 지금 칸이 일하는 중이면 덮지 않고 옆에 낸다. beside(⌘⇧N)면 셸처럼 오른쪽에 칸을 내서 연다. 지금 칸이 비었거나 칸이 꽉 찼으면 지금 칸에 연다 */
-  const newSession = (cwd: string, beside = false) => {
+  const newSession = (repo: string, beside = false) => {
     const id = crypto.randomUUID();
-    const o: Open = { key: "c:" + id, label: tr`새 세션 · ${repoOf(cwd)}`, cwd, sessionId: id };
-    const { panes, focus } = live.current;
-    if (!(beside || (panes[focus] && working(panes[focus]!))) || !panes[focus] || panes.length >= MAX_PANES) return openTerm(o, newCommand(id), true);
-    terms.create({ key: o.key, cwd, command: newCommand(id) });
-    setOpen((list) => [...list, o]);
-    split(o.key);
+    const start = (cwd: string) => {
+      const o: Open = { key: "c:" + id, label: tr`새 세션 · ${repoOf(repo)}`, cwd, sessionId: id };
+      const { panes, focus } = live.current;
+      if (!(beside || (panes[focus] && working(panes[focus]!))) || !panes[focus] || panes.length >= MAX_PANES) return openTerm(o, newCommand(id), true);
+      terms.create({ key: o.key, cwd, command: newCommand(id) });
+      setOpen((list) => [...list, o]);
+      split(o.key);
+    };
+    // 설정을 켜 두면 새 세션은 그 레포의 새 워크트리(브랜치 julgi/<번호>)에서 연다. 여러 세션이 같은 작업 폴더를 고치다 엇갈리지 않게.
+    // git 레포가 아니거나 워크트리를 못 따면 그 폴더에서 그대로 연다
+    if (!config.sessionWorktree) return start(repo);
+    void invoke<string>("worktree_add", { repo, name: id.slice(0, 8), branch: null }).then(start, () => start(repo));
   };
   /** ⌘T: 셸은 보던 것 옆에 칸을 하나 더 내서 연다. 지금 칸이 비었거나 칸이 꽉 찼으면 지금 칸에 연다 */
   const newShell = (cwd: string, command?: string, label?: string) => {
@@ -2745,6 +2751,8 @@ export default function App() {
         // 다시 끝냈으니 일부러 열어 둔 것도 이제 닫는다. 답하는 중인 칸(julgi done을 부른 세션 자신)은 답이 끝나면 tend가 닫는다
         keptOpen.current.delete(o.key);
         if (live.current.states[o.key]?.state !== "run") close(o.key);
+        // 끝낸 줄기의 세션이 쓰던 워크트리는 고친 것이 하나도 없을 때만 치운다(worktree_drop이 가린다). 재우기만 한 세션의 것은 다시 이어 쓸 수 있어 두고 본다
+        if (o.cwd.includes("/.julgi/worktrees/")) void invoke("worktree_drop", { path: o.cwd }).catch(() => {});
       }
     if (quiet) return; // 점검이 한 것은 점검 기록에 남긴다
     record("끝냄", tr`"${next.name.slice(0, 40)}" · 목록에서 내림`, sessionId); // i18n-ok
@@ -2801,7 +2809,7 @@ export default function App() {
       {
         const why = (o.sessionId && triaged.current[o.sessionId]?.why) || "";
         const note = { title: nameOf(o.key).slice(0, 60), body: is === "ask" ? tr("확인이 필요하다") : is === "stuck" ? tr("일하다가 멈춰 있다") : why || tr("답을 끝냈다. 내 차례다") };
-        void invoke("notify", { ...note, sound: config.notifySound });
+        void invoke("notify", { ...note, sound: config.notifySound, soundName: config.notifySoundName });
         if (config.notifyCommand.trim()) void invoke("notify_run", { command: config.notifyCommand, ...note }).catch(() => {});
         notified.current = { key: o.key, at: now };
       }
@@ -3873,12 +3881,11 @@ export default function App() {
     // PR 링크는 어디서 눌러도 여기로 와서 Julgi 안의 PR 화면으로 열린다
     const onPr = (e: Event) => setPrShown((e as CustomEvent<PrTarget>).detail);
     window.addEventListener("julgi:pr", onPr);
-    // PR 화면의 "실패한 검사를 세션에 넘기기": 그 PR을 올린 열린 세션에게 고치라고 한다
+    // PR 화면의 "실패한 검사를 세션에 넘기기"와 "리뷰 의견을 세션에 넘기기": 그 PR을 올린 열린 세션에게 그 말을 보낸다
     const onFixPr = (e: Event) => {
-      const { repo, number, names } = (e as CustomEvent<PrTarget & { names: string[] }>).detail;
+      const { repo, number, text } = (e as CustomEvent<PrTarget & { text: string }>).detail;
       const o = live.current.open.find((x) => ((pr) => pr && pr.repo === repo && pr.number === number)(prOfSession(x.sessionId)));
       if (!o) return say(tr`이 PR을 올린 세션이 열려 있지 않다. ⌘K로 그 세션을 열거나 ⌘L로 새로 시킨다`);
-      const text = tr`PR #${number}의 CI 검사가 실패했다: ${names.join(", ") || "?"}. 실패한 검사의 로그를 보고 원인을 고친 뒤 다시 올려 줘.`;
       deliver(o.key, text);
       given(o.key, text);
       say(tr`"${nameOf(o.key).slice(0, 40)}"에 넘겼다`);

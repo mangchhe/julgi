@@ -58,4 +58,7 @@ export default {
   "운영에 안 돌린 SQL {0}개, 그중 배포 전에 돌릴 것 {1}개.": "{0} SQL not yet run in production, {1} of them before deploy.",
   "장부 보기": "Open the ledger",
   "실패한 검사를 세션에 넘기기": "Hand the failed checks to the session",
+  "PR #{0}의 CI 검사가 실패했다: {1}. 실패한 검사의 로그를 보고 원인을 고친 뒤 다시 올려 줘.": "CI checks on PR #{0} failed: {1}. Read the logs of the failed checks, fix the cause and push again.",
+  "PR #{0}에 리뷰 의견이 달렸다. 하나씩 보고 맞으면 고쳐서 다시 올리고, 아니라고 보면 왜 그런지 내가 답할 말을 알려 줘.": "PR #{0} has review comments. Go through them one by one: fix and push what is right, and where you disagree tell me what to reply and why.",
+  "리뷰 의견 {0}개를 세션에 넘기기": "Hand {0} review comments to the session",
 } as Record<string, string>;

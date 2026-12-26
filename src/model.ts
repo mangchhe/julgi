@@ -356,6 +356,8 @@ export const config = {
   notify: true,
   /** 내 차례를 알리는 알림에 소리를 낸다 */
   notifySound: true,
+  /** 그 소리. macOS에 든 알림음 이름 */
+  notifySoundName: "Glass",
   /** 내 차례 알림이 뜰 때 돌릴 셸 명령. 제목과 내용은 $JULGI_TITLE, $JULGI_BODY로 받는다. 폰으로 알림을 보내는 도구를 잇는다 */
   notifyCommand: "",
   /** 세션이 답을 끝내면 마지막 답을 읽고, 내가 정하거나 답할 것이 있을 때만 내 차례로 올린다. 보고만 한 것은 조용히 둔다 */
@@ -399,6 +401,8 @@ export const config = {
   autoLead: true,
   /** 일감을 맡은 세션은 레포의 작업 폴더가 아니라 따로 딴 워크트리(브랜치 julgi/<일감>)에서 일한다. 기본 브랜치가 더럽혀지지 않고 같은 레포의 일감이 나란히 돈다 */
   taskWorktree: true,
+  /** 새 세션(⌘N, ⌘K의 "+ 새 세션")을 그 레포의 새 워크트리에서 연다. 여러 세션이 같은 작업 폴더를 고치지 않게 */
+  sessionWorktree: false,
   /** 되풀이해서 시킨 일을 찾으면 Julgi가 세션을 띄워 스킬로 만든다. 한 주에 하나까지 */
   growSkills: true,
   /** 세션이 코드를 고치면 무엇을 왜 바꿨는지와 눈여겨볼 곳을 요약해 둔다 */

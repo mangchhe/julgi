@@ -344,4 +344,8 @@ export default {
   "Julgi가 죽거나 새 빌드로 바뀔 때는 세션이 뒤에서 계속 돌고, 다시 켜면 그대로 붙는다. 내가 Julgi를 끄거나(⌘Q) 컴퓨터가 꺼지면 일하던 세션이 끊기는데, 30분 안에 다시 켜면 그 세션들에게 \"멈춘 곳부터 이어서 해 줘\"를 보낸다. 이어 간 것은 ⌘Y에 남는다": "When Julgi crashes or is replaced by a new build, sessions keep running in the background and it attaches to them again when opened. When you quit Julgi (⌘Q) or the computer shuts down, working sessions are cut off; if Julgi is opened again within 30 minutes, those sessions are told to continue from where they stopped. Each one is listed in ⌘Y",
   "알림 때 돌릴 명령": "Command to run on a notification",
   "세션이 내 차례가 되어 알릴 때 이 셸 명령도 돌린다. 제목은 $JULGI_TITLE, 내용은 $JULGI_BODY로 받는다. 폰에 알림을 보내는 도구를 여기에 잇는다. 세션 이름이 그 도구로 나간다는 점은 알고 쓴다": "When a session becomes my turn and Julgi notifies, it also runs this shell command. The title is in $JULGI_TITLE and the text in $JULGI_BODY. Use it to connect a tool that pushes to your phone. Note that the session name is sent to that tool",
+  "새 세션은 따로 딴 폴더에서": "New sessions in their own worktree",
+  "⌘N이나 ⌘K로 여는 새 세션을 레포의 작업 폴더가 아니라 Julgi가 만든 워크트리(브랜치 julgi/번호)에서 연다. 같은 레포에서 여러 세션이 동시에 고쳐도 서로 엇갈리지 않는다. 줄기를 끝낼 때 고친 것이 없는 워크트리는 지운다. ⌘L로 보내 열리는 세션에는 아직 적용되지 않는다": "Sessions opened with ⌘N or ⌘K start in a worktree Julgi makes (branch julgi/<id>) instead of the repo's working folder, so several sessions can change the same repo at once without crossing. When a stem is finished, a worktree with no changes is removed. Sessions opened by sending with ⌘L do not use this yet",
+  "소리 고르기": "Which sound",
+  "내 차례 알림에 낼 소리. macOS에 든 알림음이다": "The sound for the my-turn notification. These are the alert sounds that come with macOS",
 } as Record<string, string>;
