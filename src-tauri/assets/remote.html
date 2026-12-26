@@ -1160,7 +1160,8 @@ $("attach-file").addEventListener("change", async (e) => {
 });
 $("new").addEventListener("click", () => show("throw"));
 $("toast").addEventListener("click", () => { if (!toastGo) return; const k = toastGo; $("toast").hidden = true; toastGo = ""; view === "one" ? hop(k) : show("one", k); });
-for (const b of document.querySelectorAll(".tab")) b.addEventListener("click", () => show(b.dataset.tab));
+// 새 일 단추도 .tab이지만 탭이 아니다. data-tab이 있는 것만 화면을 바꾼다
+for (const b of document.querySelectorAll(".tab[data-tab]")) b.addEventListener("click", () => show(b.dataset.tab));
 // 폰의 뒤로 가기(스와이프)가 세션 하나와 새 일 판을 닫게, 화면을 주소의 # 뒤에 적는다
 const route = () => {
   const h = location.hash;
