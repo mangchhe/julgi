@@ -12,6 +12,8 @@ npx tsc --noEmit        # type check
 
 To look at screens without Tauri, run `npm run dev` and open something like `http://localhost:1420/?open&two&threads`. A mock backend (`src/mock.ts`) is attached. Add `&lang=en` or `&lang=ko` to pick the language.
 
+The phone page (`src-tauri/assets/remote.html`) has its own mock: `node scripts/phone-mock.mjs`, then open `http://localhost:1431/frame` to see it at 390px, 320px and the empty state side by side (`/frame?dark` for the dark colors). It covers every screen including the terminal.
+
 Checks to run before a commit:
 
 ```sh

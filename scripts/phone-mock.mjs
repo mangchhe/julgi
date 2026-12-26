@@ -40,6 +40,10 @@ http.createServer((req, res) => {
   // /frame: 넓은 브라우저에서 폰 폭 둘(390, 320)과 빈 상태를 나란히 본다
   if (url.pathname === "/frame") { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); return res.end(`<body style="margin:0;display:flex;gap:16px;padding:12px;background:#888">${[[390, ""], [320, ""], [390, "&empty"]].map(([w, q]) => `<iframe src="/?t=x${q}${url.searchParams.has("dark") ? "&dark" : ""}" style="width:${w}px;height:690px;border:0;border-radius:18px"></iframe>`).join("")}</body>`); }
   if (url.pathname === "/icon.png" || url.pathname === "/mascot.png") { res.writeHead(200, { "Content-Type": "image/png" }); return res.end(readFileSync(asset(url.pathname === "/icon.png" ? "remote-icon.png" : "remote-mascot.png"))); }
+  // 터미널 보기: 실제 서버처럼 xterm을 내주고, 화면 글을 한 번 흘려보낸 뒤 연결을 열어 둔다
+  const lib = { "/xterm.js": ["@xterm/xterm/lib/xterm.js", "text/javascript"], "/unicode11.js": ["@xterm/addon-unicode11/lib/addon-unicode11.js", "text/javascript"], "/xterm.css": ["@xterm/xterm/css/xterm.css", "text/css"] }[url.pathname];
+  if (lib) { res.writeHead(200, { "Content-Type": lib[1] }); return res.end(readFileSync(fileURLToPath(new URL("../node_modules/" + lib[0], import.meta.url)))); }
+  if (url.pathname === "/api/term") { res.writeHead(200, { "Content-Type": "application/octet-stream" }); return void res.write("\x1b[2m$ claude --resume 7f3c…\x1b[0m\r\n\r\n\x1b[1m>\x1b[0m 쿠폰 두 개 겹칠 때 재현해봐\r\n\r\n⏺ RefundCalculator.kt:88 에서 쿠폰별로 따로 반올림합니다.\r\n  \x1b[2m테스트 추가: RefundCalculatorTest.kt\x1b[0m\r\n\r\n⏺ \x1b[32mBash\x1b[0m(./gradlew test --tests RefundCalculatorTest)\r\n  ⎿ BUILD SUCCESSFUL in 12s\r\n\r\n\x1b[1m>\x1b[0m "); }
   if (url.pathname === "/api/state") return json(state(empty));
   if (url.pathname === "/api/reply") return json({ text: LONG });
   if (url.pathname === "/api/steps") return json({ steps: ["Read src/notify/spec.md", "Grep \"NotificationType\"", "Edit docs/notify.md"] });

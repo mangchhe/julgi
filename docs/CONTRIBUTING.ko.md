@@ -12,6 +12,8 @@ npx tsc --noEmit        # 타입 검사
 
 Tauri 없이 화면만 볼 때는 `npm run dev`로 띄우고 `http://localhost:1420/?open&two&threads`처럼 연다. 가짜 뒷단(`src/mock.ts`)이 붙는다. 언어는 `&lang=en`이나 `&lang=ko`로 고른다.
 
+폰 화면(`src-tauri/assets/remote.html`)은 가짜 서버가 따로 있다. `node scripts/phone-mock.mjs`를 띄우고 `http://localhost:1431/frame`을 열면 390px, 320px, 빈 상태가 나란히 보인다(어두운 색은 `/frame?dark`). 터미널까지 모든 화면을 볼 수 있다.
+
 ## 보낼 곳이 맞는지 재기
 
 말을 맞는 세션에 보내는 것(`⌘L`)이 가장 틀리면 안 되는 부분이다. 두 가지로 잰다.
