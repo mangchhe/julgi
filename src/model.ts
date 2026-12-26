@@ -380,6 +380,8 @@ export const config = {
   termLine: 115,
   cursorStyle: "block",
   cursorBlink: true,
+  /** 칸을 둥근 카드로 띄운다(칸 사이 간격, 초점과 내 차례는 테두리로) */
+  paneCards: false,
   /** 터미널 하나가 위로 기억하는 줄 수. 줄이면 메모리를 덜 쓴다 */
   termScrollback: 20000,
   dimOthers: 0,

@@ -354,4 +354,6 @@ export default {
   "터미널이 기억하는 줄 수": "Lines a terminal remembers",
   "터미널 하나가 위로 거슬러 볼 수 있는 줄 수. 줄이면 메모리를 덜 쓴다. 세션 8개에 2만 줄이면 화면 쪽 메모리가 600MB쯤 된다. 줄여도 대화 기록은 세션에 그대로 남는다": "How far back you can scroll in one terminal. Fewer lines use less memory: eight sessions at 20,000 lines take about 600 MB on the screen side. The conversation itself stays in the session either way",
   "{0}줄": "{0} lines",
+  "칸을 카드로": "Panes as cards",
+  "칸을 둥근 카드로 띄우고 칸 사이에 간격을 둔다. 보고 있는 칸은 파란 테두리, 나를 기다리는 칸은 주황 테두리로 알린다. 끄면 칸이 붙어 있고 윗줄로 알린다": "Float panes as rounded cards with a gap between them. The pane you are in gets a blue border and a pane waiting on you an orange one. Off: panes sit edge to edge and the top line marks them",
 } as Record<string, string>;

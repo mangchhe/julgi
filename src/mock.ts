@@ -392,6 +392,7 @@ Object.assign(window, {
 
 // 왼쪽 목록 너비를 정해 띄운다: ?side=200
 if (flags.has("side")) localStorage.setItem("side-width", String(flags.get("side")));
+
 else localStorage.removeItem("side-width");
 const press = (code: string, key = "") => window.dispatchEvent(new KeyboardEvent("keydown", { code, key, metaKey: true }));
 setTimeout(() => {

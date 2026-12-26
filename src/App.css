@@ -1913,3 +1913,16 @@ body.dragging .pane-body { pointer-events: none; }
 .given-row small { font-size: 11px; color: var(--muted); }
 .given-row em { font-style: normal; color: var(--accent); }
 .given-row.done em, .given-row.recent em { color: var(--wait); font-weight: 600; }
+
+/* ── 칸을 카드로(꾸미기 설정에서 켠다): 칸을 카드로 띄운다. 창 바탕은 왼쪽 목록과 같은 면으로 두고, 칸은 그 위에 둥근 모서리로 얹는다. 초점은 윗줄 대신 테두리로 알린다 ── */
+html.cards .panes { padding: 8px 8px 8px 0; gap: 8px; background: var(--surface); }
+html.cards .pane-row { gap: 8px; }
+html.cards .pane-row + .pane-row { border-top: 0; }
+html.cards .pane-slot, html.cards .pane-slot:first-child { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg); transition: border-color 0.12s, box-shadow 0.12s; }
+html.cards .pane { border-top: 0; }
+html.cards .pane-slot:has(> .pane.focused) { border-color: color-mix(in srgb, var(--accent) 65%, var(--line)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
+html.cards .pane-slot:has(> .pane.need) { border-color: color-mix(in srgb, var(--wait) 65%, var(--line)); }
+html.cards .side { border-right: 0; }
+html.cards .pane-head { border-bottom-color: color-mix(in srgb, var(--line) 55%, transparent); }
+html.cards .grip { left: -9px; width: 9px; }
+html.cards .row-grip { top: -9px; height: 9px; }
