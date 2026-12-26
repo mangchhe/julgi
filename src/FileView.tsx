@@ -62,6 +62,7 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
   const [graph, setGraph] = useState(false);
   const leave = useRef(0);
   const box = useRef<HTMLDivElement>(null);
+  const gutter = useRef<HTMLPreElement>(null);
   const isImage = /\.(png|jpe?g|gif|webp|svg)$/i.test(path);
   const isMd = /\.(md|markdown)$/i.test(path);
   const [raw, setRaw] = useState(!isMd || !!target.line);
@@ -228,7 +229,13 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
             ) : text === undefined ? (
               <small className="fv-wait">{tr`읽는 중`}</small>
             ) : draft !== undefined ? (
-              <textarea className="fv-edit" autoFocus spellCheck={false} value={draft} onChange={(e) => setDraft(e.target.value)} />
+              <div className="fv-edit-wrap">
+                {/* 줄 번호. 글 칸을 밀면 같이 민다 */}
+                <pre className="fv-gutter" ref={gutter} aria-hidden="true">
+                  {draft.split("\n").map((_, i) => i + 1).join("\n")}
+                </pre>
+                <textarea className="fv-edit" autoFocus spellCheck={false} wrap="off" value={draft} onChange={(e) => setDraft(e.target.value)} onScroll={(e) => gutter.current && (gutter.current.scrollTop = e.currentTarget.scrollTop)} />
+              </div>
             ) : raw ? (
               <div className="fv-code">
                 {text.split("\n").map((l, i) => (
