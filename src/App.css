@@ -1991,3 +1991,6 @@ html.cards .row-grip { top: -9px; height: 9px; }
 .fv-findbar { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .fv-findbar .fv-find { flex: 1; min-width: 0; margin: 0; }
 .fv-findbar small { flex: none; min-width: 48px; text-align: right; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fv-findbar .fv-swap { flex: 0.8; }
+.fv-findbar button { flex: none; font: inherit; font-size: 12px; color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 4px 9px; cursor: pointer; white-space: nowrap; }
+.fv-findbar button:hover { color: var(--ink); border-color: var(--accent); }

@@ -17,4 +17,10 @@ export default {
   "새 파일 경로 (예: src/a.ts) · Enter": "Path of the new file (e.g. src/a.ts) · Enter",
   "이 파일에서 찾기 · Enter 다음 · ⇧Enter 이전": "Find in this file · Enter next · ⇧Enter previous",
   "없음": "None",
+  "{0}곳을 바꿨다": "Replaced {0}",
+  "바꿀 말": "Replace with",
+  "지금 줄의 것 하나를 바꾼다 (바꿀 말 칸에서 Enter)": "Replace the one on the current line (Enter in the box)",
+  "이 파일의 것을 모두 바꾼다 (바꿀 말 칸에서 ⌘Enter)": "Replace all in this file (⌘Enter in the box)",
+  "바꾸기": "Replace",
+  "모두": "All",
 };

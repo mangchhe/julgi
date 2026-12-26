@@ -153,6 +153,19 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
       setLine(found[at]);
     }
   };
+  // 바꾸기: 고치는 중에만. 찾은 말을 지금 것 하나만, 또는 모두 바꾼다(찾기와 같이 대소문자를 가리지 않는다)
+  const [swap, setSwap] = useState("");
+  const replace = (all: boolean) => {
+    const word = find?.trim();
+    if (draft === undefined || !word || !found.length) return;
+    const pattern = new RegExp(word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+    if (all) return setDraft(draft.replace(pattern, () => swap)), setNote(tr`${draft.match(pattern)?.length ?? 0}곳을 바꿨다`);
+    // 지금 고른 줄의 첫 일치 하나만
+    const rows = draft.split("\n");
+    const at = found[Math.max(0, findAt)] - 1;
+    rows[at] = rows[at].replace(new RegExp(pattern.source, "i"), () => swap);
+    setDraft(rows.join("\n"));
+  };
   const nodes = useMemo(() => tree(files), [files]);
   const rel = root && path.startsWith(root + "/") ? path.slice(root.length + 1) : "";
   // 찾는 말이 있으면 나무 대신 맞는 파일을 죽 늘어놓는다
@@ -311,6 +324,27 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
                 }}
               />
               <small>{find.trim() ? (found.length ? `${Math.max(1, findAt + 1)} / ${found.length}` : tr`없음`) : ""}</small>
+              {draft !== undefined && (
+                <>
+                  <input
+                    className="fv-find fv-swap"
+                    tabIndex={-1}
+                    value={swap}
+                    placeholder={tr`바꿀 말`}
+                    onChange={(e) => setSwap(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.nativeEvent.isComposing) e.preventDefault(), e.stopPropagation(), replace(e.metaKey);
+                      else if (e.key === "Escape") e.preventDefault(), e.stopPropagation(), setFind(undefined), document.querySelector<HTMLElement>(".fv-edit")?.focus();
+                    }}
+                  />
+                  <button type="button" tabIndex={-1} title={tr`지금 줄의 것 하나를 바꾼다 (바꿀 말 칸에서 Enter)`} onClick={() => replace(false)}>
+                    {tr`바꾸기`}
+                  </button>
+                  <button type="button" tabIndex={-1} title={tr`이 파일의 것을 모두 바꾼다 (바꿀 말 칸에서 ⌘Enter)`} onClick={() => replace(true)}>
+                    {tr`모두`}
+                  </button>
+                </>
+              )}
             </div>
           )}
           <div className="fv-body">
