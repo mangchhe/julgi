@@ -23,6 +23,8 @@ type Props = {
   thread?: Thread;
   memory: string;
   state: string;
+  /** 지금 상태가 된 때(ms). 칸 머리에 얼마나 됐는지 적는다 */
+  since?: number;
   members: Member[];
   thread_ops: ThreadOps;
   info: boolean;
@@ -59,7 +61,7 @@ type Props = {
   onFocus: () => void;
 };
 
-export default function Pane({ common, termKey, num, focused, active, label, cwd, session, thread, memory, state, members, thread_ops, info, onInfoClose, finding, handing, handed, stemDone, rested, stalled, empty, ticketNote, deployLine, pinned, agents, change, review, ticketEnded, onPin, onFindClose, onFocus }: Props) {
+export default function Pane({ common, termKey, num, focused, active, label, cwd, session, thread, memory, state, since, members, thread_ops, info, onInfoClose, finding, handing, handed, stemDone, rested, stalled, empty, ticketNote, deployLine, pinned, agents, change, review, ticketEnded, onPin, onFindClose, onFocus }: Props) {
   const body = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -84,6 +86,16 @@ export default function Pane({ common, termKey, num, focused, active, label, cwd
       setFound(null);
     };
   }, [finding, termKey]);
+  // 일하는 중이거나 나를 기다리는 칸은 얼마나 됐는지 분 단위로 적는다. 30초마다 다시 그린다
+  const timed = !!since && ["run", "wait", "ask", "stuck"].includes(state);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!timed) return;
+    const timer = setInterval(() => tick((n) => n + 1), 30_000);
+    return () => clearInterval(timer);
+  }, [timed]);
+  const mins = timed ? Math.floor((Date.now() - since!) / 60_000) : 0;
+  const took = mins < 1 ? "" : mins < 60 ? tr`${mins}분` : tr`${Math.floor(mins / 60)}시간 ${mins % 60}분`;
   const tokens = session?.tokens ?? 0;
   return (
     <div className={"pane" + (focused ? " focused" : state === "wait" || state === "ask" || state === "stuck" ? " need" : "")} onMouseDown={onFocus}>
@@ -140,7 +152,7 @@ export default function Pane({ common, termKey, num, focused, active, label, cwd
                 </span>
               )}
               {!!agents?.length && <span className="run" title={agents.join("\n")}>{tr`에이전트 ${agents.length}개`}</span>}
-              {!handing && STATE_LABEL[state] && !(state === "hold" && agents?.length) && <span className={state}>{STATE_LABEL[state]}</span>}
+              {!handing && STATE_LABEL[state] && !(state === "hold" && agents?.length) && <span className={state}>{STATE_LABEL[state]}{took && ` · ${took}`}</span>}
               {session?.model && (
                 <span className={"tok model" + (common && session.model !== common ? " odd" : "")} title={session.model}>
                   {modelName(session.model)}

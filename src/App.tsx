@@ -4626,6 +4626,7 @@ export default function App() {
                   changes: () => key && toggleReview(key),
                 }}
                 state={key && dead.includes(key) ? "dead" : key ? (states[key]?.state ?? "") : ""}
+                since={key ? states[key]?.since : undefined}
                 info={info && on}
                 onInfoClose={() => (setInfo(false), terms.focus(key ?? ""))}
                 finding={finding && on}

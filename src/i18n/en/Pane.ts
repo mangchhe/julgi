@@ -28,4 +28,5 @@ export default {
   "(다른 레포 {0})": " ({0} in other repos)",
   "이 레포에 내 차례인 세션이 생기면 이 칸에 알아서 올라온다. 비어 있으면 잠시 뒤 칸이 없어진다.": "When a session in this repo needs you, it shows up here. An empty pane closes after a while.",
   "이 레포에 내 차례인 세션이 생기면 이 칸에 알아서 올라온다.": "When a session in this repo needs you, it shows up here.",
+  "{0}시간 {1}분": "{0}h {1}m",
 } as Record<string, string>;
