@@ -86,7 +86,8 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path]);
   useEffect(() => {
-    if (draft === undefined) box.current?.focus();
+    // 찾기 줄이나 파일 찾기 칸에 치는 중이면 초점을 뺏지 않는다. 뺏으면 다음 Enter와 Esc가 창으로 가서 창이 닫힌다
+    if (draft === undefined && !(document.activeElement instanceof HTMLInputElement && box.current?.contains(document.activeElement))) box.current?.focus();
     if (text !== undefined && line) box.current?.querySelector(`[data-n="${line}"]`)?.scrollIntoView({ block: "center" });
   }, [text, line, raw, draft === undefined]);
   // 맨 위의 머리말(--- 사이)은 그리지 않고 글 그대로 둔다
@@ -128,6 +129,30 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
       (why) => setNote(String(why)),
     );
   };
+  // 파일 안에서 찾기(⌘F): 찾는 말이 든 줄들을 차례로 오간다. undefined면 찾기 줄이 닫혀 있다
+  const [find, setFind] = useState<string>();
+  const [findAt, setFindAt] = useState(0);
+  const found = useMemo(() => {
+    const word = find?.trim().toLowerCase();
+    if (!word) return [];
+    return (draft ?? text ?? "").split("\n").flatMap((l, i) => (l.toLowerCase().includes(word) ? [i + 1] : []));
+  }, [find, draft, text]);
+  /** 찾은 줄로 간다. 보는 중이면 그 줄을 칠하고, 고치는 중이면 글 칸을 그 줄로 밀고 찾은 말을 골라 둔다 */
+  const goFound = (step: number) => {
+    if (!found.length) return;
+    const at = (((findAt + step) % found.length) + found.length) % found.length;
+    setFindAt(at);
+    const box = document.querySelector<HTMLTextAreaElement>(".fv-edit");
+    if (draft !== undefined && box) {
+      const rows = draft.split("\n");
+      const start = rows.slice(0, found[at] - 1).reduce((n, l) => n + l.length + 1, 0) + rows[found[at] - 1].toLowerCase().indexOf(find!.trim().toLowerCase());
+      box.setSelectionRange(start, start + find!.trim().length);
+      box.scrollTop = Math.max(0, (found[at] - 4) * parseFloat(getComputedStyle(box).lineHeight));
+    } else {
+      setRaw(true);
+      setLine(found[at]);
+    }
+  };
   const nodes = useMemo(() => tree(files), [files]);
   const rel = root && path.startsWith(root + "/") ? path.slice(root.length + 1) : "";
   // 찾는 말이 있으면 나무 대신 맞는 파일을 죽 늘어놓는다
@@ -156,6 +181,7 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
   const onKey = (e: React.KeyboardEvent) => {
     const typing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement;
     if (e.metaKey && e.key === "s") return e.preventDefault(), save();
+    if (e.metaKey && e.key === "f" && (text !== undefined || draft !== undefined) && !graph) return e.preventDefault(), e.stopPropagation(), setFind(find ?? ""), setFindAt(-1), void setTimeout(() => box.current?.querySelector<HTMLInputElement>(".fv-q")?.select(), 0);
     if (e.key === "Escape" && typing) {
       e.preventDefault();
       e.stopPropagation();
@@ -264,6 +290,29 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
               </>
             )}
           </div>
+          {find !== undefined && !graph && (
+            <div className="fv-findbar">
+              <input
+                className="fv-find fv-q"
+                autoFocus
+                tabIndex={-1}
+                value={find}
+                placeholder={tr`이 파일에서 찾기 · Enter 다음 · ⇧Enter 이전`}
+                onChange={(e) => (setFind(e.target.value), setFindAt(-1))}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) e.preventDefault(), e.stopPropagation(), goFound(e.shiftKey ? -1 : 1);
+                  else if (e.key === "Escape") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setFind(undefined);
+                    // 고치는 중이면 글 칸으로 돌아가 찾은 자리에서 이어 친다
+                    (document.querySelector<HTMLElement>(".fv-edit") ?? box.current)?.focus();
+                  }
+                }}
+              />
+              <small>{find.trim() ? (found.length ? `${Math.max(1, findAt + 1)} / ${found.length}` : tr`없음`) : ""}</small>
+            </div>
+          )}
           <div className="fv-body">
             {graph ? (
               <div className="fv-graph">

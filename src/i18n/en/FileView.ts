@@ -15,4 +15,6 @@ export default {
   "만들었다. E로 고친다": "Created. Press E to edit",
   "새 파일 만들기": "New file",
   "새 파일 경로 (예: src/a.ts) · Enter": "Path of the new file (e.g. src/a.ts) · Enter",
+  "이 파일에서 찾기 · Enter 다음 · ⇧Enter 이전": "Find in this file · Enter next · ⇧Enter previous",
+  "없음": "None",
 };
