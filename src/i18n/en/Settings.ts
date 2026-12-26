@@ -342,4 +342,6 @@ export default {
   "세션이 내 차례가 되어 알릴 때 소리를 낸다. PR, 티켓, CI 알림은 소리 없이 온다": "Play a sound when a session becomes my turn. PR, ticket and CI notifications stay silent",
   "다시 켜면 이어 가기": "Continue after a restart",
   "Julgi가 죽거나 새 빌드로 바뀔 때는 세션이 뒤에서 계속 돌고, 다시 켜면 그대로 붙는다. 내가 Julgi를 끄거나(⌘Q) 컴퓨터가 꺼지면 일하던 세션이 끊기는데, 30분 안에 다시 켜면 그 세션들에게 \"멈춘 곳부터 이어서 해 줘\"를 보낸다. 이어 간 것은 ⌘Y에 남는다": "When Julgi crashes or is replaced by a new build, sessions keep running in the background and it attaches to them again when opened. When you quit Julgi (⌘Q) or the computer shuts down, working sessions are cut off; if Julgi is opened again within 30 minutes, those sessions are told to continue from where they stopped. Each one is listed in ⌘Y",
+  "알림 때 돌릴 명령": "Command to run on a notification",
+  "세션이 내 차례가 되어 알릴 때 이 셸 명령도 돌린다. 제목은 $JULGI_TITLE, 내용은 $JULGI_BODY로 받는다. 폰에 알림을 보내는 도구를 여기에 잇는다. 세션 이름이 그 도구로 나간다는 점은 알고 쓴다": "When a session becomes my turn and Julgi notifies, it also runs this shell command. The title is in $JULGI_TITLE and the text in $JULGI_BODY. Use it to connect a tool that pushes to your phone. Note that the session name is sent to that tool",
 } as Record<string, string>;

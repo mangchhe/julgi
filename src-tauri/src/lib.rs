@@ -433,6 +433,15 @@ fn notify(app: tauri::AppHandle, title: String, body: String, sound: Option<bool
     let _ = if sound == Some(true) { note.sound("Glass") } else { note }.show();
 }
 
+/// 내 차례 알림이 뜰 때 설정에 적어 둔 명령을 돌린다. 폰으로 알림을 보내는 도구(ntfy, 메신저 웹훅 등)를 잇는 자리다.
+/// 제목과 내용은 명령 글에 끼워 넣지 않고 환경 변수(JULGI_TITLE, JULGI_BODY)로 넘긴다. 세션 이름에 든 글자가 셸 명령으로 읽히지 않게
+#[tauri::command(async)]
+fn notify_run(command: String, title: String, body: String) {
+    if let Ok(mut child) = std::process::Command::new("/bin/sh").args(["-c", &command]).env("JULGI_TITLE", title).env("JULGI_BODY", body).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn() {
+        let _ = child.wait();
+    }
+}
+
 /// 레포 하나를 훑어본 것: README 앞머리, 맨 위 폴더와 파일, 최근 커밋. 지도를 그릴 재료다
 #[tauri::command(async)]
 fn repo_peek(path: String) -> String {
@@ -1062,7 +1071,7 @@ pub fn run() {
         })
         .manage(Ptys::default())
         .invoke_handler(tauri::generate_handler![lang::set_lang, pty_spawn, pty_write, pty_resize, pty_kill, clipboard_paste, dictate, term_states, log_line, env_flag, home_dir, layout_load, layout_save, handoff_write, config_load, sessions_elsewhere,
-            session_kill_elsewhere, app_exit, held_sessions, hold_keep, app_restart, sql_ledgers, data_read, data_write, data_append, data_remove, brain_load, notify, set_hotkey, repo_peek, repo_refs, repo_sync, git_siblings, route_ask, memory_load, inbox_take, default_dir, dirs_exist, path_find, path_open_with, file_read, project_make, ledger::last_reply, ledger::reply_after, ledger::sessions_with, ledger::recent_replies, ledger::last_exchange, ledger::agents_running, ledger::session_moved, ledger::turn_tools, ledger::session_workdir, ledger::ledger_scan, remote::remote_start, remote::remote_stop, remote::remote_publish, remote::remote_reclaim, remote::spaces_find, usage::claude_usage, usage::codex_usage, usage::accounts, usage::claude_models, datadog::dd_connect, datadog::dd_disconnect, datadog::dd_alerts, jira::jira_connect, jira::jira_disconnect, jira::jira_me, jira::jira_search, jira::jira_mine, jira::jira_sprint, jira::jira_projects, jira::jira_statuses, jira::jira_view, jira::jira_image, ci::ci_runs, ci::ci_jobs, ci::ci_log, argo::argo_status, argo::argo_logout, argo::argo_apps, argo::argo_app, argo::argo_reach, argo::argo_trail, jira::jira_transitions, jira::jira_transition, jira::jira_comment, tokens::token_usage, github::gh_status, github::glab_status, github::pr_view, github::pr_diff, github::pr_comments, github::repo_slug, github::pr_status, github::pr_review_requests, github::pr_mine, github::pr_list, github::pr_comment, github::pr_line_comment, github::pr_reply, github::pr_review, github::pr_merge, github::pr_close, github::pr_reopen, term_load, habits::habits, habits::corrections, skills::skill_usage, skills::skills_list, skills::skill_apply, skills::skill_retire, work::worktree_add, work::worktree_drop, work::repo_changes, work::repo_stat, work::repo_has, work::repo_snapshot, work::repo_diff, work::repo_moved, work::repo_key, work::repo_state, work::repo_mrs, work::repo_commits, work::commit_message])
+            session_kill_elsewhere, app_exit, held_sessions, hold_keep, app_restart, sql_ledgers, data_read, data_write, data_append, data_remove, brain_load, notify, notify_run, set_hotkey, repo_peek, repo_refs, repo_sync, git_siblings, route_ask, memory_load, inbox_take, default_dir, dirs_exist, path_find, path_open_with, file_read, project_make, ledger::last_reply, ledger::reply_after, ledger::sessions_with, ledger::recent_replies, ledger::last_exchange, ledger::agents_running, ledger::session_moved, ledger::turn_tools, ledger::session_workdir, ledger::ledger_scan, remote::remote_start, remote::remote_stop, remote::remote_publish, remote::remote_reclaim, remote::spaces_find, usage::claude_usage, usage::codex_usage, usage::accounts, usage::claude_models, datadog::dd_connect, datadog::dd_disconnect, datadog::dd_alerts, jira::jira_connect, jira::jira_disconnect, jira::jira_me, jira::jira_search, jira::jira_mine, jira::jira_sprint, jira::jira_projects, jira::jira_statuses, jira::jira_view, jira::jira_image, ci::ci_runs, ci::ci_jobs, ci::ci_log, argo::argo_status, argo::argo_logout, argo::argo_apps, argo::argo_app, argo::argo_reach, argo::argo_trail, jira::jira_transitions, jira::jira_transition, jira::jira_comment, tokens::token_usage, github::gh_status, github::glab_status, github::pr_view, github::pr_diff, github::pr_comments, github::repo_slug, github::pr_status, github::pr_review_requests, github::pr_mine, github::pr_list, github::pr_comment, github::pr_line_comment, github::pr_reply, github::pr_review, github::pr_merge, github::pr_close, github::pr_reopen, term_load, habits::habits, habits::corrections, skills::skill_usage, skills::skills_list, skills::skill_apply, skills::skill_retire, work::worktree_add, work::worktree_drop, work::repo_changes, work::repo_stat, work::repo_has, work::repo_snapshot, work::repo_diff, work::repo_moved, work::repo_key, work::repo_state, work::repo_mrs, work::repo_commits, work::commit_message])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|app, event| {
@@ -1097,5 +1106,21 @@ mod resume_tests {
         assert_eq!(resumed_id(&format!("JULGI_SESSION={id} claude --resume {id} --settings '{{}}'")), Some(id));
         assert_eq!(resumed_id(&format!("claude --session-id 11111111-2222-3333-4444-555555555555 --resume {id} --fork-session")), None);
         assert_eq!(resumed_id("claude --session-id 11111111-2222-3333-4444-555555555555"), None);
+    }
+}
+
+#[cfg(test)]
+mod notify_tests {
+    /// 제목과 내용은 환경 변수로만 넘어가고, 그 안의 셸 글자는 명령으로 읽히지 않는다
+    #[test]
+    fn the_notify_command_gets_title_and_body_as_data() {
+        let dir = std::env::temp_dir().join(format!("julgi-notify-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (out, trap) = (dir.join("out"), dir.join("trap"));
+        super::notify_run(format!("printf '%s|%s' \"$JULGI_TITLE\" \"$JULGI_BODY\" > '{}'", out.display()), format!("a\"; touch '{}'; \"", trap.display()), "$(id) `id`".into());
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), format!("a\"; touch '{}'; \"|$(id) `id`", trap.display()));
+        assert!(!trap.exists());
+        let _ = std::fs::remove_file(&out);
+        let _ = std::fs::remove_dir(&dir);
     }
 }

@@ -37,6 +37,7 @@ English · [한국어](features.ko.md)
 - **Continues when the limit resets.** A session that stops on a usage limit is told to continue at the reset time written in its reply. On the phone it shows "Usage limit · continues at …".
 - **Sessions outlive the app.** Each terminal is held by a small helper process, not by the app. When Julgi crashes or is replaced by a new build, sessions keep working; open Julgi again and it attaches to them with the screen as it was.
 - **Continues after a quit.** Quitting Julgi yourself (`⌘Q`) ends its sessions, and so does a shutdown. Sessions that were working then are told to continue from where they stopped when Julgi is opened again within 30 minutes. Each one is listed in `⌘Y`; turn it off in `⌘,`.
+- **A push to your phone.** Put a shell command in `⌘,` → Notifications and Julgi runs it whenever it notifies that a session is your turn, with the title in `$JULGI_TITLE` and the text in `$JULGI_BODY`. One line with a push tool such as ntfy or a chat webhook is enough; the session name goes to that tool.
 - **Stalls are flagged.** A session that stops mid-work, or runs one request for too long, is pointed out.
 - **Briefing (`⌘⇧B`).** Come back after a while and one screen shows what is waiting, news on PRs and tickets, where each piece of work stands, and what Julgi did meanwhile.
 - **Progress per stem.** Goal, done, left and blocked for each piece of work, kept up to date as sessions reply.

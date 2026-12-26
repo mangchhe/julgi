@@ -354,6 +354,8 @@ export const config = {
   notify: true,
   /** 내 차례를 알리는 알림에 소리를 낸다 */
   notifySound: true,
+  /** 내 차례 알림이 뜰 때 돌릴 셸 명령. 제목과 내용은 $JULGI_TITLE, $JULGI_BODY로 받는다. 폰으로 알림을 보내는 도구를 잇는다 */
+  notifyCommand: "",
   /** 세션이 답을 끝내면 마지막 답을 읽고, 내가 정하거나 답할 것이 있을 때만 내 차례로 올린다. 보고만 한 것은 조용히 둔다 */
   triage: true,
   /** 사용 한도에 걸려 멈춘 세션은 한도가 풀리는 시각을 기억했다가 그때 이어 가게 한다 */

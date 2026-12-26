@@ -2800,7 +2800,9 @@ export default function App() {
       if (config.notify && was === "run" && (is === "wait" || is === "ask" || is === "stuck") && !document.hasFocus() && !handing.includes(o.key))
       {
         const why = (o.sessionId && triaged.current[o.sessionId]?.why) || "";
-        void invoke("notify", { title: nameOf(o.key).slice(0, 60), body: is === "ask" ? tr("확인이 필요하다") : is === "stuck" ? tr("일하다가 멈춰 있다") : why || tr("답을 끝냈다. 내 차례다"), sound: config.notifySound });
+        const note = { title: nameOf(o.key).slice(0, 60), body: is === "ask" ? tr("확인이 필요하다") : is === "stuck" ? tr("일하다가 멈춰 있다") : why || tr("답을 끝냈다. 내 차례다") };
+        void invoke("notify", { ...note, sound: config.notifySound });
+        if (config.notifyCommand.trim()) void invoke("notify_run", { command: config.notifyCommand, ...note }).catch(() => {});
         notified.current = { key: o.key, at: now };
       }
       // 답이 끝났으면 그 폴더에서 무엇이 바뀌었는지 센다. 변경이 달라졌으면 브리핑도 새로 만든다

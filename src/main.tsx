@@ -10,11 +10,12 @@ async function start() {
   // 브라우저에서 바로 열면(화면 확인용) 가짜 뒷단을 붙인다
   if (import.meta.env.DEV && !("__TAURI_INTERNALS__" in window)) await import("./mock");
   // 언어는 App을 읽기 전에 정한다: 모듈이 읽힐 때 만들어지는 글(설정 항목, 키 목록)도 그 언어로 나오게
-  const { resolveLang, setLang, setDict } = await import("./i18n");
-  setDict((await import("./i18n/en")).EN);
+  // 셋을 차례로 기다리지 않고 한꺼번에 받는다. App은 이 뒤에 읽혀야 해서, 여기가 빨라야 첫 화면이 빨리 뜬다
+  const [{ resolveLang, setLang, setDict }, { EN }, saved] = await Promise.all([import("./i18n"), import("./i18n/en"), invoke<string | null>("config_load").catch(() => null)]);
+  setDict(EN);
   let want: unknown;
   try {
-    want = JSON.parse((await invoke<string | null>("config_load")) ?? "{}").lang;
+    want = JSON.parse(saved ?? "{}").lang;
   } catch {
     want = undefined;
   }

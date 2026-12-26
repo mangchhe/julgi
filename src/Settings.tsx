@@ -101,6 +101,7 @@ const SECTIONS: { id: string; title: string; hint: string; needs?: "jira" | "arg
       { under: () => config.morning, kind: "number", key: "morningHours", label: tr("브리핑을 띄우는 간격"), note: tr("이만큼 넘게 안 봤을 때만 띄운다"), step: 1, min: 1, max: 72, show: (n) => tr`${n}시간` },
       { kind: "toggle", key: "notify", label: tr("알림"), note: tr("Julgi 창을 안 보고 있을 때 세션이 답을 끝내거나 확인을 물으면 macOS 알림을 띄운다") },
       { under: () => config.notify, kind: "toggle", key: "notifySound", label: tr("알림 소리"), note: tr("세션이 내 차례가 되어 알릴 때 소리를 낸다. PR, 티켓, CI 알림은 소리 없이 온다") },
+      { under: () => config.notify, kind: "text", key: "notifyCommand", label: tr("알림 때 돌릴 명령"), note: tr("세션이 내 차례가 되어 알릴 때 이 셸 명령도 돌린다. 제목은 $JULGI_TITLE, 내용은 $JULGI_BODY로 받는다. 폰에 알림을 보내는 도구를 여기에 잇는다. 세션 이름이 그 도구로 나간다는 점은 알고 쓴다"), hint: 'curl -s -H "Title: $JULGI_TITLE" -d "$JULGI_BODY" ntfy.sh/my-topic' },
     { kind: "toggle", key: "confirmClose", label: tr("닫기 전에 묻기"), note: tr("⌘⇧W나 ×로 세션을 재울 때 한 번 묻는다") },
     { kind: "key", key: "hotkey", label: tr("창 꺼내기 키"), note: tr("어느 앱에서든 Julgi 창을 꺼내고 다시 넣는 키. Enter를 누른 뒤 쓸 키 조합을 누른다. Backspace면 쓰지 않는다") },
     ],
