@@ -68,6 +68,7 @@ Change them in `⌘,`; they apply at once and are saved to `~/.julgi/config.json
 | `memoryLimitGb` | 5 | Sleep idle sessions when total memory passes this. 0 disables |
 | `skipPermissions` | `off` | Launch without permission prompts. `mine` (sessions I opened), `all` |
 | `triage` | on | Read each finished reply and bring the session to My turn only when there is something to decide or answer |
+| `restartResume` | on | When Julgi was quit or the computer shut down while sessions were working and is opened again within 30 minutes, tell those sessions to continue |
 | `limitResume` | on | When a session stops on a usage limit, remember the reset time in the reply and, if nobody has spoken to it by then, send "continue where you left off" |
 | `longRunMin` | 30 | Notify once when one request has been running this many minutes. 0 disables |
 | `voiceEnterWords`, `voiceEnterMs` | 1, 1500 | After Claude Code dictation (hold Space), if it did not send, press Enter when the input has at least this many words, after waiting this long. 0 turns it off |
@@ -75,6 +76,8 @@ Change them in `⌘,`; they apply at once and are saved to `~/.julgi/config.json
 | `morning`, `morningHours` | on, 6 | Show the briefing when you come back after this many hours away |
 | `autoAllow`, `allowRules` | `off`, none | Commands let through without asking: `look`, `check`, plus your own prefixes or rules |
 | `notify` | on | Notify when it becomes my turn and the window is not focused |
+| `notifySound` | on | Play a sound with that notification |
+| `notifyCommand` | none | Shell command run with that notification; title in `$JULGI_TITLE`, text in `$JULGI_BODY`. Connects a tool that pushes to your phone |
 | `mapRoot` | none | Folder holding your repos; git repos under it go on the map |
 | `mapFetch` | on | Fetch before drawing the map |
 | `defaultDir` | `~/julgi` | Folder for work with no obvious repo |
@@ -151,6 +154,8 @@ Everything is a text file under `~/.julgi/`. Conversations are not here; Claude 
 | `jira-files/` | Images attached to tickets you opened, kept so sessions can read them |
 | `bugs.json` | Bugs handed over in bulk and where each one stands |
 | `remote-token` | Token for the phone view. Delete it to get a new one |
+| `hold/` | Sockets of the helper processes that hold the terminals, one per terminal. A session keeps running there while Julgi is closed by a crash or an update |
+| `running.json` | Sessions that are working now, read at the next start to continue the ones that were cut off |
 | `worktrees/` | Worktrees for tasks and tickets |
 
 ## Known gaps
@@ -159,7 +164,7 @@ Everything is a text file under `~/.julgi/`. Conversations are not here; Claude 
 - Coordination has only been run on reading and small edits.
 - Housekeeping runs only while Julgi is open; if it was closed, it runs at next launch.
 - Sessions that create and refine skills have not yet run end to end in real use.
-- The phone view does not route for you, has no notifications, and cannot answer permission prompts.
+- The phone view does not route for you and has no notifications of its own; a push to the phone goes through `notifyCommand`.
 - GitLab and Jira were built against the documented API shapes and have not been checked against live accounts.
-- Few automated tests: three check scripts under `scripts/`, Rust unit tests, and an in-app self-check (`JULGI_SELFTEST=1 npm run tauri dev`).
+- Few automated tests: three check scripts under `scripts/`, Rust unit tests and one that runs the real binary as a terminal helper, and an in-app self-check (`JULGI_SELFTEST=1 npm run tauri dev`; add `JULGI_SELFTEST_HOLD=1` and start it twice to check that it attaches to a terminal that outlived the app).
 - No signed installer, macOS only.

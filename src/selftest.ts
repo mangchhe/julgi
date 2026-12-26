@@ -208,8 +208,20 @@ export async function selftest(actions: Actions, live: Live) {
     // 세션 ID가 있는 명령이어야 지킴이가 그 이름으로 남는다
     // JULGI_SELFTEST_HOLD_CLAUDE를 같이 주면 진짜 Claude를 띄운다(말은 걸지 않는다). 다시 붙었을 때 화면이 그대로인지 본다
     const real = await invoke<boolean>("env_flag", { name: "JULGI_SELFTEST_HOLD_CLAUDE" });
-    actions.current!.openTerm({ key, label: "점검", cwd: "/tmp" }, real ? newCommand("33333333-3333-4333-8333-333333333333") : "echo --session-id 22222222-2222-4222-8222-222222222222 > /dev/null; echo HOLD_PID=$$; printf wait > ~/.julgi/state/$JULGI_TERM; cat");
+    // JULGI_SELFTEST_HOLD_FLOW: 줄을 계속 찍는 프로그램. 앱이 꺼져 있던 동안의 줄까지 빠짐없이 이어지는지 본다
+    const flow = await invoke<boolean>("env_flag", { name: "JULGI_SELFTEST_HOLD_FLOW" });
+    const command = real
+      ? newCommand("33333333-3333-4333-8333-333333333333")
+      : flow
+        ? "echo --session-id 44444444-4444-4444-8444-444444444444 > /dev/null; i=0; while true; do echo n$i; i=$((i+1)); sleep 0.1; done"
+        : "echo --session-id 22222222-2222-4222-8222-222222222222 > /dev/null; echo HOLD_PID=$$; printf wait > ~/.julgi/state/$JULGI_TERM; cat";
+    actions.current!.openTerm({ key, label: "점검", cwd: "/tmp" }, command);
     await wait(real ? 10000 : 3000);
+    if (flow) {
+      // 찍힌 번호가 0부터 하나도 안 빠지고 이어지는가
+      const nums = (terms.text(key, 100000).match(/^n\d+$/gm) ?? []).map((n) => Number(n.slice(1)));
+      await log("flow", { first: nums[0], last: nums[nums.length - 1], count: nums.length, gaps: nums.filter((n, i) => i > 0 && n !== nums[i - 1] + 1).length });
+    }
     await log("hold text", terms.text(key).slice(0, 700).replace(/\n+/g, " | "));
     await log("hold state", live.current!.states[key] ?? "없음");
     await log("held", await invoke("held_sessions"));
