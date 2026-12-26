@@ -8,7 +8,8 @@ import { tr } from "./i18n";
 import GitGraph from "./GitGraph";
 
 /** dir: 파일이 아니라 폴더를 연다(왼쪽 목록만 펴고 파일은 고르게 둔다) */
-export type FileTarget = { path: string; line?: number; dir?: boolean };
+/** url이 있으면 파일이 아니라 띄워 둔 서버의 화면이다(WebPeek). 그때 path는 그 주소다 */
+export type FileTarget = { path: string; line?: number; dir?: boolean; url?: string };
 
 /** Julgi 안에서 파일을 펴 본다. 터미널에서 ⌘ 클릭한 경로와 스킬 목록이 이 이벤트로 연다 */
 export const openFile = (target: FileTarget) => window.dispatchEvent(new CustomEvent<FileTarget>("julgi:file", { detail: target }));

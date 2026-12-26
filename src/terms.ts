@@ -8,6 +8,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebLinksAddon } from "@xterm/addon-web-links";
+import { isLocalUrl } from "./WebPeek";
 import { SearchAddon } from "@xterm/addon-search";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 import "@xterm/xterm/css/xterm.css";
@@ -108,6 +109,8 @@ function openLink(e: MouseEvent, uri: string) {
     const ticket = config.jiraSite && uri.startsWith(config.jiraSite) ? keyOfUrl(uri) : undefined;
     if (pr) openPr(pr);
     else if (ticket) openTicket(ticket);
+    // 이 컴퓨터에서 띄운 서버(localhost)는 Julgi 안에서 바로 본다
+    else if (isLocalUrl(uri)) openFile({ path: uri, url: uri });
     else void openUrl(uri).catch(() => {});
   }
 }

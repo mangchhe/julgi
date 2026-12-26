@@ -1,4 +1,5 @@
 import FileView, { FileTarget, fileGuard, openOutside } from "./FileView";
+import WebPeek from "./WebPeek";
 import { SqlEvent, SqlItem, SqlPhase, appendSql, drafts, envsOf, extract, fold, isProd, loadSql, newId, norm, pending, ranSql, render, sqlBoard } from "./sqlbook";
 import SqlView, { ALL_REPOS, SqlFilter } from "./SqlView";
 import Hint from "./Hint";
@@ -4000,7 +4001,7 @@ export default function App() {
         if (typing) return;
         // 저장하지 않은 글이 있으면 한 번은 막는다(그 창이 알린다)
         if (e.key === "Escape" || (cmd && e.code === "KeyW")) e.stopPropagation(), e.preventDefault(), fileGuard.sure() && setFileShown(null);
-        else if (e.key === "o" && !e.metaKey && !e.ctrlKey && !e.altKey) e.stopPropagation(), e.preventDefault(), fileGuard.sure() && (void openOutside(fileRef.current.path), setFileShown(null));
+        else if (e.key === "o" && !e.metaKey && !e.ctrlKey && !e.altKey) e.stopPropagation(), e.preventDefault(), fileGuard.sure() && (void (fileRef.current.url ? openUrl(fileRef.current.url) : openOutside(fileRef.current.path)), setFileShown(null));
         return;
       }
       // PR 화면이 떠 있으면 그 화면만 상대한다. ⌘W는 뒤의 세션이 아니라 PR 화면을 닫는다.
@@ -5135,7 +5136,7 @@ export default function App() {
           }}
         />
       )}
-      {fileShown && <FileView key={fileShown.path} target={fileShown} onClose={() => setFileShown(null)} />}
+      {fileShown && (fileShown.url ? <WebPeek key={fileShown.url} url={fileShown.url} onClose={() => setFileShown(null)} /> : <FileView key={fileShown.path} target={fileShown} onClose={() => setFileShown(null)} />)}
       {prShown && <PrView key={`${prShown.repo}#${prShown.number}`} target={prShown} onClose={() => setPrShown(null)} />}
       {ticketShown && (
         <TicketView
