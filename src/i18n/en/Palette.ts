@@ -33,4 +33,5 @@ export default {
   "이 링크가 나온 세션을 찾는 중": "Looking for sessions where this link came up",
   "이 링크가 나온 세션이 없다": "No session mentions this link",
   "링크가 나온 세션": "link came up here",
+  "대화에 나온 말": "said in the conversation",
 } as Record<string, string>;

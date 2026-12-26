@@ -544,12 +544,28 @@ pub fn last_reply(session_id: String) -> Option<String> {
 /// 세션이 기억하는 링크는 마지막 몇 개뿐이라, 오래전에 한 번 나온 아티팩트 링크로는 그것만으로 못 찾는다. 그래서 기록을 직접 훑는다.
 #[tauri::command(async)]
 pub fn sessions_with(text: String) -> Vec<String> {
-    let needle = text.trim().as_bytes().to_vec();
+    transcripts_with(&home().join(".claude/projects"), text.trim().as_bytes(), None, u64::MAX, &|| true)
+}
+
+/// 찾기 상자에 친 말이 대화 안에서 오간 세션 ID들, 최근에 쓴 것부터 20개. 글자를 칠 때마다 불리므로 가볍게 한다:
+/// 최근 60일 안에 쓴 기록만, 최근 것부터, 모두 합쳐 2GB까지만 읽고, 그사이 새로 찾기 시작했으면 그만둔다.
+/// ponytail: 글자 그대로 맞춰 본다(영어 대소문자를 가린다). 색인은 없다. 기록이 훨씬 커져 느려지면 그때 색인을 둔다
+#[tauri::command(async)]
+pub fn sessions_said(text: String) -> Vec<String> {
+    static LATEST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let mine = LATEST.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+    let since = std::time::SystemTime::now() - std::time::Duration::from_secs(60 * 86400);
+    transcripts_with(&home().join(".claude/projects"), text.trim().as_bytes(), Some(since), 2 << 30, &|| LATEST.load(std::sync::atomic::Ordering::SeqCst) == mine)
+}
+
+/// root 아래 대화 기록(*/*.jsonl) 가운데 needle이 든 것의 세션 ID, 최근에 쓴 것부터 20개.
+/// since보다 오래된 기록은 건너뛰고, 읽은 크기가 budget을 넘거나 go가 false가 되면 거기서 멈춘다
+fn transcripts_with(root: &Path, needle: &[u8], since: Option<std::time::SystemTime>, budget: u64, go: &dyn Fn() -> bool) -> Vec<String> {
     if needle.len() < 6 {
         return Vec::new();
     }
-    let finder = memchr::memmem::Finder::new(&needle);
-    let mut hits: Vec<(std::time::SystemTime, String)> = fs::read_dir(home().join(".claude/projects"))
+    let finder = memchr::memmem::Finder::new(needle);
+    let mut files: Vec<(std::time::SystemTime, u64, PathBuf)> = fs::read_dir(root)
         .into_iter()
         .flatten()
         .flatten()
@@ -558,14 +574,25 @@ pub fn sessions_with(text: String) -> Vec<String> {
         .flatten()
         .filter(|f| f.path().extension().is_some_and(|e| e == "jsonl"))
         .filter_map(|f| {
-            let path = f.path();
-            let bytes = fs::read(&path).ok()?;
-            finder.find(&bytes)?;
-            Some((f.metadata().ok()?.modified().ok()?, path.file_stem()?.to_string_lossy().into_owned()))
+            let meta = f.metadata().ok()?;
+            let at = meta.modified().ok()?;
+            since.is_none_or(|since| at >= since).then(|| (at, meta.len(), f.path()))
         })
         .collect();
-    hits.sort_by(|a, b| b.0.cmp(&a.0));
-    hits.into_iter().take(20).map(|(_, id)| id).collect()
+    files.sort_by(|a, b| b.0.cmp(&a.0));
+    let (mut hits, mut read) = (Vec::new(), 0u64);
+    for (_, size, path) in files {
+        if hits.len() >= 20 || read >= budget || !go() {
+            break;
+        }
+        read += size;
+        if fs::read(&path).is_ok_and(|bytes| finder.find(&bytes).is_some()) {
+            if let Some(id) = path.file_stem() {
+                hits.push(id.to_string_lossy().into_owned());
+            }
+        }
+    }
+    hits
 }
 
 /// since(초) 뒤에 적힌 마지막 Claude 답. 그 뒤로 답이 없으면 None.
@@ -1176,5 +1203,38 @@ mod tests {
         let list = exchanges_of(&log);
         assert_eq!(list.iter().map(|e| (e.said.as_str(), e.text.as_str())).collect::<Vec<_>>(), [("첫 일", "끝났다"), ("로그\n이거 봐줘", "")]);
         assert_eq!(list[0].at, iso_secs("2026-01-01T00:00:09Z").unwrap());
+    }
+}
+
+#[cfg(test)]
+mod said_tests {
+    use super::*;
+
+    /// 최근 것부터, 오래된 것은 빼고, 그만두라면 멈추고, 예산만큼만 읽는다
+    #[test]
+    fn finds_recent_transcripts_that_contain_the_words() {
+        let root = std::env::temp_dir().join(format!("julgi-said-{}", std::process::id()));
+        let project = root.join("p");
+        fs::create_dir_all(&project).unwrap();
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(90 * 86400);
+        for (name, text, aged) in [("a", "게이트웨이 타임아웃을 늘렸다", false), ("b", "다른 얘기", false), ("c", "예전에도 게이트웨이 타임아웃", true)] {
+            let path = project.join(format!("{name}.jsonl"));
+            fs::write(&path, text).unwrap();
+            if aged {
+                fs::File::options().write(true).open(&path).unwrap().set_modified(old).unwrap();
+            }
+        }
+        let needle = "게이트웨이 타임아웃".as_bytes();
+        let since = Some(std::time::SystemTime::now() - std::time::Duration::from_secs(60 * 86400));
+        assert_eq!(transcripts_with(&root, needle, since, u64::MAX, &|| true), ["a"]);
+        assert_eq!(transcripts_with(&root, needle, None, u64::MAX, &|| true), ["a", "c"]);
+        assert!(transcripts_with(&root, needle, None, u64::MAX, &|| false).is_empty());
+        assert!(transcripts_with(&root, needle, None, 0, &|| true).is_empty());
+        assert!(transcripts_with(&root, "짧".as_bytes(), None, u64::MAX, &|| true).is_empty());
+        let _ = fs::remove_file(project.join("a.jsonl"));
+        let _ = fs::remove_file(project.join("b.jsonl"));
+        let _ = fs::remove_file(project.join("c.jsonl"));
+        let _ = fs::remove_dir(&project);
+        let _ = fs::remove_dir(&root);
     }
 }

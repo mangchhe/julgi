@@ -128,6 +128,10 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
     // 실제 뒷단처럼 쓴 파일의 경로를 돌려준다
     case "data_write":
       return `/Users/me/.julgi/${args.name}`;
+    // 대화 안에서 찾기: 무엇을 치든 넷째 세션의 대화에 그 말이 있었던 것으로 친다
+    case "sessions_with":
+    case "sessions_said":
+      return ["00000003-0000-4000-8000-000000000000"];
     case "data_append":
       if (flags.has("sql") && String(args.name).startsWith("sql-")) sqlMock.push(String(args.line));
       return null;

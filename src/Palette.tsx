@@ -107,6 +107,15 @@ export default function Palette({ open, sessions, byId, cwd, repos = [], onPick,
     const timer = setTimeout(() => void invoke<string[]>("sessions_with", { text: needle }).then((ids) => setLinkHits({ needle, ids }), () => {}), 250);
     return () => clearTimeout(timer);
   }, [needle]);
+  // 친 말이 제목이나 요약에 없어도, 대화 안에서 그 말이 오간 세션을 기록 전체에서 찾는다. "그 얘기 어느 세션에서 했더라?"
+  // 기록을 다 훑는 일이라 조금 쉬었다가, 두세 글자가 아니라 말이 될 만큼 쳤을 때만 찾는다
+  const said = needle || /^(jira|티켓|pr|#)/i.test(query.trim()) ? "" : query.trim();
+  const [textHits, setTextHits] = useState<{ said: string; ids: string[] }>({ said: "", ids: [] });
+  useEffect(() => {
+    if (new TextEncoder().encode(said).length < 6) return;
+    const timer = setTimeout(() => void invoke<string[] | null>("sessions_said", { text: said }).then((ids) => setTextHits({ said, ids: ids ?? [] }), () => {}), 400);
+    return () => clearTimeout(timer);
+  }, [said]);
   // 리뷰 요청 → 내 PR → 이 레포의 나머지. 같은 PR은 한 번만
   const prs = useMemo(() => {
     const out: PrRow[] = [];
@@ -236,6 +245,16 @@ export default function Palette({ open, sessions, byId, cwd, repos = [], onPick,
       if (q && strong) for (const url of s.links.slice(-3)) out.push({ pick: { kind: "link", url }, title: `↳ ${linkLabel(url)}`, meta: prOf(url) ? tr`PR 보기` : tr`브라우저로 열기`, isLink: true, session: s });
     }
     out.push(...weak);
+    // 대화 안에서만 그 말이 나온 세션. 제목이나 요약으로 이미 나온 것은 빼고, 그 뒤에 붙인다
+    if (textHits.said === said && said) {
+      const listed = new Set(out.map((r) => r.session?.id));
+      for (const id of textHits.ids) {
+        const s = byId.get(id);
+        if (!s || listed.has(id)) continue;
+        const o = open.find((x) => x.sessionId === id);
+        out.push({ pick: o ? { kind: "open", key: o.key } : { kind: "session", session: s }, title: s.title, meta: [o ? tr`열림` : "", tr`대화에 나온 말`, s.repo, s.branch, ago(s.mtime)].filter(Boolean).join(" · "), session: s });
+      }
+    }
     // 새 세션을 열 위치: 이름이 맞는 프로젝트가 있으면 그 폴더들, 없으면 지금 폴더
     const folders: string[] = [];
     // 지도의 본 폴더가 먼저다. 같은 레포의 워크트리가 여러 줄로 나오지 않게 레포마다 하나만 둔다
@@ -247,7 +266,7 @@ export default function Palette({ open, sessions, byId, cwd, repos = [], onPick,
     for (const folder of folders)
       out.push({ pick: { kind: "new", cwd: folder }, title: tr`+ 새 세션 · ${repoOf(folder)}`, meta: folder.replace(/^\/Users\/[^/]+/, "~"), isNew: true });
     return out;
-  }, [query, open, sessions, byId, cwd, prs, tickets, hits, !!jira, needle, linkHits]);
+  }, [query, open, sessions, byId, cwd, prs, tickets, hits, !!jira, needle, linkHits, said, textHits]);
 
   const at = Math.min(sel, rows.length - 1);
   useEffect(() => {

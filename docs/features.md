@@ -68,6 +68,7 @@ A rule is this: **in this situation, send this message.** When a session finishe
 ## Sessions and panes
 
 - **Sidebar.** Open sessions keep their order and number (`⌘1`–`⌘9`); a dot shows the state, and one line shows the repo, PR and ticket. A pane whose session waits on you has its top line in the waiting color even when you are in another pane. Sleeping sessions are grouped by stem and repo below.
+- **Find by what was said (`⌘K`).** The finder matches session names, topics, repos and branches, and also what was said inside the conversations of the last 60 days. Type a phrase you remember and the session where it came up is listed, marked "said in the conversation". A pasted link or session ID finds every session it appeared in.
 - **Sessions run by scripts are kept apart.** Sessions started by `claude -p` or the SDK are folded into one group at the bottom, or hidden, and Julgi's own work skips them. Julgi tells them by the `entrypoint` Claude Code writes into the transcript.
 - **Panes.** Sessions waiting on you are brought into panes and the pane count follows the window. Pin a pane (`⌘⇧P`) to keep it.
 - **Finished work leaves.** When a stem is marked done its panes close and are not restored at next launch.
