@@ -203,6 +203,8 @@ export function enrich(ledger: Ledger): Session[] {
 
 export function ago(seconds: number): string {
   const diff = Date.now() / 1000 - seconds;
+  // 읽을 수 없는 날짜면 "NaN일 전" 대신 비운다
+  if (!Number.isFinite(diff)) return "";
   if (diff < 90) return tr("방금");
   if (diff < 3600) return tr`${Math.round(diff / 60)}분 전`;
   if (diff < 86400) return tr`${Math.round(diff / 3600)}시간 전`;
@@ -356,6 +358,8 @@ export const config = {
   triage: true,
   /** 사용 한도에 걸려 멈춘 세션은 한도가 풀리는 시각을 기억했다가 그때 이어 가게 한다 */
   limitResume: true,
+  /** Julgi가 꺼졌다 30분 안에 다시 켜지면, 꺼질 때 일하던 세션에게 멈춘 곳부터 이어 가라고 한다 */
+  restartResume: true,
   /** 한 번 시킨 일이 이만큼(분) 넘게 돌고 있으면 알린다. 0이면 알리지 않는다 */
   longRunMin: 30,
   // 오래 쉰 큰 세션을 다시 띄울 때 Claude Code가 묻는 "Resume this conversation?"에 이어 간다고 대신 답한다

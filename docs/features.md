@@ -35,6 +35,7 @@ English · [한국어](features.ko.md)
 - **My turn (`⌘J`).** Every session waiting on you, oldest first, with the question it ended on. Answer there without opening the session. PRs, tickets, failed CI runs and review requests that need you are in the same queue.
 - **Only called when needed.** When a session finishes, a small model reads the reply. A question or a decision brings it up; a plain "done" stays quiet and is collected in the briefing.
 - **Continues when the limit resets.** A session that stops on a usage limit is told to continue at the reset time written in its reply. On the phone it shows "Usage limit · continues at …".
+- **Continues after a restart.** Sessions that were working when Julgi quit (an update install, or quitting) are told to continue from where they stopped when it is opened again within 30 minutes. Each one is listed in `⌘Y`; turn it off in `⌘,`.
 - **Stalls are flagged.** A session that stops mid-work, or runs one request for too long, is pointed out.
 - **Briefing (`⌘⇧B`).** Come back after a while and one screen shows what is waiting, news on PRs and tickets, where each piece of work stands, and what Julgi did meanwhile.
 - **Progress per stem.** Goal, done, left and blocked for each piece of work, kept up to date as sessions reply.
@@ -64,7 +65,7 @@ A rule is this: **in this situation, send this message.** When a session finishe
 
 ## Sessions and panes
 
-- **Sidebar.** Open sessions keep their order and number (`⌘1`–`⌘9`); a dot shows the state, and one line shows the repo, PR and ticket. Sleeping sessions are grouped by stem and repo below.
+- **Sidebar.** Open sessions keep their order and number (`⌘1`–`⌘9`); a dot shows the state, and one line shows the repo, PR and ticket. A pane whose session waits on you has its top line in the waiting color even when you are in another pane. Sleeping sessions are grouped by stem and repo below.
 - **Sessions run by scripts are kept apart.** Sessions started by `claude -p` or the SDK are folded into one group at the bottom, or hidden, and Julgi's own work skips them. Julgi tells them by the `entrypoint` Claude Code writes into the transcript.
 - **Panes.** Sessions waiting on you are brought into panes and the pane count follows the window. Pin a pane (`⌘⇧P`) to keep it.
 - **Finished work leaves.** When a stem is marked done its panes close and are not restored at next launch.

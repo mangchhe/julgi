@@ -36,6 +36,7 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
   switch (cmd) {
     case "ledger_scan": {
       const sessions = await fetch("/mock-ledger.json").then((r) => r.json());
+      if (flags.has("cut")) sessions[0].mtime = Date.now() / 1000 - 60;
       // big 깃발: 세션을 600개쯤으로 불린다. 세션이 많을 때 화면이 얼마나 무거운지 잴 때 쓴다 (앞의 것들은 그대로 두어 열린 세션과 맞는다)
       if (flags.has("big")) {
         const more = [];
@@ -111,6 +112,7 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
     case "term_states":
       return { 1: ["run", BOOT], 2: ["wait", BOOT - 60000], 4: ["ask", BOOT - 5000] }; // 시각은 그대로 둔다. 물을 때마다 바뀌면 "같은 답"인지 알 수 없다
     case "pty_spawn": {
+      if (flags.has("cut")) console.log("spawn", args.command);
       const channel = args.onData as { id: number };
       callbacks.get(channel.id)?.({ index: 0, message: Array.from(new TextEncoder().encode(SCREEN)) });
       return null;
@@ -123,10 +125,15 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
       return flags.has("sql") ? ["acme-api", "acme-shop"] : [];
     case "repo_key":
       return flags.has("sql") ? (String(args.path).split("/").filter(Boolean).pop() ?? null) : null;
+    // 실제 뒷단처럼 쓴 파일의 경로를 돌려준다
+    case "data_write":
+      return `/Users/me/.julgi/${args.name}`;
     case "data_append":
       if (flags.has("sql") && String(args.name).startsWith("sql-")) sqlMock.push(String(args.line));
       return null;
     case "data_read": {
+      // ?cut: 첫 세션이 일하던 중에 Julgi가 꺼졌다. 켜면서 이어 가게 하는 것을 본다
+      if (args.name === "running.json" && flags.has("cut")) return JSON.stringify(["00000000-0000-4000-8000-000000000000"]);
       // 목록의 "보냄" 표시를 보려고: 넷째는 일하는 중, 다섯째는 결과가 나온 보낸 일
       if (args.name === "sent.json" && flags.has("sent")) {
         const ids = (await fetch("/mock-ledger.json").then((r) => r.json())).map((x: { id: string }) => x.id);

@@ -4375,8 +4375,11 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [overlay, workTab]);
   // 지난번에 열어 둔 세션과 칸 배치를 되살린다. 터미널은 칸에 보일 때 비로소 뜬다.
+  // 되살리는 동안 장부가 한 번 더 읽히면 이 일이 두 번 돈다. 한 번만 한다
+  const restoring = useRef(false);
   useEffect(() => {
-    if (!ledger || restored) return;
+    if (!ledger || restored || restoring.current) return;
+    restoring.current = true;
     void invoke<string | null>("data_read", { name: "auto-sessions.json" })
       .then((text) => {
         // 다시 띄우기 전에 알아야 한다: 어느 세션이 알아서 띄운 것이었는지에 따라 권한이 달라진다
@@ -4388,8 +4391,8 @@ export default function App() {
       }, () => {})
       // 설정을 읽은 뒤에 세션을 띄운다. 터미널의 투명한 바탕 같은 것은 만들 때 정해진다
       .then(() => configLoaded.promise)
-      .then(() => Promise.all([invoke<string | null>("layout_load"), invoke<string | null>("data_read", { name: "threads.json" }).catch(() => null)]))
-      .then(([json, threadText]) => {
+      .then(() => Promise.all([invoke<string | null>("layout_load"), invoke<string | null>("data_read", { name: "threads.json" }).catch(() => null), invoke<string | null>("data_read", { name: "running.json" }).catch(() => null)]))
+      .then(async ([json, threadText, runningText]) => {
       setRestored(true);
       // 칸과 열린 세션을 되살린 뒤에 끊긴 갈아타기를 살핀다
       setTimeout(() => void actions.current.resumeHandoffs(), 3000);
@@ -4410,7 +4413,25 @@ export default function App() {
       }
       // 대화가 한 번도 없었던 세션은 이어 열 수 없으니 뺀다
       const list = (saved.open ?? []).filter((o) => !o.sessionId || (known.has(o.sessionId) && !finished.has(o.sessionId)));
-      for (const o of list) terms.create({ key: o.key, cwd: o.cwd, command: o.sessionId ? resumeCommand(o.sessionId) : undefined });
+      // Julgi가 꺼질 때(업데이트 설치, 끄기) 일하던 세션은 하던 일이 끊겼다. 꺼진 지 30분이 안 됐으면 이어 가라는 말을 첫 입력으로 넣어 띄운다.
+      // 꺼진 때는 따로 적지 않고 세션의 대화 기록이 마지막으로 쓰인 때로 본다(일하던 세션은 꺼지는 순간까지 쓴다)
+      let cut: string[] = [];
+      try {
+        const recent = Date.now() / 1000 - 1800;
+        if (config.restartResume) cut = (JSON.parse(runningText ?? "[]") as string[]).filter((id) => (ledger.sessions.find((x) => x.id === id)?.mtime ?? 0) > recent);
+      } catch {
+        // 없거나 깨졌으면 이어 갈 것이 없다
+      }
+      const prompts = new Map<string, string>();
+      await Promise.all(cut.map((id) => invoke<string>("data_write", { name: `outbox/${crypto.randomUUID()}.md`, text: tr("Julgi가 다시 켜지면서 하던 일이 끊겼다. 멈춘 곳부터 이어서 해 줘.") }).then((file) => prompts.set(id, file), () => {})));
+      for (const o of list) {
+        const file = o.sessionId && prompts.get(o.sessionId);
+        terms.create({ key: o.key, cwd: o.cwd, command: file ? withPrompt(resumeCommand(o.sessionId!), file) : o.sessionId ? resumeCommand(o.sessionId) : undefined });
+        if (file) {
+          terms.wake(o.key);
+          record("이어 감", tr`"${(ledger.sessions.find((x) => x.id === o.sessionId)?.title ?? "").slice(0, 40)}": Julgi가 다시 켜져서 하던 일을 이어 가게 했다`, o.sessionId); // i18n-ok
+        }
+      }
       const keys = new Set(list.map((o) => o.key));
       setOpen(list);
       // 열림에 없는 세션을 가리키던 칸(재우다 남은 칸 등)은 빈 칸으로 두지 않고 칸째 뺀다. 다 빠지면 빈 칸 하나
@@ -4427,6 +4448,12 @@ export default function App() {
       if (saved.fontSize) resize(saved.fontSize);
     });
   }, [ledger, restored]);
+
+  // 일하는 중인 세션을 적어 둔다. 다시 켤 때 이 세션들이 하던 일을 이어 가게 한다
+  const runningIds = open.filter((o) => o.sessionId && states[o.key]?.state === "run").map((o) => o.sessionId).sort().join(",");
+  useEffect(() => {
+    if (restored) void invoke("data_write", { name: "running.json", text: JSON.stringify(runningIds ? runningIds.split(",") : []) }).catch(() => {});
+  }, [restored, runningIds]);
 
   useEffect(() => {
     if (!restored) return;
@@ -5164,7 +5191,7 @@ export default function App() {
         <div className="pal-back" onMouseDown={() => setOverlay(null)}>
           <div className="confirm" onMouseDown={(e) => e.stopPropagation()}>
             <b>{tr`일하는 세션이 ${open.filter((o) => states[o.key]?.state === "run").length}개 있다`}</b>
-            <p>{tr`지금 끄면 하던 일이 멈춘다. 대화는 남아서 다시 켜면 이어 열 수 있다.`}</p>
+            <p>{config.restartResume ? tr`지금 끄면 하던 일이 멈춘다. 30분 안에 다시 켜면 멈춘 곳부터 이어 간다.` : tr`지금 끄면 하던 일이 멈춘다. 대화는 남아서 다시 켜면 이어 열 수 있다.`}</p>
             <Hint text={tr`Enter 끄기 · Esc 취소`} />
           </div>
         </div>

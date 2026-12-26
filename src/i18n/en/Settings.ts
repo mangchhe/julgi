@@ -340,4 +340,6 @@ export default {
   "복사했다": "Copied",
   "알림 소리": "Notification sound",
   "세션이 내 차례가 되어 알릴 때 소리를 낸다. PR, 티켓, CI 알림은 소리 없이 온다": "Play a sound when a session becomes my turn. PR, ticket and CI notifications stay silent",
+  "다시 켜면 이어 가기": "Continue after a restart",
+  "Julgi가 꺼질 때(업데이트 설치, 끄기) 일하던 세션은 하던 일이 끊긴다. 30분 안에 다시 켜면 그 세션들에게 \"멈춘 곳부터 이어서 해 줘\"를 보낸다. 이어 간 것은 ⌘Y에 남는다": "When Julgi quits (an update install, or quitting), sessions that were working are cut off. If it is opened again within 30 minutes, those sessions are told to continue from where they stopped. Each one is listed in ⌘Y",
 } as Record<string, string>;

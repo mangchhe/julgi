@@ -295,4 +295,7 @@ export default {
   "판정 못 함": "Could not judge",
   "\"{0}\" 터미널이 다른 세션으로 옮겨 가서 따라감": "The terminal of \"{0}\" moved to another session, so Julgi followed it",
   "폰에서 지난 답 {0}개를 읽음으로": "Marked {0} older replies as read from the phone",
+  "Julgi가 다시 켜지면서 하던 일이 끊겼다. 멈춘 곳부터 이어서 해 줘.": "Julgi was restarted and your work was cut off. Continue from where you stopped.",
+  "\"{0}\": Julgi가 다시 켜져서 하던 일을 이어 가게 했다": "\"{0}\": Julgi was restarted, so it was told to continue",
+  "지금 끄면 하던 일이 멈춘다. 30분 안에 다시 켜면 멈춘 곳부터 이어 간다.": "Quitting now stops the work. Open Julgi again within 30 minutes and it continues from where it stopped.",
 } as Record<string, string>;

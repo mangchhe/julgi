@@ -1,6 +1,6 @@
 // 폰 화면(src-tauri/assets/remote.html)을 맥의 Julgi 없이 띄워 본다. 가짜 상태를 돌려주는 작은 서버.
 //   node scripts/phone-mock.mjs [port]   →  http://localhost:1431/?t=x  (브라우저를 폰 폭으로 줄여서 본다)
-//   ?empty 를 붙이면 세션이 하나도 없는 처음 상태. 터미널(/api/term)은 흉내 내지 않는다.
+//   /frame?dark 는 어두운 화면. ?empty 를 붙이면 세션이 하나도 없는 처음 상태. 터미널(/api/term)은 흉내 내지 않는다.
 import http from "node:http";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -36,9 +36,9 @@ http.createServer((req, res) => {
   const url = new URL(req.url, "http://x");
   const empty = (req.headers.referer || "").includes("empty");
   const json = (body) => { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify(body)); };
-  if (url.pathname === "/") { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); return res.end(readFileSync(page)); }
+  if (url.pathname === "/") { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); return res.end(url.searchParams.has("dark") ? readFileSync(page, "utf8").replaceAll("(prefers-color-scheme: dark)", "all") : readFileSync(page)); }
   // /frame: 넓은 브라우저에서 폰 폭 둘(390, 320)과 빈 상태를 나란히 본다
-  if (url.pathname === "/frame") { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); return res.end(`<body style="margin:0;display:flex;gap:16px;padding:12px;background:#888">${[[390, ""], [320, ""], [390, "&empty"]].map(([w, q]) => `<iframe src="/?t=x${q}" style="width:${w}px;height:690px;border:0;border-radius:18px"></iframe>`).join("")}</body>`); }
+  if (url.pathname === "/frame") { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); return res.end(`<body style="margin:0;display:flex;gap:16px;padding:12px;background:#888">${[[390, ""], [320, ""], [390, "&empty"]].map(([w, q]) => `<iframe src="/?t=x${q}${url.searchParams.has("dark") ? "&dark" : ""}" style="width:${w}px;height:690px;border:0;border-radius:18px"></iframe>`).join("")}</body>`); }
   if (url.pathname === "/icon.png" || url.pathname === "/mascot.png") { res.writeHead(200, { "Content-Type": "image/png" }); return res.end(readFileSync(asset(url.pathname === "/icon.png" ? "remote-icon.png" : "remote-mascot.png"))); }
   if (url.pathname === "/api/state") return json(state(empty));
   if (url.pathname === "/api/reply") return json({ text: LONG });
