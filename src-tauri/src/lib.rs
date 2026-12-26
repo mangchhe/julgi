@@ -3,6 +3,7 @@ mod ci;
 mod github;
 mod gitlab;
 mod habits;
+pub mod hold;
 mod jira;
 mod datadog;
 mod lang;
@@ -23,7 +24,6 @@ use std::{
     time::UNIX_EPOCH,
 };
 
-use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use tauri::{
     ipc::{Channel, Response},
     menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
@@ -31,10 +31,12 @@ use tauri::{
     AppHandle, Emitter, Manager, State,
 };
 
+/// 터미널 하나. 터미널은 앱 밖의 지킴이(hold.rs)가 쥐고 있고, 앱은 거기에 붙은 줄만 쥔다
 struct Session {
-    writer: Box<dyn Write + Send>,
-    master: Box<dyn MasterPty + Send>,
-    child: Box<dyn Child + Send + Sync>,
+    link: hold::Link,
+    /// 다시 붙은 직후에는 화면이 보내는 입력을 버린다. 돌려받은 지난 화면 속의 물음(커서 위치 등)에 xterm이 답하는데,
+    /// 그 답이 돌고 있는 프로그램에 글자로 들어간다
+    mute: Option<std::time::Instant>,
 }
 
 #[derive(Default)]
@@ -87,54 +89,67 @@ fn pty_spawn(
             return Err(format!("BUSY:{}", owners_elsewhere(id).1));
         }
     }
-    let pair = native_pty_system()
-        .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
-        .map_err(err)?;
+    // 그 세션을 쥔 지킴이가 살아 있으면(앱만 꺼졌다 켜진 것이다) 새로 띄우지 않고 거기에 다시 붙는다
+    let name = command.as_deref().and_then(session_name).unwrap_or(hold::SHELL).to_owned();
+    if name != hold::SHELL {
+        if let Some(sock) = hold::find(&name) {
+            match hold::attach(&sock) {
+                Ok((mut link, reader)) => {
+                    let _ = link.resize(cols, rows);
+                    // 첫 입력으로 넣으려던 글이 있으면 돌고 있는 세션에 붙여 넣는다. 그냥 붙기만 하면 그 글이 사라진다
+                    if let Some(text) = command.as_deref().and_then(prompt_file).and_then(|path| std::fs::read_to_string(path).ok()) {
+                        let _ = link.write(format!("\x1b[200~{text}\x1b[201~").as_bytes());
+                        let app = app.clone();
+                        thread::spawn(move || {
+                            thread::sleep(std::time::Duration::from_millis(400));
+                            pty_type(&app, id, b"\r");
+                        });
+                    }
+                    log_line(format!("reattach {name}"));
+                    adopt(app, &state, id, link, reader, on_data, true);
+                    return Ok(());
+                }
+                // 다른 Julgi(개발판 등)가 붙어 쓰고 있다
+                Err(why) if why == "BUSY" => return Err("BUSY:Julgi".into()),
+                Err(_) => {}
+            }
+        }
+    }
 
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
     // macOS의 터미널 앱들처럼 /usr/bin/login을 거쳐 셸을 띄운다. 그래야 터미널 안의 프로그램이
     // 보호된 폴더에 접근할 때 권한 확인이 이 앱 이름으로 제대로 뜬다.
     // -f 다시 인증하지 않음, -l 홈으로 옮기지 않음, -p 환경 유지, -q 안내문 생략
     let user = std::env::var("USER").unwrap_or_default();
-    let mut cmd = if cfg!(target_os = "macos") && !user.is_empty() && std::path::Path::new("/usr/bin/login").exists() {
-        let mut cmd = CommandBuilder::new("/usr/bin/login");
-        cmd.args(["-flpq", &user, "/bin/bash", "--noprofile", "--norc", "-p", "-c"]);
-        cmd.args([r#"export SHELL="$1"; shift; exec -l -- "$@""#, "julgi-login", &shell, &shell, "-l"]);
-        cmd
+    let mut argv: Vec<String> = if cfg!(target_os = "macos") && !user.is_empty() && std::path::Path::new("/usr/bin/login").exists() {
+        ["/usr/bin/login", "-flpq", &user, "/bin/bash", "--noprofile", "--norc", "-p", "-c", r#"export SHELL="$1"; shift; exec -l -- "$@""#, "julgi-login", &shell, &shell, "-l"].map(str::to_owned).to_vec()
     } else {
-        let mut cmd = CommandBuilder::new(&shell);
-        cmd.arg("-l");
-        cmd
+        vec![shell.clone(), "-l".into()]
     };
     if let Some(command) = command {
-        cmd.args(["-i", "-c", &command]);
+        argv.extend(["-i".into(), "-c".into(), command]);
     }
     // 사라진 폴더(지운 워크트리 등)의 세션은 Julgi의 기본 폴더에서 연다. 홈에서 열면 Claude Code가 홈을 믿느냐고 묻는다.
     // 대화는 폴더와 상관없이 ID로 이어진다
-    cmd.cwd(cwd.filter(|dir| std::path::Path::new(dir).is_dir()).unwrap_or_else(|| default_dir(fallback_dir)));
-    cmd.env("TERM", "xterm-256color");
-    cmd.env("COLORTERM", "truecolor");
-    cmd.env("TERM_PROGRAM", "Julgi");
-    // 세션의 훅이 이 번호로 ~/.julgi/state/<번호>에 지금 상태를 적는다
-    cmd.env("JULGI_TERM", id.to_string());
-    let _ = std::fs::remove_file(state_dir().join(id.to_string()));
+    let cwd = cwd.filter(|dir| std::path::Path::new(dir).is_dir()).unwrap_or_else(|| default_dir(fallback_dir));
+    // 세션의 훅이 ~/.julgi/state/$JULGI_TERM에 지금 상태를 적는다. 그 이름은 지킴이가 제 이름으로 정한다
+    let mut envs = vec![("TERM", "xterm-256color".to_owned()), ("COLORTERM", "truecolor".to_owned()), ("TERM_PROGRAM", "Julgi".to_owned())];
     if std::env::var("LANG").is_err() {
-        cmd.env("LANG", "en_US.UTF-8");
+        envs.push(("LANG", "en_US.UTF-8".to_owned()));
     }
     // Julgi를 다른 도구 안에서 띄웠을 때 그 도구가 심은 변수가 새 셸로 새지 않게 한다.
     // Claude Code의 것은 늘 지우고, 나머지는 설정(stripEnv)에 적힌 앞머리로 지운다.
     let strip = strip_env.unwrap_or_default();
-    for (key, _) in std::env::vars() {
-        if key.starts_with("CLAUDE") || strip.iter().any(|prefix| !prefix.is_empty() && key.starts_with(prefix.as_str())) {
-            cmd.env_remove(key);
-        }
-    }
+    let gone: Vec<String> = std::env::vars().map(|(key, _)| key).filter(|key| key.starts_with("CLAUDE") || strip.iter().any(|prefix| !prefix.is_empty() && key.starts_with(prefix.as_str()))).collect();
 
-    let child = pair.slave.spawn_command(cmd).map_err(err)?;
-    drop(pair.slave);
-    let mut reader = pair.master.try_clone_reader().map_err(err)?;
-    let writer = pair.master.take_writer().map_err(err)?;
+    let sock = hold::start(&name, cols, rows, &cwd, &argv, &envs, &gone)?;
+    let (link, reader) = hold::attach(&sock)?;
+    adopt(app, &state, id, link, reader, on_data, false);
+    Ok(())
+}
 
+/// 지킴이에 붙은 줄을 이 번호의 터미널로 삼고, 거기서 나오는 출력을 화면으로 보낸다
+fn adopt(app: AppHandle, state: &State<Ptys>, id: u32, link: hold::Link, mut reader: std::os::unix::net::UnixStream, on_data: Channel<Response>, again: bool) {
     thread::spawn(move || {
         let mut buf = [0u8; 16384];
         loop {
@@ -153,34 +168,49 @@ fn pty_spawn(
             }
         }
     });
-
-    state
-        .0
-        .lock()
-        .unwrap()
-        .insert(id, Session { writer, master: pair.master, child });
+    state.0.lock().unwrap().insert(id, Session { link, mute: again.then(|| std::time::Instant::now() + std::time::Duration::from_secs(2)) });
     remote::sized(id);
-    Ok(())
+}
+
+/// 명령이 이어 열거나 새로 여는 세션의 ID. 지킴이의 이름이 된다. 갈라 여는 것(--fork-session)은 새 세션이라 없다
+fn session_name(command: &str) -> Option<&str> {
+    if command.contains("--fork-session") {
+        return None;
+    }
+    let mut words = command.split_whitespace();
+    while let Some(word) = words.next() {
+        if matches!(word, "--resume" | "-r" | "--session-id") {
+            return words.next().filter(|id| id.len() == 36 && id.matches('-').count() == 4);
+        }
+    }
+    None
+}
+
+/// 명령 끝에 첫 입력으로 붙인 글 파일: `… "$(cat '<경로>')"`
+fn prompt_file(command: &str) -> Option<&str> {
+    command.strip_suffix("')\"")?.rsplit_once("\"$(cat '").map(|(_, path)| path)
 }
 
 /// 폰이 터미널을 보는 동안 그 크기를 폰에 맞추고, 다 보면 맥 크기로 되돌린다 (remote.rs)
 pub(crate) fn pty_size(app: &AppHandle, id: u32, cols: u16, rows: u16) {
-    if let Some(session) = app.state::<Ptys>().0.lock().unwrap().get(&id) {
-        let _ = session.master.resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 });
+    if let Some(session) = app.state::<Ptys>().0.lock().unwrap().get_mut(&id) {
+        let _ = session.link.resize(cols, rows);
     }
 }
 
 /// 폰에서 누른 키를 터미널에 넣는다 (remote.rs)
 pub(crate) fn pty_type(app: &AppHandle, id: u32, data: &[u8]) -> bool {
-    app.state::<Ptys>().0.lock().unwrap().get_mut(&id).is_some_and(|session| session.writer.write_all(data).and_then(|_| session.writer.flush()).is_ok())
+    app.state::<Ptys>().0.lock().unwrap().get_mut(&id).is_some_and(|session| session.link.write(data).is_ok())
 }
 
 #[tauri::command]
 fn pty_write(state: State<Ptys>, id: u32, data: String) -> Result<(), String> {
     let mut map = state.0.lock().unwrap();
     let session = map.get_mut(&id).ok_or_else(|| say("세션 없음", "No such session"))?;
-    session.writer.write_all(data.as_bytes()).map_err(err)?;
-    session.writer.flush().map_err(err)
+    if session.mute.is_some_and(|until| std::time::Instant::now() < until) {
+        return Ok(());
+    }
+    session.link.write(data.as_bytes()).map_err(err)
 }
 
 #[tauri::command]
@@ -189,21 +219,18 @@ fn pty_resize(state: State<Ptys>, id: u32, cols: u16, rows: u16) -> Result<(), S
     if !remote::sized(id) {
         return Ok(());
     }
-    let map = state.0.lock().unwrap();
-    let session = map.get(&id).ok_or_else(|| say("세션 없음", "No such session"))?;
-    session
-        .master
-        .resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
-        .map_err(err)
+    let mut map = state.0.lock().unwrap();
+    let session = map.get_mut(&id).ok_or_else(|| say("세션 없음", "No such session"))?;
+    session.link.resize(cols, rows).map_err(err)
 }
 
 #[tauri::command]
 fn pty_kill(state: State<Ptys>, id: u32) {
     if let Some(mut session) = state.0.lock().unwrap().remove(&id) {
-        let _ = session.child.kill();
+        session.link.kill();
+        let _ = std::fs::remove_file(state_dir().join(&session.link.stem));
     }
     remote::gone(id);
-    let _ = std::fs::remove_file(state_dir().join(id.to_string()));
 }
 
 /// 살아 있는 터미널마다 훅이 적어 둔 상태와 그 시각. 훅이 없는 터미널(셸)은 빠진다.
@@ -211,7 +238,7 @@ fn pty_kill(state: State<Ptys>, id: u32) {
 /// 그리고 그 안의 claude가 지금 쓰는 세션과 그것이 뜬 때, 하는 일
 #[tauri::command(async)]
 fn term_load(state: State<Ptys>) -> HashMap<u32, (u64, f32, Option<(String, u64, String)>)> {
-    let roots: Vec<(u32, u32)> = state.0.lock().unwrap().iter().filter_map(|(id, s)| Some((*id, s.child.process_id()?))).collect();
+    let roots: Vec<(u32, u32)> = state.0.lock().unwrap().iter().map(|(id, s)| (*id, s.link.pid)).collect();
     let Ok(out) = std::process::Command::new("ps").args(["-axo", "pid=,ppid=,rss=,pcpu="]).output() else { return HashMap::new() };
     // pid → (부모, 메모리, CPU)
     let mut rows: HashMap<u32, (u32, u64, f32)> = HashMap::new();
@@ -263,8 +290,8 @@ fn footprint_kb(_pid: u32) -> Option<u64> {
 #[tauri::command]
 fn term_states(state: State<Ptys>) -> HashMap<u32, (String, u64)> {
     let mut out = HashMap::new();
-    for id in state.0.lock().unwrap().keys() {
-        let path = state_dir().join(id.to_string());
+    for (id, session) in state.0.lock().unwrap().iter() {
+        let path = state_dir().join(&session.link.stem);
         let Ok(text) = std::fs::read_to_string(&path) else { continue };
         let since = std::fs::metadata(&path)
             .and_then(|m| m.modified())
@@ -804,9 +831,25 @@ fn config_load() -> Option<String> {
     std::fs::read_to_string(data_dir().join("config.json")).ok()
 }
 
+/// 내가 끈 것이다. 세션들도 같이 끝낸다. 앱이 죽거나 새 빌드로 바뀔 때는 여기를 지나지 않아 세션이 뒤에서 계속 돈다
 #[tauri::command]
 fn app_exit(app: AppHandle) {
+    for session in app.state::<Ptys>().0.lock().unwrap().values_mut() {
+        session.link.kill();
+    }
     app.exit(0);
+}
+
+/// 앱이 꺼져 있는 동안에도 지킴이가 쥐고 돌린 세션들의 ID
+#[tauri::command]
+fn held_sessions() -> Vec<String> {
+    hold::alive().into_iter().map(|(name, _)| name).filter(|name| name != hold::SHELL).collect()
+}
+
+/// 열려 있는 세션(ids)의 것이 아닌데 아무도 붙어 있지 않은 터미널을 끝낸다. 켤 때 한 번 부른다
+#[tauri::command(async)]
+fn hold_keep(ids: Vec<String>) {
+    hold::keep(&ids);
 }
 
 /// 껐다가 바로 다시 켠다. 언어처럼 켤 때 정해지는 설정을 바꿨을 때 쓴다. 열려 있던 세션은 켜지면서 이어진다
@@ -830,11 +873,11 @@ fn watch_waiting(app: AppHandle) {
         let mut shown = usize::MAX;
         loop {
             thread::sleep(std::time::Duration::from_secs(2));
-            let ids: Vec<u32> = app.state::<Ptys>().0.lock().unwrap().keys().copied().collect();
-            let waiting = ids
+            let stems: Vec<String> = app.state::<Ptys>().0.lock().unwrap().values().map(|s| s.link.stem.clone()).collect();
+            let waiting = stems
                 .iter()
-                .filter(|id| {
-                    std::fs::read_to_string(state_dir().join(id.to_string()))
+                .filter(|stem| {
+                    std::fs::read_to_string(state_dir().join(stem))
                         .is_ok_and(|state| matches!(state.trim(), "wait" | "ask"))
                 })
                 .count();
@@ -901,6 +944,14 @@ fn clipboard_paste() -> Result<String, String> {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// 지킴이로 뜬 것이면(`julgi --hold …`) 앱 대신 지킴이 일을 하고 끝난다
+pub fn hold_main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).is_some_and(|a| a == "--hold") {
+        hold::main(&args[2..]);
+    }
+}
+
 pub fn run() {
     let _ = std::fs::create_dir_all(state_dir());
     lang::init(config_load());
@@ -1009,7 +1060,7 @@ pub fn run() {
         })
         .manage(Ptys::default())
         .invoke_handler(tauri::generate_handler![lang::set_lang, pty_spawn, pty_write, pty_resize, pty_kill, clipboard_paste, dictate, term_states, log_line, env_flag, home_dir, layout_load, layout_save, handoff_write, config_load, sessions_elsewhere,
-            session_kill_elsewhere, app_exit, app_restart, sql_ledgers, data_read, data_write, data_append, data_remove, brain_load, notify, set_hotkey, repo_peek, repo_refs, repo_sync, git_siblings, route_ask, memory_load, inbox_take, default_dir, dirs_exist, path_find, path_open_with, file_read, project_make, ledger::last_reply, ledger::reply_after, ledger::sessions_with, ledger::recent_replies, ledger::last_exchange, ledger::agents_running, ledger::session_moved, ledger::turn_tools, ledger::session_workdir, ledger::ledger_scan, remote::remote_start, remote::remote_stop, remote::remote_publish, remote::remote_reclaim, remote::spaces_find, usage::claude_usage, usage::codex_usage, usage::accounts, usage::claude_models, datadog::dd_connect, datadog::dd_disconnect, datadog::dd_alerts, jira::jira_connect, jira::jira_disconnect, jira::jira_me, jira::jira_search, jira::jira_mine, jira::jira_sprint, jira::jira_projects, jira::jira_statuses, jira::jira_view, jira::jira_image, ci::ci_runs, ci::ci_jobs, ci::ci_log, argo::argo_status, argo::argo_logout, argo::argo_apps, argo::argo_app, argo::argo_reach, argo::argo_trail, jira::jira_transitions, jira::jira_transition, jira::jira_comment, tokens::token_usage, github::gh_status, github::glab_status, github::pr_view, github::pr_diff, github::pr_comments, github::repo_slug, github::pr_status, github::pr_review_requests, github::pr_mine, github::pr_list, github::pr_comment, github::pr_line_comment, github::pr_reply, github::pr_review, github::pr_merge, github::pr_close, github::pr_reopen, term_load, habits::habits, habits::corrections, skills::skill_usage, skills::skills_list, skills::skill_apply, skills::skill_retire, work::worktree_add, work::worktree_drop, work::repo_changes, work::repo_stat, work::repo_has, work::repo_snapshot, work::repo_diff, work::repo_moved, work::repo_key, work::repo_state, work::repo_mrs, work::repo_commits, work::commit_message])
+            session_kill_elsewhere, app_exit, held_sessions, hold_keep, app_restart, sql_ledgers, data_read, data_write, data_append, data_remove, brain_load, notify, set_hotkey, repo_peek, repo_refs, repo_sync, git_siblings, route_ask, memory_load, inbox_take, default_dir, dirs_exist, path_find, path_open_with, file_read, project_make, ledger::last_reply, ledger::reply_after, ledger::sessions_with, ledger::recent_replies, ledger::last_exchange, ledger::agents_running, ledger::session_moved, ledger::turn_tools, ledger::session_workdir, ledger::ledger_scan, remote::remote_start, remote::remote_stop, remote::remote_publish, remote::remote_reclaim, remote::spaces_find, usage::claude_usage, usage::codex_usage, usage::accounts, usage::claude_models, datadog::dd_connect, datadog::dd_disconnect, datadog::dd_alerts, jira::jira_connect, jira::jira_disconnect, jira::jira_me, jira::jira_search, jira::jira_mine, jira::jira_sprint, jira::jira_projects, jira::jira_statuses, jira::jira_view, jira::jira_image, ci::ci_runs, ci::ci_jobs, ci::ci_log, argo::argo_status, argo::argo_logout, argo::argo_apps, argo::argo_app, argo::argo_reach, argo::argo_trail, jira::jira_transitions, jira::jira_transition, jira::jira_comment, tokens::token_usage, github::gh_status, github::glab_status, github::pr_view, github::pr_diff, github::pr_comments, github::repo_slug, github::pr_status, github::pr_review_requests, github::pr_mine, github::pr_list, github::pr_comment, github::pr_line_comment, github::pr_reply, github::pr_review, github::pr_merge, github::pr_close, github::pr_reopen, term_load, habits::habits, habits::corrections, skills::skill_usage, skills::skills_list, skills::skill_apply, skills::skill_retire, work::worktree_add, work::worktree_drop, work::repo_changes, work::repo_stat, work::repo_has, work::repo_snapshot, work::repo_diff, work::repo_moved, work::repo_key, work::repo_state, work::repo_mrs, work::repo_commits, work::commit_message])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|app, event| {

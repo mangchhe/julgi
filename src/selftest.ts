@@ -200,6 +200,20 @@ export async function selftest(actions: Actions, live: Live) {
     await sendTest(actions, live);
     return void log("done", "ok");
   }
+  // 터미널이 앱보다 오래 사는지: 한 번 띄워 두고 앱을 죽인 뒤, 다시 띄워 같은 프로세스에 붙는지 본다.
+  // 두 번 다 같은 pid가 한 줄만 나와야 한다(새로 띄웠으면 pid가 다르고, 명령이 다시 돌았으면 두 줄이다)
+  if (await invoke<boolean>("env_flag", { name: "JULGI_SELFTEST_HOLD" })) {
+    // 켤 때마다 다른 열쇠를 쓴다. 같은 열쇠면 지난번 배치를 되살리며 그 자리에 셸이 먼저 뜬다
+    const key = "c:selftest-hold-" + Date.now();
+    // 세션 ID가 있는 명령이어야 지킴이가 그 이름으로 남는다
+    actions.current!.openTerm({ key, label: "점검", cwd: "/tmp" }, "echo --session-id 22222222-2222-4222-8222-222222222222 > /dev/null; echo HOLD_PID=$$; printf wait > ~/.julgi/state/$JULGI_TERM; cat");
+    await wait(3000);
+    await log("hold text", terms.text(key).replace(/\n+/g, " | "));
+    await log("hold state", live.current!.states[key] ?? "없음");
+    await log("held", await invoke("held_sessions"));
+    if (await invoke<boolean>("env_flag", { name: "JULGI_SELFTEST_HOLD_END" })) actions.current!.close(key);
+    return void log("done", "ok");
+  }
   if (await invoke<boolean>("env_flag", { name: "JULGI_SELFTEST_HANDOFF" })) {
     await handoffTest(actions, live);
     return void log("done", "ok");

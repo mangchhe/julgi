@@ -341,5 +341,5 @@ export default {
   "알림 소리": "Notification sound",
   "세션이 내 차례가 되어 알릴 때 소리를 낸다. PR, 티켓, CI 알림은 소리 없이 온다": "Play a sound when a session becomes my turn. PR, ticket and CI notifications stay silent",
   "다시 켜면 이어 가기": "Continue after a restart",
-  "Julgi가 꺼질 때(업데이트 설치, 끄기) 일하던 세션은 하던 일이 끊긴다. 30분 안에 다시 켜면 그 세션들에게 \"멈춘 곳부터 이어서 해 줘\"를 보낸다. 이어 간 것은 ⌘Y에 남는다": "When Julgi quits (an update install, or quitting), sessions that were working are cut off. If it is opened again within 30 minutes, those sessions are told to continue from where they stopped. Each one is listed in ⌘Y",
+  "Julgi가 죽거나 새 빌드로 바뀔 때는 세션이 뒤에서 계속 돌고, 다시 켜면 그대로 붙는다. 내가 Julgi를 끄거나(⌘Q) 컴퓨터가 꺼지면 일하던 세션이 끊기는데, 30분 안에 다시 켜면 그 세션들에게 \"멈춘 곳부터 이어서 해 줘\"를 보낸다. 이어 간 것은 ⌘Y에 남는다": "When Julgi crashes or is replaced by a new build, sessions keep running in the background and it attaches to them again when opened. When you quit Julgi (⌘Q) or the computer shuts down, working sessions are cut off; if Julgi is opened again within 30 minutes, those sessions are told to continue from where they stopped. Each one is listed in ⌘Y",
 } as Record<string, string>;

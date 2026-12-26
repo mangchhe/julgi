@@ -4413,12 +4413,17 @@ export default function App() {
       }
       // 대화가 한 번도 없었던 세션은 이어 열 수 없으니 뺀다
       const list = (saved.open ?? []).filter((o) => !o.sessionId || (known.has(o.sessionId) && !finished.has(o.sessionId)));
-      // Julgi가 꺼질 때(업데이트 설치, 끄기) 일하던 세션은 하던 일이 끊겼다. 꺼진 지 30분이 안 됐으면 이어 가라는 말을 첫 입력으로 넣어 띄운다.
+      // 내가 Julgi를 껐거나 컴퓨터가 꺼져서 일하던 세션이 끊겼으면, 꺼진 지 30분이 안 됐을 때 이어 가라는 말을 첫 입력으로 넣어 띄운다.
       // 꺼진 때는 따로 적지 않고 세션의 대화 기록이 마지막으로 쓰인 때로 본다(일하던 세션은 꺼지는 순간까지 쓴다)
+      // 앱이 죽거나 새 빌드로 바뀐 동안에도 뒤에서 돌던 세션들. 끊기지 않았으니 이어 가라고 할 것 없이 다시 붙기만 한다.
+      // 열려 있지 않은 세션의 것이나 지난번의 셸처럼 주인 없이 남은 터미널은 끝낸다
+      const held = new Set((await invoke<string[] | null>("held_sessions").catch(() => null)) ?? []);
+      // 자체 점검(JULGI_SELFTEST_HOLD)이 남겨 둔 터미널은 열린 세션이 아니라서, 그때는 치우지 않는다
+      if (!(await invoke<boolean>("env_flag", { name: "JULGI_SELFTEST_HOLD" }).catch(() => false))) void invoke("hold_keep", { ids: list.flatMap((o) => (o.sessionId ? [o.sessionId] : [])) }).catch(() => {});
       let cut: string[] = [];
       try {
         const recent = Date.now() / 1000 - 1800;
-        if (config.restartResume) cut = (JSON.parse(runningText ?? "[]") as string[]).filter((id) => (ledger.sessions.find((x) => x.id === id)?.mtime ?? 0) > recent);
+        if (config.restartResume) cut = (JSON.parse(runningText ?? "[]") as string[]).filter((id) => !held.has(id) && (ledger.sessions.find((x) => x.id === id)?.mtime ?? 0) > recent);
       } catch {
         // 없거나 깨졌으면 이어 갈 것이 없다
       }
@@ -4427,6 +4432,8 @@ export default function App() {
       for (const o of list) {
         const file = o.sessionId && prompts.get(o.sessionId);
         terms.create({ key: o.key, cwd: o.cwd, command: file ? withPrompt(resumeCommand(o.sessionId!), file) : o.sessionId ? resumeCommand(o.sessionId) : undefined });
+        // 뒤에서 돌던 세션은 칸에 안 보여도 바로 붙는다. 붙어야 지금 상태(일하는 중, 내 차례)를 안다
+        if (o.sessionId && held.has(o.sessionId)) terms.wake(o.key);
         if (file) {
           terms.wake(o.key);
           record("이어 감", tr`"${(ledger.sessions.find((x) => x.id === o.sessionId)?.title ?? "").slice(0, 40)}": Julgi가 다시 켜져서 하던 일을 이어 가게 했다`, o.sessionId); // i18n-ok

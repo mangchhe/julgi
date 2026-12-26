@@ -87,11 +87,17 @@ else
 fi
 
 if [ "$open_after" -eq 1 ]; then
-  # Sessions are reopened on start, but a session that was mid-answer stops there.
-  pkill -x julgi 2>/dev/null || true
+  # Stop only the app. The helpers that hold the terminals (julgi --hold …) keep running,
+  # so sessions go on working and the new build attaches to them when it starts.
+  for pid in $(pgrep -x julgi 2>/dev/null); do
+    case "$(ps -o args= -p "$pid" 2>/dev/null)" in
+      *" --hold "*) ;;
+      *) kill "$pid" 2>/dev/null || true ;;
+    esac
+  done
   sleep 1
   open "$DEST/Julgi.app"
   echo "Julgi restarted."
 else
-  echo "Done. Quit Julgi (⌘Q) and open it again to use the new build."
+  echo "Done. Quit Julgi (⌘Q) and open it again to use the new build. Quitting ends working sessions; install with --open to keep them running."
 fi
