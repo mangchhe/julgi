@@ -752,6 +752,27 @@ fn file_read(path: String) -> Result<String, String> {
     String::from_utf8(std::fs::read(&path).map_err(|e| e.to_string())?).map_err(|_| "not text".into())
 }
 
+/// 그림 파일을 화면에 바로 넣을 수 있는 주소(data:)로 읽는다. 세션이 만든 스크린샷이나 그림을 Julgi 안에서 본다.
+/// 확장자로 그림인지 가리고 8MB까지만 읽는다
+#[tauri::command(async)]
+fn file_image(path: String) -> Result<String, String> {
+    use base64::Engine;
+    let ext = std::path::Path::new(&path).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let mime = match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        _ => return Err("not an image".into()),
+    };
+    let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
+    if !meta.is_file() || meta.len() > 8_000_000 {
+        return Err("not a small file".into());
+    }
+    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(std::fs::read(&path).map_err(|e| e.to_string())?)))
+}
+
 /// 파일을 정해 둔 앱(편집기)으로 연다. `open -a <앱> <경로>`. 그 앱이 없으면 false를 돌려주고, 부른 쪽이 기본 앱으로 연다.
 #[tauri::command]
 fn path_open_with(path: String, app: String) -> bool {
@@ -1087,7 +1108,7 @@ pub fn run() {
         })
         .manage(Ptys::default())
         .invoke_handler(tauri::generate_handler![lang::set_lang, pty_spawn, pty_write, pty_resize, pty_kill, clipboard_paste, dictate, term_states, log_line, env_flag, home_dir, layout_load, layout_save, handoff_write, config_load, sessions_elsewhere,
-            session_kill_elsewhere, app_exit, held_sessions, hold_keep, app_restart, sql_ledgers, data_read, data_write, data_append, data_remove, brain_load, notify, notify_run, tray_count, set_hotkey, repo_peek, repo_refs, repo_sync, git_siblings, route_ask, memory_load, inbox_take, default_dir, dirs_exist, path_find, path_open_with, file_read, project_make, ledger::last_reply, ledger::reply_after, ledger::sessions_with, ledger::sessions_said, ledger::recent_replies, ledger::last_exchange, ledger::agents_running, ledger::session_moved, ledger::turn_tools, ledger::session_workdir, ledger::ledger_scan, remote::remote_start, remote::remote_stop, remote::remote_publish, remote::remote_reclaim, remote::spaces_find, usage::claude_usage, usage::codex_usage, usage::accounts, usage::claude_models, datadog::dd_connect, datadog::dd_disconnect, datadog::dd_alerts, jira::jira_connect, jira::jira_disconnect, jira::jira_me, jira::jira_search, jira::jira_mine, jira::jira_sprint, jira::jira_projects, jira::jira_statuses, jira::jira_view, jira::jira_image, ci::ci_runs, ci::ci_jobs, ci::ci_log, argo::argo_status, argo::argo_logout, argo::argo_apps, argo::argo_app, argo::argo_reach, argo::argo_trail, jira::jira_transitions, jira::jira_transition, jira::jira_comment, tokens::token_usage, github::gh_status, github::glab_status, github::pr_view, github::pr_diff, github::pr_comments, github::repo_slug, github::pr_status, github::pr_review_requests, github::pr_mine, github::pr_list, github::pr_comment, github::pr_line_comment, github::pr_reply, github::pr_review, github::pr_merge, github::pr_close, github::pr_reopen, term_load, habits::habits, habits::corrections, skills::skill_usage, skills::skills_list, skills::skill_apply, skills::skill_retire, work::worktree_add, work::worktree_drop, work::repo_changes, work::repo_stat, work::repo_has, work::repo_snapshot, work::repo_undo, work::repo_diff, work::repo_moved, work::repo_key, work::repo_state, work::repo_mrs, work::repo_commits, work::commit_message])
+            session_kill_elsewhere, app_exit, held_sessions, hold_keep, app_restart, sql_ledgers, data_read, data_write, data_append, data_remove, brain_load, notify, notify_run, tray_count, set_hotkey, repo_peek, repo_refs, repo_sync, git_siblings, route_ask, memory_load, inbox_take, default_dir, dirs_exist, path_find, path_open_with, file_read, file_image, project_make, ledger::last_reply, ledger::reply_after, ledger::sessions_with, ledger::sessions_said, ledger::recent_replies, ledger::last_exchange, ledger::agents_running, ledger::session_moved, ledger::turn_tools, ledger::session_workdir, ledger::ledger_scan, remote::remote_start, remote::remote_stop, remote::remote_publish, remote::remote_reclaim, remote::spaces_find, usage::claude_usage, usage::codex_usage, usage::accounts, usage::claude_models, datadog::dd_connect, datadog::dd_disconnect, datadog::dd_alerts, jira::jira_connect, jira::jira_disconnect, jira::jira_me, jira::jira_search, jira::jira_mine, jira::jira_sprint, jira::jira_projects, jira::jira_statuses, jira::jira_view, jira::jira_image, ci::ci_runs, ci::ci_jobs, ci::ci_log, argo::argo_status, argo::argo_logout, argo::argo_apps, argo::argo_app, argo::argo_reach, argo::argo_trail, jira::jira_transitions, jira::jira_transition, jira::jira_comment, tokens::token_usage, github::gh_status, github::glab_status, github::pr_view, github::pr_diff, github::pr_comments, github::repo_slug, github::pr_status, github::pr_review_requests, github::pr_mine, github::pr_list, github::pr_comment, github::pr_line_comment, github::pr_reply, github::pr_review, github::pr_merge, github::pr_close, github::pr_reopen, term_load, habits::habits, habits::corrections, skills::skill_usage, skills::skills_list, skills::skill_apply, skills::skill_retire, work::worktree_add, work::worktree_drop, work::repo_changes, work::repo_stat, work::repo_has, work::repo_snapshot, work::repo_undo, work::repo_diff, work::repo_moved, work::repo_key, work::repo_state, work::repo_mrs, work::repo_commits, work::commit_message])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|app, event| {

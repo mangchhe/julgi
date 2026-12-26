@@ -24,11 +24,16 @@ export async function openOutside(path: string) {
  */
 export default function FileView({ target, onClose }: { target: FileTarget; onClose: () => void }) {
   const [text, setText] = useState<string>();
+  // 그림 파일은 글로 읽지 않고 그림으로 보여 준다
+  const isImage = /\.(png|jpe?g|gif|webp|svg)$/i.test(target.path);
+  const [image, setImage] = useState<string>();
   const box = useRef<HTMLDivElement>(null);
   const isMd = /\.(md|markdown)$/i.test(target.path);
   const [raw, setRaw] = useState(!isMd || !!target.line);
   useEffect(() => {
-    void invoke<string>("file_read", { path: target.path }).then(setText, () => (void openOutside(target.path), onClose()));
+    const outside = () => (void openOutside(target.path), onClose());
+    if (isImage) void invoke<string>("file_image", { path: target.path }).then(setImage, outside);
+    else void invoke<string>("file_read", { path: target.path }).then(setText, outside);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target.path]);
   useEffect(() => {
@@ -68,7 +73,9 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
           </button>
         </div>
         <div className="fv-body">
-          {text === undefined ? (
+          {isImage ? (
+            image ? <img className="fv-image" src={image} alt={target.path.split("/").pop()} /> : <small className="fv-wait">{tr`읽는 중`}</small>
+          ) : text === undefined ? (
             <small className="fv-wait">{tr`읽는 중`}</small>
           ) : raw ? (
             <div className="fv-code">

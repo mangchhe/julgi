@@ -785,6 +785,9 @@ body.dragging .pane-body { pointer-events: none; }
 .status-row small { color: var(--muted); }
 .status-num { text-align: right; font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--muted); }
 .toast { bottom: 44px; }
+/* 오른쪽 아래의 물음 막대(.offer)와 같은 높이라 좁은 창에서 글이 겹친다. 막대가 떠 있으면 그 위로 올린다. 긴 글은 창 밖으로 나가지 않게 접는다 */
+.toast { max-width: min(720px, 90vw); }
+#root:has(.offer) .toast, body:has(.offer) .toast { bottom: 104px; }
 
 /* 왼쪽 목록을 좁혔을 때. 줄 높이가 들쭉날쭉해지지 않게 글을 줄이고 한 줄에 가둔다 */
 .side { container-type: inline-size; container-name: side; }
@@ -1166,6 +1169,13 @@ body.dragging .pane-body { pointer-events: none; }
 .pane-right > span.tok.hot { color: var(--wait); font-weight: 600; }
 .pane-right > span.tok.model { color: var(--muted); font-weight: 400; }
 .pane-right > span.tok.model.odd { color: var(--accent); font-weight: 600; }
+/* 칸이 좁으면 오른쪽 표시가 칸 밖으로 잘린다. 덜 급한 것부터 감춘다: 티켓·배포 소식 → 모델과 레포·브랜치(한두 글자로 잘려 남느니 감춘다) → 크기. 상태는 늘 남긴다. 감춘 것은 왼쪽 목록에 있다 */
+.pane-head { container-type: inline-size; }
+/* 칸 번호는 줄어들지 않는다. 좁은 칸에서 숫자가 반쯤 잘려 점처럼 보였다 */
+.pane-head > .slot { flex: none; overflow: visible; }
+@container (max-width: 560px) { .pane-right .tk-note, .pane-right .dp-line { display: none; } }
+@container (max-width: 420px) { .pane-right > span.tok.model, .pane-head > span:not(.pane-right):not(.dot):not(.slot) { display: none; } }
+@container (max-width: 330px) { .pane-right > span.tok { display: none; } }
 .odd-model { color: var(--accent); }
 .pane-right .pin { font-size: 11.5px; }
 
@@ -1569,6 +1579,9 @@ body.dragging .pane-body { pointer-events: none; }
 .fv-head button:hover { color: var(--ink); }
 .fv-body { flex: 1; min-height: 0; overflow: auto; background: var(--bg); -webkit-user-select: text; user-select: text; }
 .fv-wait { display: block; padding: 16px; color: var(--muted); }
+/* 그림은 창 안에 다 들어오게 줄이고 가운데에 둔다. 작은 그림은 키우지 않는다 */
+.fv-body:has(.fv-image) { display: grid; place-items: center; padding: 16px; box-sizing: border-box; }
+.fv-image { display: block; max-width: 100%; max-height: 100%; margin: auto; object-fit: contain; border-radius: 6px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .fv-code { font-family: ui-monospace, Menlo, "Apple SD Gothic Neo", monospace; font-size: 12.5px; line-height: 1.55; padding: 10px 0; min-width: max-content; }
 .fv-code > div { display: flex; padding-right: 16px; }
 .fv-code > div.hit { background: var(--accent-soft); }

@@ -135,6 +135,9 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
     // 답 하나 되돌리기: 되돌리기 전 상태를 찍은 커밋을 돌려준다
     case "repo_undo":
       return "5ca1ab1e0000000000";
+    // 그림 보기: 작은 SVG 하나를 돌려준다
+    case "file_image":
+      return "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#1f6fb5"/><circle cx="320" cy="180" r="90" fill="#f2a65a"/></svg>');
     case "data_append":
       if (flags.has("sql") && String(args.name).startsWith("sql-")) sqlMock.push(String(args.line));
       return null;

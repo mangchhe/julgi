@@ -103,12 +103,15 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
   const lastTop = useRef<Record<string, number>>({});
   useLayoutEffect(() => {
     const next: Record<string, number> = {};
+    const moves: [HTMLElement, number][] = [];
     for (const el of listEl.current?.querySelectorAll<HTMLElement>("[data-k]") ?? []) {
       const k = el.dataset.k!;
       next[k] = el.offsetTop;
       const dy = (lastTop.current[k] ?? el.offsetTop) - el.offsetTop;
-      if (dy) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 180, easing: "ease-out" });
+      if (dy) moves.push([el, dy]);
     }
+    // 한두 줄이 자리를 바꿀 때만 미끄러뜨린다. 목록이 통째로 다시 짜일 때(켠 직후, 묶음을 펴고 접을 때)는 줄들이 서로 겹쳐 지나가며 글자가 포개진다
+    if (moves.length <= 3) for (const [el, dy] of moves) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 180, easing: "ease-out" });
     lastTop.current = next;
   });
   // 초점이 다른 칸이나 레포로 가면(⌘1–9, ⌃1–9, ⌘[ ]) 목록도 그 줄이 보이게 따라간다. 칸이 비었으면 그 레포 묶음의 제목으로
