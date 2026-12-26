@@ -628,6 +628,12 @@ body.dragging .pane-body { pointer-events: none; }
 /* 이력의 커밋 줄: 한 줄에 제목이 먼저, 그 뒤에 꼭 필요한 이름표와 시각 */
 .rv-main { grid-template-columns: minmax(170px, 250px) minmax(0, 1fr) minmax(250px, 340px); }
 .rv-main.no-hist { grid-template-columns: minmax(170px, 250px) minmax(0, 1fr); }
+/* 칸이 좁으면 파일 목록과 이력 칸이 폭을 다 가져가 정작 코드가 안 보인다. 그때는 이력 칸을 접고 파일 목록을 줄여 코드에 폭을 준다(←→로는 여전히 이력을 오간다) */
+.rv { container: rv / inline-size; }
+@container rv (max-width: 780px) {
+  .rv-main, .rv-main.no-hist { grid-template-columns: minmax(120px, 190px) minmax(0, 1fr); }
+  .rv-hist { display: none; }
+}
 .rv-commit { display: flex; gap: 6px; height: 28px; border-radius: 0; padding: 0 6px 0 0; }
 .rv-commit .rv-c-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv-commit.merge .rv-c-text { color: var(--muted); }
