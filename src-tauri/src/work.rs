@@ -559,12 +559,7 @@ pub fn file_write(path: String, text: String, was: String) -> Result<(), String>
 /// 중간 폴더가 없으면 같이 만든다. 돌려주는 값은 만든 파일의 경로
 #[tauri::command(async)]
 pub fn file_create(root: String, rel: String) -> Result<String, String> {
-    let rel = rel.trim();
-    let bad = rel.is_empty() || rel.starts_with('/') || rel.ends_with('/') || rel.split('/').any(|part| part.is_empty() || part == "." || part == "..");
-    if bad || !std::path::Path::new(&root).is_dir() {
-        return Err(say("쓸 수 없는 경로다", "This path cannot be used"));
-    }
-    let path = std::path::Path::new(&root).join(rel);
+    let path = inside(&root, &rel)?;
     if path.exists() {
         return Err(say("이미 있는 파일이다", "The file already exists"));
     }
@@ -573,6 +568,56 @@ pub fn file_create(root: String, rel: String) -> Result<String, String> {
     }
     std::fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|e| e.to_string())?;
     Ok(path.to_string_lossy().into_owned())
+}
+
+/// root 아래의 상대 경로를 진짜 경로로. 위로 올라가는 ..과 절대 경로는 안 받는다
+fn inside(root: &str, rel: &str) -> Result<std::path::PathBuf, String> {
+    let rel = rel.trim();
+    let bad = rel.is_empty() || rel.starts_with('/') || rel.ends_with('/') || rel.split('/').any(|part| part.is_empty() || part == "." || part == "..");
+    if bad || !std::path::Path::new(root).is_dir() {
+        return Err(say("쓸 수 없는 경로다", "This path cannot be used"));
+    }
+    Ok(std::path::Path::new(root).join(rel))
+}
+
+/// 폴더 창에서 파일의 이름을 바꾸거나 옮긴다. 둘 다 root 아래의 상대 경로다. 옮길 자리에 이미 있으면 안 한다
+#[tauri::command(async)]
+pub fn file_move(root: String, from: String, to: String) -> Result<String, String> {
+    let (old, new) = (inside(&root, &from)?, inside(&root, &to)?);
+    if !old.is_file() {
+        return Err(say("파일이 없다", "No such file"));
+    }
+    if new.exists() {
+        return Err(say("이미 있는 파일이다", "The file already exists"));
+    }
+    if let Some(dir) = new.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    std::fs::rename(&old, &new).map_err(|e| e.to_string())?;
+    Ok(new.to_string_lossy().into_owned())
+}
+
+/// 폴더 창에서 파일을 휴지통으로 보낸다. 지우지 않으니 Finder의 휴지통에서 되찾을 수 있다. 돌려주는 값은 휴지통 안의 경로
+/// ponytail: 같은 디스크 안에서 옮기기만 한다. 다른 디스크의 파일은 오류가 난다(그때는 Finder에서 지운다)
+#[tauri::command(async)]
+pub fn file_trash(root: String, rel: String) -> Result<String, String> {
+    trash_into(&std::path::Path::new(&std::env::var("HOME").unwrap_or_default()).join(".Trash"), &root, &rel)
+}
+
+fn trash_into(bin: &std::path::Path, root: &str, rel: &str) -> Result<String, String> {
+    let path = inside(root, rel)?;
+    if !path.is_file() {
+        return Err(say("파일이 없다", "No such file"));
+    }
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut to = bin.join(&name);
+    if to.exists() {
+        // 휴지통에 같은 이름이 있으면 덮지 않고 시각을 붙인다
+        let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+        to = bin.join(format!("{ms} {name}"));
+    }
+    std::fs::rename(&path, &to).map_err(|e| e.to_string())?;
+    Ok(to.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]
@@ -610,6 +655,20 @@ mod files_tests {
         for bad in ["../out.ts", "/tmp/x", "src//x", "src/", ""] {
             assert!(file_create(path.clone(), bad.into()).is_err(), "{bad}");
         }
+        // 이름 바꾸기: 있는 자리로는 안 옮기고 레포 밖으로도 안 나간다
+        let moved = file_move(path.clone(), "src/new/b.ts".into(), "src/moved/c.ts".into()).unwrap();
+        assert!(std::path::Path::new(&moved).is_file() && !dir.join("src/new/b.ts").exists());
+        assert!(file_move(path.clone(), "src/moved/c.ts".into(), "src/a.ts".into()).is_err());
+        assert!(file_move(path.clone(), "src/moved/c.ts".into(), "../c.ts".into()).is_err());
+        assert!(file_move(path.clone(), "src/none.ts".into(), "src/x.ts".into()).is_err());
+        // 휴지통: 지우지 않고 옮긴다. 같은 이름이 있어도 덮지 않는다
+        let bin = dir.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(bin.join("c.ts"), "older").unwrap();
+        let gone = trash_into(&bin, &path, "src/moved/c.ts").unwrap();
+        assert!(!dir.join("src/moved/c.ts").exists() && std::path::Path::new(&gone).is_file());
+        assert_eq!(std::fs::read_to_string(bin.join("c.ts")).unwrap(), "older");
+        assert!(trash_into(&bin, &path, "../x").is_err() && trash_into(&bin, &path, "src").is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

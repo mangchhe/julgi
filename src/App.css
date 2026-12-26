@@ -1591,7 +1591,7 @@ body.dragging .pane-body { pointer-events: none; }
 /* 파일 펴 보기: 다른 창(스킬 목록 등) 위에 뜬다 */
 .fv-back { z-index: 60; }
 .fv { width: min(1080px, 92vw); height: min(820px, 88vh); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5); overflow: hidden; outline: none; }
-.fv-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.fv-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
 /* 왼쪽 폴더 목록과 오른쪽 파일. 목록이 없으면(레포가 아니고 빈 폴더) 파일만 */
 .fv { flex-direction: row; overflow: hidden; }
 .fv-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -1624,7 +1624,7 @@ body.dragging .pane-body { pointer-events: none; }
 .fv-edit { display: block; flex: 1; min-width: 0; height: 100%; box-sizing: border-box; padding: 12px 16px 12px 0; font-family: ui-monospace, Menlo, "Apple SD Gothic Neo", monospace; font-size: 12.5px; line-height: 1.55; color: var(--ink); background: var(--bg); border: 0; outline: none; resize: none; white-space: pre; tab-size: 4; }
 .fv-head b { font-size: 13.5px; white-space: nowrap; }
 .fv-head small { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fv-head button { font: inherit; font-size: 12px; color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 4px 9px; cursor: pointer; white-space: nowrap; }
+.fv-head button { font: inherit; font-size: 12px; color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 4px 9px; cursor: pointer; white-space: nowrap; flex: none; }
 .fv-head button:hover { color: var(--ink); }
 .fv-body { flex: 1; min-height: 0; overflow: auto; background: var(--bg); -webkit-user-select: text; user-select: text; }
 .fv-wait { display: block; padding: 16px; color: var(--muted); }

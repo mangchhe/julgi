@@ -120,8 +120,23 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
   const [composing, setComposing] = useState(false);
   // 새 파일 만들기: 칸이 열려 있으면 그 경로(레포 맨 위부터)
   const [fresh, setFresh] = useState<string>();
+  // 같은 칸으로 이름도 바꾼다: 옮길 파일(레포 맨 위부터의 경로)이 있으면 새로 만들지 않고 그 파일을 옮긴다
+  const [moving, setMoving] = useState<string>();
   const create = () => {
     if (!fresh?.trim() || !sure()) return;
+    if (moving) {
+      if (fresh.trim() === moving) return setFresh(undefined), setMoving(undefined);
+      return void invoke<string>("file_move", { root, from: moving, to: fresh.trim() }).then(
+        (made) => {
+          setFiles((old) => [...old.filter((f) => f !== moving), fresh.trim()].sort());
+          setFresh(undefined);
+          setMoving(undefined);
+          setPath(made);
+          setNote(tr`옮겼다`);
+        },
+        (why) => setNote(String(why)),
+      );
+    }
     void invoke<string>("file_create", { root, rel: fresh.trim() }).then(
       (made) => {
         setFiles((old) => [...old, fresh.trim()].sort());
@@ -192,6 +207,20 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
     setLine(undefined);
     setPath(root + "/" + file);
   };
+  /** 보던 파일을 휴지통으로. 한 번은 묻고 3초 안에 한 번 더 누르면 보낸다 */
+  const trashAt = useRef(0);
+  const trash = () => {
+    if (Date.now() > trashAt.current) return (trashAt.current = Date.now() + 3000), setNote(tr`한 번 더 누르면 휴지통으로 보낸다. Finder의 휴지통에서 되찾을 수 있다`);
+    trashAt.current = 0;
+    void invoke("file_trash", { root, rel }).then(
+      () => {
+        setFiles((old) => old.filter((f) => f !== rel));
+        setPath("");
+        setNote(tr`휴지통으로 보냈다`);
+      },
+      (why) => setNote(String(why)),
+    );
+  };
   const save = () => {
     if (draft === undefined || text === undefined) return;
     const out = text.includes("\r\n") ? draft.replace(/\n/g, "\r\n") : draft;
@@ -249,7 +278,7 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
           <div className="fv-tree">
             <div className="fv-tools">
               <input className="fv-find" tabIndex={-1} value={query} placeholder={tr`파일 찾기 ( / )`} onChange={(e) => setQuery(e.target.value)} />
-              <button type="button" tabIndex={-1} className="fv-new" title={tr`새 파일 만들기`} onClick={() => setFresh(fresh === undefined ? (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/") + 1) : "") : undefined)}>
+              <button type="button" tabIndex={-1} className="fv-new" title={tr`새 파일 만들기`} onClick={() => (setMoving(undefined), setFresh(fresh === undefined || moving ? (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/") + 1) : "") : undefined))}>
                 +
               </button>
             </div>
@@ -259,11 +288,11 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
                 autoFocus
                 tabIndex={-1}
                 value={fresh}
-                placeholder={tr`새 파일 경로 (예: src/a.ts) · Enter`}
+                placeholder={moving ? tr`새 이름이나 옮길 경로 · Enter` : tr`새 파일 경로 (예: src/a.ts) · Enter`}
                 onChange={(e) => setFresh(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.nativeEvent.isComposing) e.preventDefault(), e.stopPropagation(), create();
-                  else if (e.key === "Escape") e.preventDefault(), e.stopPropagation(), setFresh(undefined), box.current?.focus();
+                  else if (e.key === "Escape") e.preventDefault(), e.stopPropagation(), setFresh(undefined), setMoving(undefined), box.current?.focus();
                 }}
               />
             )}
@@ -303,6 +332,16 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
                   <button type="button" tabIndex={-1} onClick={() => (setDraft(plain), setNote(""))}>
                     {tr`고치기`} <kbd>E</kbd>
                   </button>
+                )}
+                {root && rel && files.includes(rel) && (
+                  <>
+                    <button type="button" tabIndex={-1} onClick={() => (setMoving(rel), setFresh(rel))}>
+                      {tr`이름 바꾸기`}
+                    </button>
+                    <button type="button" tabIndex={-1} onClick={trash}>
+                      {tr`휴지통으로`}
+                    </button>
+                  </>
                 )}
                 {isMd && (
                   <button type="button" tabIndex={-1} onClick={() => setRaw(!raw)}>
