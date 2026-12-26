@@ -4486,11 +4486,15 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [restored, open, panes, widths, stack, pinned, focus, fontSize, sidebar]);
 
-  // 기다리는 세션 수를 독 아이콘에 띄운다
+  // 기다리는 세션 수를 독 아이콘에 띄운다. 메뉴 막대도 같은 수를 보이게 뒷단에 알린다(바뀔 때와 10초마다. 30초 넘게 못 알리면 뒷단이 직접 센다)
   useEffect(() => {
     void getCurrentWindow()
       .setBadgeCount(waitCount || undefined)
       .catch(() => {});
+    const tell = () => void invoke("tray_count", { n: waitCount }).catch(() => {});
+    tell();
+    const timer = setInterval(tell, 10_000);
+    return () => clearInterval(timer);
   }, [waitCount]);
 
   const spaceUrl = spaces.find(([name]) => name === space)?.[1];

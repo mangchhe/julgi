@@ -549,7 +549,7 @@ pub fn sessions_with(text: String) -> Vec<String> {
 
 /// 찾기 상자에 친 말이 대화 안에서 오간 세션 ID들, 최근에 쓴 것부터 20개. 글자를 칠 때마다 불리므로 가볍게 한다:
 /// 최근 60일 안에 쓴 기록만 보고, 그사이 새로 찾기 시작했으면 그만둔다.
-/// ponytail: 글자 그대로 맞춰 본다(영어 대소문자를 가린다). 색인은 없다. 기록이 훨씬 커져 느려지면 그때 색인을 둔다
+/// ponytail: 기록 파일의 글자 그대로 맞춰 본다(영어 대소문자만 안 가린다). 따옴표나 줄바꿈이 낀 말은 기록에 다르게 적혀 있어 놓친다. 색인은 없다. 기록이 훨씬 커져 느려지면 그때 색인을 둔다
 #[tauri::command(async)]
 pub fn sessions_said(text: String) -> Vec<String> {
     static LATEST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -570,6 +570,8 @@ fn file_has(path: &Path, finder: &memchr::memmem::Finder, len: usize) -> bool {
             return false;
         }
         let end = kept + n;
+        // 영어 대소문자를 가리지 않는다. 찾는 말도 소문자로 바꿔 두었다
+        buf[kept..end].make_ascii_lowercase();
         if finder.find(&buf[..end]).is_some() {
             return true;
         }
@@ -586,7 +588,8 @@ fn transcripts_with(root: &Path, needle: &[u8], since: Option<std::time::SystemT
     if needle.len() < 6 {
         return Vec::new();
     }
-    let finder = memchr::memmem::Finder::new(needle);
+    let needle = needle.to_ascii_lowercase();
+    let finder = memchr::memmem::Finder::new(&needle);
     let mut files: Vec<(std::time::SystemTime, u64, PathBuf)> = fs::read_dir(root)
         .into_iter()
         .flatten()
@@ -1262,6 +1265,11 @@ mod said_tests {
         assert!(transcripts_with(&root, needle, None, u64::MAX, &|| false).is_empty());
         assert!(transcripts_with(&root, needle, None, 0, &|| true).is_empty());
         assert!(transcripts_with(&root, "짧".as_bytes(), None, u64::MAX, &|| true).is_empty());
+        // 영어 대소문자는 가리지 않는다
+        fs::write(project.join("e.jsonl"), "the Gateway TimeOut again").unwrap();
+        assert_eq!(transcripts_with(&root, b"gateway timeout", None, u64::MAX, &|| true), ["e"]);
+        assert_eq!(transcripts_with(&root, b"GATEWAY TIMEOUT", None, u64::MAX, &|| true), ["e"]);
+        let _ = fs::remove_file(project.join("e.jsonl"));
         // 조각 경계(1MB)에 걸친 말도 찾는다
         let mut big = vec![b'x'; (1 << 20) - 5];
         big.extend(needle);
