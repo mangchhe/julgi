@@ -101,7 +101,7 @@ const SECTIONS: { id: string; title: string; hint: string; needs?: "jira" | "arg
       { under: () => config.morning, kind: "number", key: "morningHours", label: tr("브리핑을 띄우는 간격"), note: tr("이만큼 넘게 안 봤을 때만 띄운다"), step: 1, min: 1, max: 72, show: (n) => tr`${n}시간` },
       { kind: "toggle", key: "notify", label: tr("알림"), note: tr("Julgi 창을 안 보고 있을 때 세션이 답을 끝내거나 확인을 물으면 macOS 알림을 띄운다") },
       { under: () => config.notify, kind: "toggle", key: "notifySound", label: tr("알림 소리"), note: tr("세션이 내 차례가 되어 알릴 때 소리를 낸다. PR, 티켓, CI 알림은 소리 없이 온다") },
-      { under: () => config.notify && config.notifySound, kind: "pick", key: "notifySoundName", label: tr("소리 고르기"), note: tr("내 차례 알림에 낼 소리. macOS에 든 알림음이다"), options: [["Glass", "Glass"], ["Ping", "Ping"], ["Pop", "Pop"], ["Tink", "Tink"], ["Hero", "Hero"], ["Submarine", "Submarine"]] },
+      { under: () => config.notify && config.notifySound, kind: "pick", key: "notifySoundName", label: tr("소리 고르기"), note: tr("내 차례 알림에 낼 소리. macOS에 든 알림음이다"), options: [["Glass", "Glass"], ["Ping", "Ping"], ["Pop", "Pop"], ["Hero", "Hero"]] },
       { under: () => config.notify, kind: "text", key: "notifyCommand", label: tr("알림 때 돌릴 명령"), note: tr("세션이 내 차례가 되어 알릴 때 이 셸 명령도 돌린다. 제목은 $JULGI_TITLE, 내용은 $JULGI_BODY로 받는다. 폰에 알림을 보내는 도구를 여기에 잇는다. 세션 이름이 그 도구로 나간다는 점은 알고 쓴다"), hint: 'curl -s -H "Title: $JULGI_TITLE" -d "$JULGI_BODY" ntfy.sh/my-topic' },
     { kind: "toggle", key: "confirmClose", label: tr("닫기 전에 묻기"), note: tr("⌘⇧W나 ×로 세션을 재울 때 한 번 묻는다") },
     { kind: "key", key: "hotkey", label: tr("창 꺼내기 키"), note: tr("어느 앱에서든 Julgi 창을 꺼내고 다시 넣는 키. Enter를 누른 뒤 쓸 키 조합을 누른다. Backspace면 쓰지 않는다") },
@@ -558,6 +558,28 @@ export default function Settings({ onChange, onClose, remoteUrl, onConnect, onCo
                         </div>
                       </div>
                     )}
+                    {/* 폰 푸시: 명령을 손으로 적지 않고 단추 하나로 켠다. ntfy(공개 푸시 중계)에 남이 못 맞힐 주제를 하나 만들어 그리로 보낸다 */}
+                    {row.kind === "text" && row.key === "notifyCommand" && (() => {
+                      const topic = config.notifyCommand.match(/ntfy\.sh\/([A-Za-z0-9_-]{8,})/)?.[1];
+                      if (!config.notifyCommand.trim())
+                        return (
+                          <div className="set-remote">
+                            <div>
+                              <button type="button" tabIndex={-1} className="set-copy" onClick={() => set("notifyCommand", `curl -s -H "Title: $JULGI_TITLE" -d "$JULGI_BODY" https://ntfy.sh/julgi-${crypto.randomUUID().replace(/-/g, "").slice(0, 20)} >/dev/null`)}>
+                                {tr("폰 푸시 켜기 (ntfy)")}
+                              </button>
+                              <div className="set-note">{tr("ntfy.sh에 나만 아는 주제를 하나 만들어 알림을 보낸다. 세션 이름과 알림 한 줄이 그 서비스를 거친다. 내 서버가 있으면 주소를 고쳐 쓴다")}</div>
+                            </div>
+                          </div>
+                        );
+                      if (!topic) return null;
+                      return (
+                        <div className="set-remote">
+                          <span className="set-qr" title={tr("폰 카메라로 찍는다")} dangerouslySetInnerHTML={{ __html: qrSvg(`https://ntfy.sh/${topic}`) }} />
+                          <div className="set-note">{tr("폰에 ntfy 앱을 깔고 이 QR을 찍어 그 주제를 구독하면, 세션이 내 차례가 될 때 폰에 알림이 온다. 맥에서 Julgi 창을 안 보고 있을 때만 보낸다")}</div>
+                        </div>
+                      );
+                    })()}
                   </div>
                   <div className="set-value">
                     {row.kind === "theme" &&

@@ -348,4 +348,7 @@ export default {
   "⌘N이나 ⌘K로 여는 새 세션을 레포의 작업 폴더가 아니라 Julgi가 만든 워크트리(브랜치 julgi/번호)에서 연다. 같은 레포에서 여러 세션이 동시에 고쳐도 서로 엇갈리지 않는다. 줄기를 끝낼 때 고친 것이 없는 워크트리는 지운다. ⌘L로 보내 열리는 세션에는 아직 적용되지 않는다": "Sessions opened with ⌘N or ⌘K start in a worktree Julgi makes (branch julgi/<id>) instead of the repo's working folder, so several sessions can change the same repo at once without crossing. When a stem is finished, a worktree with no changes is removed. Sessions opened by sending with ⌘L do not use this yet",
   "소리 고르기": "Which sound",
   "내 차례 알림에 낼 소리. macOS에 든 알림음이다": "The sound for the my-turn notification. These are the alert sounds that come with macOS",
+  "폰 푸시 켜기 (ntfy)": "Turn on phone push (ntfy)",
+  "ntfy.sh에 나만 아는 주제를 하나 만들어 알림을 보낸다. 세션 이름과 알림 한 줄이 그 서비스를 거친다. 내 서버가 있으면 주소를 고쳐 쓴다": "Makes a topic only you know on ntfy.sh and sends notifications there. The session name and one line of text pass through that service. If you run your own server, change the address",
+  "폰에 ntfy 앱을 깔고 이 QR을 찍어 그 주제를 구독하면, 세션이 내 차례가 될 때 폰에 알림이 온다. 맥에서 Julgi 창을 안 보고 있을 때만 보낸다": "Install the ntfy app on your phone and scan this QR to subscribe to the topic; you get a push when a session becomes your turn. It is sent only while you are not looking at the Julgi window on the Mac",
 } as Record<string, string>;
