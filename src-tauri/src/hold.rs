@@ -267,20 +267,32 @@ pub fn attach(sock: &Path) -> Result<(Link, UnixStream), String> {
 
 /// 살아 있는 지킴이들: (이름, 소켓). 죽은 지킴이가 남긴 소켓과 상태 파일은 치운다
 pub fn alive() -> Vec<(String, PathBuf)> {
+    let socks: Vec<(String, String, PathBuf)> = std::fs::read_dir(dir())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            let stem = path.file_name()?.to_str()?.strip_suffix(".sock")?.to_owned();
+            let (name, pid) = stem.rsplit_once('.')?;
+            Some((name.to_owned(), pid.to_owned(), path))
+        })
+        .collect();
+    if socks.is_empty() {
+        return Vec::new();
+    }
+    // 그 pid가 살아 있고 정말 지킴이인가. 다시 켠 뒤 다른 프로그램이 같은 pid를 받았을 수 있다.
+    // 터미널을 띄울 때마다 불리므로 소켓마다 ps를 돌리지 않고 한 번에 묻는다
+    let pids = socks.iter().map(|(_, pid, _)| pid.as_str()).collect::<Vec<_>>().join(",");
+    let listed = std::process::Command::new("/bin/ps").args(["-o", "pid=,args=", "-p", &pids]).output().map(|out| String::from_utf8_lossy(&out.stdout).into_owned()).unwrap_or_default();
+    let holders: std::collections::HashSet<&str> = listed.lines().filter(|line| line.contains("--hold")).filter_map(|line| line.split_whitespace().next()).collect();
     let mut out = Vec::new();
-    for entry in std::fs::read_dir(dir()).into_iter().flatten().flatten() {
-        let path = entry.path();
-        let Some(stem) = path.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(".sock")) else { continue };
-        let Some((name, pid)) = stem.rsplit_once('.') else { continue };
-        // 그 pid가 살아 있고 정말 지킴이인가. 다시 켠 뒤 다른 프로그램이 같은 pid를 받았을 수 있다
-        // SAFETY: 신호 0은 아무것도 보내지 않고 프로세스가 있는지만 본다
-        let held = pid.parse::<i32>().is_ok_and(|pid| pid > 0 && unsafe { libc::kill(pid, 0) } == 0)
-            && std::process::Command::new("/bin/ps").args(["-o", "args=", "-p", pid]).output().is_ok_and(|out| String::from_utf8_lossy(&out.stdout).contains("--hold"));
-        if held {
-            out.push((name.to_owned(), path));
+    for (name, pid, path) in socks {
+        if holders.contains(pid.as_str()) {
+            out.push((name, path));
         } else {
             let _ = std::fs::remove_file(&path);
-            let _ = std::fs::remove_file(crate::state_dir().join(stem));
+            let _ = std::fs::remove_file(crate::state_dir().join(format!("{name}.{pid}")));
         }
     }
     out
