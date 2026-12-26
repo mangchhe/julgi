@@ -434,8 +434,11 @@ pub fn commit_message(path: String, sha: String) -> Option<(String, String)> {
 /// 지금 커밋에서 거슬러 올라간 이력. 최근 것부터, 갈라지고 합쳐진 모양을 그릴 수 있게 부모를 전부 준다.
 /// 돌려주는 값: (커밋, 부모들(빈칸으로 나눔), 제목, 언제(초), 그 커밋에 붙은 브랜치·태그 이름들)
 #[tauri::command(async)]
-pub fn repo_commits(path: String) -> Vec<(String, String, String, u64, String)> {
-    git(&path, &["log", "--topo-order", "-n", "60", "--format=%H\t%P\t%s\t%ct\t%D"])
+/// all이면 지금 브랜치만이 아니라 모든 브랜치와 태그의 이력을 200개까지 준다(깃 그래프)
+pub fn repo_commits(path: String, all: Option<bool>) -> Vec<(String, String, String, u64, String)> {
+    let mut args = vec!["log", "--topo-order", "--format=%H\t%P\t%s\t%ct\t%D"];
+    args.extend(if all == Some(true) { ["-n", "200", "--branches", "--tags", "--remotes"].as_slice() } else { ["-n", "60"].as_slice() });
+    git(&path, &args)
         .unwrap_or_default()
         .lines()
         .filter_map(|line| {
@@ -491,6 +494,95 @@ mod moved_tests {
         sh(&dir, &["checkout", "-q", "other"]);
         assert!(repo_moved(path.clone(), from.clone(), since), "다른 브랜치로 바꿨으면 옮겨 간 것이다");
         assert!(!repo_moved(path, "zzz".into(), since), "이상한 이름은 판단하지 않는다");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// 폴더 탐색: 그 경로가 든 레포(없으면 그 폴더)의 파일 목록. 돌려주는 값은 (맨 위 폴더, 그 아래 파일들의 상대 경로).
+/// git 레포면 git이 아는 파일과 무시하지 않는 새 파일만 준다(node_modules 같은 것이 빠진다). 5000개까지
+#[tauri::command(async)]
+pub fn dir_tree(path: String) -> Option<(String, Vec<String>)> {
+    let start = std::path::Path::new(&path);
+    let dir = if start.is_dir() { start.to_path_buf() } else { start.parent()?.to_path_buf() };
+    let dir_text = dir.to_string_lossy().into_owned();
+    if let Some(top) = git(&dir_text, &["rev-parse", "--show-toplevel"]).filter(|t| !t.is_empty()) {
+        let files = git(&top, &["ls-files", "-co", "--exclude-standard"])?;
+        let mut list: Vec<String> = files.lines().filter(|l| !l.is_empty()).take(5000).map(str::to_owned).collect();
+        list.sort();
+        return Some((top, list));
+    }
+    // git 레포가 아니면 그 폴더 아래를 세 단계까지만 훑는다. 점으로 시작하는 것은 뺀다
+    fn walk(root: &std::path::Path, at: &std::path::Path, depth: u8, out: &mut Vec<String>) {
+        let Ok(entries) = std::fs::read_dir(at) else { return };
+        for entry in entries.flatten() {
+            let (path, name) = (entry.path(), entry.file_name().to_string_lossy().into_owned());
+            if name.starts_with('.') || out.len() >= 5000 {
+                continue;
+            }
+            if path.is_dir() {
+                if depth < 3 {
+                    walk(root, &path, depth + 1, out);
+                }
+            } else if let Ok(rel) = path.strip_prefix(root) {
+                out.push(rel.to_string_lossy().into_owned());
+            }
+        }
+    }
+    let mut list = Vec::new();
+    walk(&dir, &dir, 0, &mut list);
+    list.sort();
+    Some((dir_text, list))
+}
+
+/// 편집한 글을 파일에 쓴다. 이미 있는 보통 파일만, 2MB까지. 옆에 임시 파일로 쓴 뒤 바꿔치기해서 쓰다 끊겨도 원래 파일이 깨지지 않는다.
+/// 그사이 다른 것이 파일을 바꿨으면(읽을 때의 글 was와 다르면) 덮어쓰지 않고 오류를 낸다
+#[tauri::command(async)]
+pub fn file_write(path: String, text: String, was: String) -> Result<(), String> {
+    let file = std::path::Path::new(&path);
+    let meta = std::fs::symlink_metadata(file).map_err(|e| e.to_string())?;
+    if !meta.is_file() || text.len() > 2_000_000 {
+        return Err(say("쓸 수 없는 파일이다", "This file cannot be written"));
+    }
+    if std::fs::read_to_string(file).map_err(|e| e.to_string())? != was {
+        return Err(say("그사이 파일이 바뀌었다. 다시 열어서 고친다", "The file changed meanwhile. Open it again and redo the edit"));
+    }
+    let tmp = file.with_extension(format!("{}.julgi-tmp", file.extension().and_then(|e| e.to_str()).unwrap_or("")));
+    std::fs::write(&tmp, &text).map_err(|e| e.to_string())?;
+    let _ = std::fs::set_permissions(&tmp, meta.permissions());
+    std::fs::rename(&tmp, file).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        e.to_string()
+    })
+}
+
+#[cfg(test)]
+mod files_tests {
+    use super::*;
+
+    #[test]
+    fn lists_a_repo_without_ignored_files_and_writes_only_when_unchanged() {
+        let dir = std::env::temp_dir().join(format!("julgi-files-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::create_dir_all(dir.join("node_modules/x")).unwrap();
+        let path = dir.to_string_lossy().into_owned();
+        assert!(Command::new("git").args(["-C", &path, "init", "-q"]).output().unwrap().status.success());
+        std::fs::write(dir.join(".gitignore"), "node_modules\n").unwrap();
+        std::fs::write(dir.join("src/a.ts"), "one\n").unwrap();
+        std::fs::write(dir.join("node_modules/x/index.js"), "x").unwrap();
+        // 레포 안의 파일에서 불러도 레포 맨 위부터, 무시하는 것은 빼고 준다
+        let (top, files) = dir_tree(dir.join("src/a.ts").to_string_lossy().into_owned()).unwrap();
+        assert!(std::path::Path::new(&top).ends_with(dir.file_name().unwrap()));
+        assert_eq!(files, [".gitignore", "src/a.ts"]);
+
+        let file = dir.join("src/a.ts").to_string_lossy().into_owned();
+        file_write(file.clone(), "two\n".into(), "one\n".into()).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "two\n");
+        // 그사이 바뀐 파일은 덮어쓰지 않는다. 없는 파일과 폴더도 안 쓴다
+        assert!(file_write(file.clone(), "three\n".into(), "one\n".into()).is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "two\n");
+        assert!(file_write(dir.join("src/none.ts").to_string_lossy().into_owned(), "x".into(), "".into()).is_err());
+        assert!(file_write(dir.join("src").to_string_lossy().into_owned(), "x".into(), "".into()).is_err());
+        assert!(!dir.join("src/a.ts.julgi-tmp").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
