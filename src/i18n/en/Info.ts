@@ -23,4 +23,5 @@ export default {
   "다시 살리기": "Bring back",
   "이 일 끝내기": "Finish this work",
   "닫기 (⌘I)": "Close (⌘I)",
+  "이 폴더의 파일을 보고 고친다": "See and edit the files in this folder",
 } as Record<string, string>;

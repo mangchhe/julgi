@@ -3993,9 +3993,11 @@ export default function App() {
       const cmd = e.metaKey && !e.altKey && !e.ctrlKey;
       // 파일 보기 창이 맨 위에 떠 있으면 키는 그 창만 받는다. Esc와 ⌘W는 뒤의 창이 아니라 이 창을 닫는다
       if (fileRef.current) {
-        e.stopPropagation();
-        if (e.key === "Escape" || (cmd && e.code === "KeyW")) e.preventDefault(), setFileShown(null);
-        else if (e.key === "o" && !e.metaKey && !e.ctrlKey && !e.altKey) e.preventDefault(), void openOutside(fileRef.current.path), setFileShown(null);
+        // 그 창의 글 칸(고치는 칸, 파일 찾기)에 치는 글자와 ⌘S, E, / 는 그 창이 받는다. 여기서는 창을 닫는 키와 밖에서 열기만 받는다
+        const typing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement;
+        if (typing) return;
+        if (e.key === "Escape" || (cmd && e.code === "KeyW")) e.stopPropagation(), e.preventDefault(), setFileShown(null);
+        else if (e.key === "o" && !e.metaKey && !e.ctrlKey && !e.altKey) e.stopPropagation(), e.preventDefault(), void openOutside(fileRef.current.path), setFileShown(null);
         return;
       }
       // PR 화면이 떠 있으면 그 화면만 상대한다. ⌘W는 뒤의 세션이 아니라 PR 화면을 닫는다.

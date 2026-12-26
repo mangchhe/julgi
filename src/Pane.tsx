@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import helloArt from "./assets/art/hello.png";
 import Info, { Member, ThreadOps } from "./Info";
 import Review from "./CodeReview";
+import { openFile } from "./FileView";
 import { tr } from "./i18n";
 import { Change, hot, kilo, modelName, repoOf, Session, STATE_LABEL, Thread } from "./model";
 import * as terms from "./terms";
@@ -109,9 +110,12 @@ export default function Pane({ common, termKey, num, focused, active, label, cwd
             {/* 칸 머리는 좁아서 지금 하는 일은 마우스를 올렸을 때만 보인다. 왼쪽 목록에는 한 줄로 늘 나온다 */}
             <b title={session?.topic && session.topic !== (thread?.name ?? session.title) ? tr`지금: ${session.topic}` : undefined}>{thread?.name ?? session?.title ?? label}</b>
             {thread && <span>{tr`줄기`} {thread.sessions.length}</span>}
-            {[session?.work?.key, session?.repo ?? repoOf(cwd), session?.branch].filter(Boolean).map((m) => (
-              <span key={m}>{m}</span>
-            ))}
+            {session?.work?.key && <span>{session.work.key}</span>}
+            {/* 레포 이름을 누르면 그 폴더의 파일을 본다 */}
+            <span className="pane-repo" title={tr`이 폴더의 파일을 보고 고친다`} onClick={() => cwd && openFile({ path: cwd, dir: true })}>
+              {session?.repo ?? repoOf(cwd)}
+            </span>
+            {session?.branch && <span>{session.branch}</span>}
             <span className="pane-right">
               <button type="button" className={"pin" + (pinned ? " on" : "")} title={tr`고정하면 이 세션을 재우지 않고, 이 칸을 다른 세션으로 바꾸지도 않는다 (⌘⇧P)`} onClick={onPin}>
                 {pinned ? tr`고정됨` : tr`고정`}

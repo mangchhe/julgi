@@ -6,7 +6,8 @@ import { md } from "./md";
 import { langOf, paint } from "./CodeReview";
 import { tr } from "./i18n";
 
-export type FileTarget = { path: string; line?: number };
+/** dir: 파일이 아니라 폴더를 연다(왼쪽 목록만 펴고 파일은 고르게 둔다) */
+export type FileTarget = { path: string; line?: number; dir?: boolean };
 
 /** Julgi 안에서 파일을 펴 본다. 터미널에서 ⌘ 클릭한 경로와 스킬 목록이 이 이벤트로 연다 */
 export const openFile = (target: FileTarget) => window.dispatchEvent(new CustomEvent<FileTarget>("julgi:file", { detail: target }));
@@ -18,28 +19,72 @@ export async function openOutside(path: string) {
   await openPath(path).catch(() => {});
 }
 
+/** 폴더 목록의 한 줄: 폴더(안에 든 것들)거나 파일 */
+type Node = { name: string; path: string; kids?: Node[] };
+/** 상대 경로들을 폴더 나무로. 폴더가 먼저, 그다음 파일, 각각 이름순 */
+function tree(files: string[]): Node[] {
+  const root: Node = { name: "", path: "", kids: [] };
+  for (const file of files) {
+    let at = root;
+    const parts = file.split("/");
+    parts.forEach((name, i) => {
+      const path = parts.slice(0, i + 1).join("/");
+      let next = at.kids!.find((k) => k.name === name);
+      if (!next) at.kids!.push((next = i === parts.length - 1 ? { name, path } : { name, path, kids: [] }));
+      at = next;
+    });
+  }
+  const sort = (n: Node) => (n.kids?.sort((a, b) => Number(!!b.kids) - Number(!!a.kids) || a.name.localeCompare(b.name)), n.kids?.forEach(sort));
+  sort(root);
+  return root.kids!;
+}
+
 /**
- * 파일 하나를 읽기만 하는 창. 마크다운은 그려서, 나머지는 줄 번호와 함께 보여 준다.
- * 글이 아니거나(그림, 폴더) 너무 크면 읽지 않고 밖의 앱으로 넘긴다. 키(Esc, O)는 App의 전역 키 처리가 받는다
+ * 파일을 보고 고치는 창. 왼쪽에는 그 파일이 든 레포의 폴더 목록, 오른쪽에는 고른 파일.
+ * 마크다운은 그려서, 그림은 그림으로, 나머지는 줄 번호와 함께 보여 준다. 글 파일은 E로 고치고 ⌘S로 저장한다.
+ * 글이 아니거나 너무 크면 읽지 않고 밖의 앱으로 넘긴다. 고치는 중이 아닐 때의 Esc와 O는 App의 전역 키 처리가 받는다
  */
 export default function FileView({ target, onClose }: { target: FileTarget; onClose: () => void }) {
+  // 지금 보는 파일. 폴더로 열었으면 비어 있다
+  const [path, setPath] = useState(target.dir ? "" : target.path);
+  const [line, setLine] = useState(target.line);
   const [text, setText] = useState<string>();
-  // 그림 파일은 글로 읽지 않고 그림으로 보여 준다
-  const isImage = /\.(png|jpe?g|gif|webp|svg)$/i.test(target.path);
   const [image, setImage] = useState<string>();
+  const [root, setRoot] = useState("");
+  const [files, setFiles] = useState<string[]>([]);
+  const [shut, setShut] = useState<Record<string, boolean>>({});
+  const [query, setQuery] = useState("");
+  // 고치는 중이면 그 글. 아니면 undefined
+  const [draft, setDraft] = useState<string>();
+  const [note, setNote] = useState("");
+  const leave = useRef(0);
   const box = useRef<HTMLDivElement>(null);
-  const isMd = /\.(md|markdown)$/i.test(target.path);
+  const isImage = /\.(png|jpe?g|gif|webp|svg)$/i.test(path);
+  const isMd = /\.(md|markdown)$/i.test(path);
   const [raw, setRaw] = useState(!isMd || !!target.line);
+  const dirty = draft !== undefined && draft !== text;
+
   useEffect(() => {
-    const outside = () => (void openOutside(target.path), onClose());
-    if (isImage) void invoke<string>("file_image", { path: target.path }).then(setImage, outside);
-    else void invoke<string>("file_read", { path: target.path }).then(setText, outside);
+    void invoke<[string, string[]] | null>("dir_tree", { path: target.path }).then((got) => got && (setRoot(got[0]), setFiles(got[1])), () => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target.path]);
   useEffect(() => {
-    box.current?.focus();
-    if (text !== undefined && target.line) box.current?.querySelector(`[data-n="${target.line}"]`)?.scrollIntoView({ block: "center" });
-  }, [text, target.line, raw]);
+    setText(undefined);
+    setImage(undefined);
+    setDraft(undefined);
+    setNote("");
+    setRaw(!/\.(md|markdown)$/i.test(path) || !!line);
+    if (!path) return;
+    // 처음 연 파일이 글이 아니면 밖의 앱으로 넘기고 닫는다. 목록에서 고른 것이면 창은 두고 알리기만 한다
+    const outside = () => (path === target.path && !target.dir ? (void openOutside(path), onClose()) : (void openOutside(path), setNote(tr`글이 아니거나 너무 커서 밖의 앱으로 열었다`)));
+    if (/\.(png|jpe?g|gif|webp|svg)$/i.test(path)) void invoke<string>("file_image", { path }).then(setImage, outside);
+    else void invoke<string>("file_read", { path }).then(setText, outside);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path]);
+  useEffect(() => {
+    if (draft === undefined) box.current?.focus();
+    if (text !== undefined && line) box.current?.querySelector(`[data-n="${line}"]`)?.scrollIntoView({ block: "center" });
+  }, [text, line, raw, draft === undefined]);
   // 맨 위의 머리말(--- 사이)은 그리지 않고 글 그대로 둔다
   const [front, body] = useMemo(() => {
     const m = text?.match(/^---\n([\s\S]*?)\n---\n?/);
@@ -48,57 +93,151 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
   // 확장자로 언어를 골라 줄마다 색칠한다. 모르는 언어와 아주 큰 파일(5000줄 넘음)은 색 없이 둔다
   const painted = useMemo(() => {
     const rows = (text ?? "").split("\n");
-    const lang = langOf(target.path);
+    const lang = langOf(path);
     return lang && rows.length <= 5000 ? rows.map((l) => paint(l, lang)) : [];
-  }, [text, target.path]);
-  const name = target.path.split("/").pop();
+  }, [text, path]);
+  const nodes = useMemo(() => tree(files), [files]);
+  const rel = root && path.startsWith(root + "/") ? path.slice(root.length + 1) : "";
+  // 찾는 말이 있으면 나무 대신 맞는 파일을 죽 늘어놓는다
+  const hits = useMemo(() => (query.trim() ? files.filter((f) => f.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 200) : []), [files, query]);
+
+  /** 고치던 것이 남아 있으면 한 번은 막고 알린다. 3초 안에 한 번 더 하면 버리고 간다 */
+  const sure = () => {
+    if (!dirty || Date.now() < leave.current) return true;
+    leave.current = Date.now() + 3000;
+    setNote(tr`저장하지 않은 것이 있다. 한 번 더 누르면 버린다`);
+    return false;
+  };
+  const pick = (file: string) => {
+    if (!sure()) return;
+    setLine(undefined);
+    setPath(root + "/" + file);
+  };
+  const save = () => {
+    if (draft === undefined || text === undefined) return;
+    void invoke("file_write", { path, text: draft, was: text }).then(
+      () => (setText(draft), setNote(tr`저장했다`)),
+      (why) => setNote(String(why)),
+    );
+  };
+  const onKey = (e: React.KeyboardEvent) => {
+    const typing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement;
+    if (e.metaKey && e.key === "s") return e.preventDefault(), save();
+    if (e.key === "Escape" && typing) {
+      e.preventDefault();
+      e.stopPropagation();
+      // 찾기 칸에서는 찾는 말을 지우고, 고치는 중에는 고치기를 끝낸다
+      if (e.target instanceof HTMLInputElement) return setQuery(""), box.current?.focus();
+      if (sure()) setDraft(undefined);
+      return;
+    }
+    if (e.key === "Tab" && e.target instanceof HTMLTextAreaElement) {
+      // 탭 키는 칸을 옮기지 않고 들여쓰기를 넣는다. 그 파일이 탭으로 들여 썼으면 탭, 아니면 빈칸 둘
+      e.preventDefault();
+      e.target.setRangeText(/^\t/m.test(e.target.value) ? "\t" : "  ", e.target.selectionStart, e.target.selectionEnd, "end");
+      setDraft(e.target.value);
+      return;
+    }
+    if (typing) return;
+    if (e.key === "e" && text !== undefined && !isImage) e.preventDefault(), setDraft(text), setNote("");
+    else if (e.key === "/") e.preventDefault(), box.current?.querySelector<HTMLInputElement>(".fv-find")?.focus();
+  };
+  const name = path.split("/").pop() || root.split("/").pop();
+  const row = (n: Node, depth: number): React.ReactNode => {
+    const open = n.kids ? !(shut[n.path] ?? !(rel === n.path || rel.startsWith(n.path + "/"))) : false;
+    return (
+      <div key={n.path}>
+        <button type="button" tabIndex={-1} className={"fv-node" + (n.kids ? " dir" : "") + (rel === n.path ? " on" : "")} style={{ paddingLeft: 10 + depth * 14 }} title={n.path} onClick={() => (n.kids ? setShut({ ...shut, [n.path]: open }) : pick(n.path))}>
+          <i>{n.kids ? (open ? "▾" : "▸") : ""}</i>
+          <span>{n.name}</span>
+        </button>
+        {open && n.kids!.map((k) => row(k, depth + 1))}
+      </div>
+    );
+  };
   return (
-    <div className="pal-back wide fv-back" onMouseDown={onClose}>
-      <div
-        className="fv"
-        ref={box}
-        tabIndex={-1}
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        <div className="fv-head">
-          <b>{name}</b>
-          <small title={target.path}>{target.path}</small>
-          {isMd && (
-            <button type="button" tabIndex={-1} onClick={() => setRaw(!raw)}>
-              {raw ? tr`그려서 보기` : tr`글 그대로 보기`}
-            </button>
-          )}
-          <button type="button" tabIndex={-1} onClick={() => (void openOutside(target.path), onClose())}>
-            {tr`밖에서 열기`} <kbd>O</kbd>
-          </button>
-        </div>
-        <div className="fv-body">
-          {isImage ? (
-            image ? <img className="fv-image" src={image} alt={target.path.split("/").pop()} /> : <small className="fv-wait">{tr`읽는 중`}</small>
-          ) : text === undefined ? (
-            <small className="fv-wait">{tr`읽는 중`}</small>
-          ) : raw ? (
-            <div className="fv-code">
-              {text.split("\n").map((l, i) => (
-                <div key={i} data-n={i + 1} className={i + 1 === target.line ? "hit" : ""}>
-                  <i>{i + 1}</i>
-                  {painted[i] === undefined ? <span>{l || " "}</span> : <span dangerouslySetInnerHTML={{ __html: painted[i]! || " " }} />}
-                </div>
-              ))}
+    <div className="pal-back wide fv-back" onMouseDown={() => sure() && onClose()}>
+      <div className="fv" ref={box} tabIndex={-1} onMouseDown={(e) => e.stopPropagation()} onKeyDown={onKey}>
+        {files.length > 0 && (
+          <div className="fv-tree">
+            <input className="fv-find" tabIndex={-1} value={query} placeholder={tr`파일 찾기 ( / )`} onChange={(e) => setQuery(e.target.value)} />
+            <div className="fv-nodes">
+              {query.trim()
+                ? hits.map((f) => (
+                    <button key={f} type="button" tabIndex={-1} className={"fv-node" + (rel === f ? " on" : "")} style={{ paddingLeft: 10 }} title={f} onClick={() => pick(f)}>
+                      <i />
+                      <span>{f}</span>
+                    </button>
+                  ))
+                : nodes.map((n) => row(n, 0))}
             </div>
-          ) : (
-            <>
-              {front && <pre className="fv-front">{front}</pre>}
-              <div
-                className="md fv-md"
-                dangerouslySetInnerHTML={{ __html: md(body) }}
-                onClick={(e) => {
-                  const a = (e.target as HTMLElement).closest("a");
-                  if (a) e.preventDefault(), void import("@tauri-apps/plugin-opener").then((o) => o.openUrl(a.href));
-                }}
-              />
-            </>
-          )}
+          </div>
+        )}
+        <div className="fv-main">
+          <div className="fv-head">
+            <b>{name}</b>
+            <small title={path || root}>{note || path || root}</small>
+            {draft !== undefined ? (
+              <>
+                <button type="button" tabIndex={-1} className={dirty ? "go" : ""} onClick={save}>
+                  {tr`저장`} <kbd>⌘S</kbd>
+                </button>
+                <button type="button" tabIndex={-1} onClick={() => sure() && setDraft(undefined)}>
+                  {tr`그만 고치기`} <kbd>Esc</kbd>
+                </button>
+              </>
+            ) : (
+              <>
+                {text !== undefined && !isImage && (
+                  <button type="button" tabIndex={-1} onClick={() => (setDraft(text), setNote(""))}>
+                    {tr`고치기`} <kbd>E</kbd>
+                  </button>
+                )}
+                {isMd && (
+                  <button type="button" tabIndex={-1} onClick={() => setRaw(!raw)}>
+                    {raw ? tr`그려서 보기` : tr`글 그대로 보기`}
+                  </button>
+                )}
+                {path && (
+                  <button type="button" tabIndex={-1} onClick={() => (void openOutside(path), onClose())}>
+                    {tr`밖에서 열기`} <kbd>O</kbd>
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+          <div className="fv-body">
+            {!path ? (
+              <small className="fv-wait">{tr`왼쪽에서 파일을 고른다`}</small>
+            ) : isImage ? (
+              image ? <img className="fv-image" src={image} alt={name} /> : <small className="fv-wait">{tr`읽는 중`}</small>
+            ) : text === undefined ? (
+              <small className="fv-wait">{tr`읽는 중`}</small>
+            ) : draft !== undefined ? (
+              <textarea className="fv-edit" autoFocus spellCheck={false} value={draft} onChange={(e) => setDraft(e.target.value)} />
+            ) : raw ? (
+              <div className="fv-code">
+                {text.split("\n").map((l, i) => (
+                  <div key={i} data-n={i + 1} className={i + 1 === line ? "hit" : ""}>
+                    <i>{i + 1}</i>
+                    {painted[i] === undefined ? <span>{l || " "}</span> : <span dangerouslySetInnerHTML={{ __html: painted[i]! || " " }} />}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <>
+                {front && <pre className="fv-front">{front}</pre>}
+                <div
+                  className="md fv-md"
+                  dangerouslySetInnerHTML={{ __html: md(body) }}
+                  onClick={(e) => {
+                    const a = (e.target as HTMLElement).closest("a");
+                    if (a) e.preventDefault(), void import("@tauri-apps/plugin-opener").then((o) => o.openUrl(a.href));
+                  }}
+                />
+              </>
+            )}
+          </div>
         </div>
       </div>
     </div>

@@ -139,7 +139,9 @@ export default function Info({ session, cwd, thread, memory, members, ops, chang
       )}
 
       <div className="info-foot">
-        <span className="mono">{short(session.cwd)}</span>
+        <button type="button" className="mono info-dir" title={tr("이 폴더의 파일을 보고 고친다")} onClick={() => openFile({ path: session.cwd, dir: true })}>
+          {short(session.cwd)}
+        </button>
         <span className="info-acts">
           <button type="button" title={tr("이 세션과 맡긴 일감들이 고친 파일과 변경 내용")} onClick={ops.changes}>
             {tr("코드 검토 (⌘E)")}
