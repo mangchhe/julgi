@@ -230,6 +230,7 @@ export default function Palette({ open, sessions, byId, cwd, repos = [], onPick,
       else if (has(s?.recap)) weak.push(row);
     }
     let count = 0;
+    const front: Row[] = [];
     // 아무것도 안 쳤을 때는 방금 재운 세션이 맨 앞이다. 잘못 닫았으면 ⌘K, Enter로 바로 되살린다
     const JUST = 600;
     const ordered = q ? sessions : [...sessions].sort((a, b) => Math.min(sleptAgo(a.id), JUST) - Math.min(sleptAgo(b.id), JUST));
@@ -239,7 +240,8 @@ export default function Palette({ open, sessions, byId, cwd, repos = [], onPick,
       const strong = !q || has(s.title, s.topic, s.said, s.group, s.repo, s.branch);
       if (!strong && !has(s.recap)) continue;
       count++;
-      (strong ? out : weak).push({
+      // 아무것도 안 쳤을 때 방금 재운 세션은 열린 세션들보다도 앞에 둔다. ⌘K, Enter로 바로 되살리게
+      (!q && sleptAgo(s.id) < JUST ? front : strong ? out : weak).push({
         pick: { kind: "session", session: s },
         title: s.title,
         meta: [sleptAgo(s.id) < JUST ? tr`방금 재움` : "", s.work ? s.work.key : "", s.repo, s.branch, ago(s.mtime)].filter(Boolean).join(" · "),
@@ -248,6 +250,7 @@ export default function Palette({ open, sessions, byId, cwd, repos = [], onPick,
       // 찾는 말이 있으면 그 세션이 남긴 산출물도 바로 아래에 낸다. 세션을 열지 않고 링크로 간다
       if (q && strong) for (const url of s.links.slice(-3)) out.push({ pick: { kind: "link", url }, title: `↳ ${linkLabel(url)}`, meta: prOf(url) ? tr`PR 보기` : tr`브라우저로 열기`, isLink: true, session: s });
     }
+    out.unshift(...front);
     out.push(...weak);
     // 대화 안에서만 그 말이 나온 세션. 제목이나 요약으로 이미 나온 것은 빼고, 그 뒤에 붙인다
     if (textHits.said === said && said) {

@@ -112,7 +112,7 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
     case "term_states":
       return { 1: ["run", BOOT], 2: ["wait", BOOT - 60000], 4: ["ask", BOOT - 5000] }; // 시각은 그대로 둔다. 물을 때마다 바뀌면 "같은 답"인지 알 수 없다
     case "pty_spawn": {
-      if (flags.has("cut")) console.log("spawn", args.command);
+      if (flags.has("cut")) console.log("spawn", args.cwd, args.command);
       const channel = args.onData as { id: number };
       callbacks.get(channel.id)?.({ index: 0, message: Array.from(new TextEncoder().encode(SCREEN)) });
       return null;
