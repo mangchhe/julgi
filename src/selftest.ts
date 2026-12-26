@@ -228,6 +228,31 @@ export async function selftest(actions: Actions, live: Live) {
     if (await invoke<boolean>("env_flag", { name: "JULGI_SELFTEST_HOLD_END" })) actions.current!.close(key);
     return void log("done", "ok");
   }
+  // 터미널이 메모리를 얼마나 쓰는지 밖에서 재게 단계를 나눠 띄운다: 6초 빈 채로 → 터미널 넷(글 조금) 10초 → 넷 모두 150자짜리 2만 줄을 찍고 12초.
+  // 재는 것은 밖에서 한다(footprint <웹뷰 프로세스>). 여기서는 단계가 바뀐 때만 적는다
+  if (await invoke<boolean>("env_flag", { name: "JULGI_SELFTEST_MEM" })) {
+    await log("mem", "stage empty");
+    await wait(6000);
+    const keys = [0, 1, 2, 3].map((i) => "s:selftest-mem-" + i);
+    for (const key of keys) actions.current!.openTerm({ key, label: "점검", cwd: "/tmp" }, "echo small; cat");
+    await log("mem", "stage four terminals");
+    await wait(10000);
+    // 안 보이던 터미널을 다시 칸에 올리는 데 걸리는 시간(가속을 다시 얻는다)
+    const t0 = performance.now();
+    actions.current!.show(keys[0]);
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await log("mem", { showAgainMs: Math.round(performance.now() - t0) });
+    const line = "x".repeat(150);
+    for (const key of keys) terms.send(key, `\x03`);
+    for (const key of keys) actions.current!.close(key);
+    const big = [0, 1, 2, 3].map((i) => "s:selftest-big-" + i);
+    for (const key of big) actions.current!.openTerm({ key, label: "점검", cwd: "/tmp" }, `yes ${line} | head -20000; cat`);
+    await log("mem", "stage four terminals with 20000 lines each");
+    await wait(12000);
+    await log("mem", { lines: big.map((key) => terms.text(key, 100000).split("\n").length) });
+    for (const key of big) actions.current!.close(key);
+    return void log("done", "ok");
+  }
   // 화면이 실제 웹뷰에서 제대로 그려지는지: 새로 쓴 CSS 기능을 이 웹뷰가 아는지, 좁은 칸 머리에서 표시가 잘리지 않는지, 그림이 열리는지
   if (await invoke<boolean>("env_flag", { name: "JULGI_SELFTEST_UI" })) {
     await log("webkit", navigator.userAgent.match(/AppleWebKit\/[\d.]+/)?.[0] ?? navigator.userAgent);

@@ -277,6 +277,9 @@ export function jumpTurn(key: string, dir: -1 | 1) {
 
 /** 칸에 있던 터미널을 화면 밖으로 내보낸다 */
 export function park(container: HTMLElement) {
+  // 칸에서 내려가는 터미널은 그래픽 가속을 놓는다. 가속은 터미널마다 제 그림판과 글자판을 쥐고 있어서, 안 보이는 터미널이 많으면 그만큼 메모리가 묶인다.
+  // 다시 칸에 올리면 attach가 다시 얻는다(accelerate). 안 보이는 동안에도 글은 그대로 받아 쌓는다
+  for (const el of container.children) for (const entry of pool.values()) if (entry.el === el && entry.gl) (entry.gl.dispose(), (entry.gl = undefined));
   parking().append(...container.children);
 }
 
