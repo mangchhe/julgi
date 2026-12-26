@@ -15,7 +15,7 @@ const state = (empty) => {
   const now = Date.now();
   const s = (key, name, repo, st, label, ago, more = {}) => ({ key, id: "id-" + key, pty: 1, now: "", name, repo, said: now - ago * min - min, state: st, label, since: now - ago * min, seen: false, unsure: false, why: "", changed: "", dir: "/tmp/" + repo, model: "Opus 5.5", choices: [], chain: [], ...more });
   const sessions = empty ? [] : [
-    s("a", "쿠폰 중복 환불 수정", "acme-api", "wait", "내 차례", 42, { changed: "파일 3 +41 −12", why: "PR을 올릴지 묻는다", pr: { no: 1852, url: "https://example.com/pr/1852" }, progress: { goal: "쿠폰이 겹칠 때 환불 금액이 1원 어긋나는 문제 고치기", done: ["원인 찾음", "테스트 추가"], left: ["PR 올리기"], blocked: [] } }),
+    s("a", "쿠폰 중복 환불 수정", "acme-api", "wait", "내 차례", 42, { changed: "파일 3 +41 −12", why: "PR을 올릴지 묻는다", pr: { number: 1852, url: "https://example.com/pr/1852" }, progress: { goal: "쿠폰이 겹칠 때 환불 금액이 1원 어긋나는 문제 고치기", done: "원인을 찾고 테스트를 추가했다", left: "PR 올리기", blocked: "" } }),
     s("b", "JDK 21 교체", "acme-infra", "ask", "확인이 필요함", 5, { choices: [{ n: 1, label: "Yes" }, { n: 2, label: "Yes, and don't ask again for gradle commands" }, { n: 3, label: "No, and tell Claude what to do differently" }], why: "./gradlew build 실행 허락" }),
     s("c", "알림 스펙 정리", "acme-admin", "run", "일하는 중", 1, { now: "⏺ Read(src/notify/spec.md)\n  ⎿ 214 lines\n⏺ 알림 종류를 표로 정리하는 중입니다…" }),
     s("d", "아주 긴 제목의 세션은 한 줄에서 어떻게 잘리는지 보는 용도로 넣어 둔 것", "acme-shop-with-a-long-name", "wait", "내 차례", 190, { seen: true, why: "한도에 걸림 · 15:00에 이어 감" }),
