@@ -229,7 +229,9 @@ export default function Queue({ rows, asks, mine, tickets, loadTicket, runs = []
                   </>
                 ) : (
                   <>
-                    {repoName(a.repository.nameWithOwner)} {prNo({ repo: a.repository.nameWithOwner, number: a.number })} · {a.kind === "mine" ? <em className="qu-news">{a.news}</em> : a.author.login} · {ago(Date.parse(a.updatedAt) / 1000)}
+                    {repoName(a.repository.nameWithOwner)} {prNo({ repo: a.repository.nameWithOwner, number: a.number })} · {a.kind === "mine" ? <em className="qu-news">{a.news}</em> : a.author.login}
+                    {/* 때를 모르면 가운뎃점만 남지 않게 통째로 뺀다 */}
+                    {when(a.updatedAt) && ` · ${when(a.updatedAt)}`}
                   </>
                 )}
               </small>

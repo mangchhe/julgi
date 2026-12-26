@@ -1482,6 +1482,8 @@ body.dragging .pane-body { pointer-events: none; }
 .set-bot .set-bot-model { font: inherit; font-size: 12px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; max-width: 170px; flex: none; }
 .pane-empty img { margin-bottom: 10px; }
 .set-card .set-row.stack > .set-value:has(.set-bots) { max-width: none; }
+/* 테마 칩은 카드 폭을 다 쓴다. 폭이 묶여 있으면 네 줄로 들쭉날쭉 접히고 마지막 것 하나만 남는다 */
+.set-card .set-row.stack > .set-value:has(.swatch) { max-width: none; }
 .set-bot:not(.on) .set-bot-face { opacity: 0.55; }
 
 /* 사이드바 위의 가는 곳 셋과 맨 아래의 설정 줄 */
