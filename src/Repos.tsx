@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Open } from "./model";
 import { tr } from "./i18n";
+import GitGraph from "./GitGraph";
 
 type Branch = { name: string; ahead: number; behind: number; last: string; when: string };
 /** 원격의 오래 사는 브랜치. wait: 기준 브랜치에는 있는데 여기에는 아직 없는 커밋 수, own: 여기에만 있는 커밋 수 */
@@ -108,6 +109,10 @@ export default function Repos({ repos, open, nameOf, onShow }: Props) {
             </div>
             {on && st && (
               <div className="gt-more">
+                {/* 깃 그래프: 이 레포의 모든 브랜치 이력 */}
+                <div className="gt-graph">
+                  <GitGraph cwd={r.cwd} />
+                </div>
                 <div className="gt-flow">
                   <div className="gt-f">
                     <b>{tr`기준`}</b>

@@ -5,6 +5,7 @@ import { config } from "./model";
 import { md } from "./md";
 import { langOf, paint } from "./CodeReview";
 import { tr } from "./i18n";
+import GitGraph from "./GitGraph";
 
 /** dir: 파일이 아니라 폴더를 연다(왼쪽 목록만 펴고 파일은 고르게 둔다) */
 export type FileTarget = { path: string; line?: number; dir?: boolean };
@@ -57,6 +58,8 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
   // 고치는 중이면 그 글. 아니면 undefined
   const [draft, setDraft] = useState<string>();
   const [note, setNote] = useState("");
+  // 파일 대신 이 레포의 깃 그래프를 본다
+  const [graph, setGraph] = useState(false);
   const leave = useRef(0);
   const box = useRef<HTMLDivElement>(null);
   const isImage = /\.(png|jpe?g|gif|webp|svg)$/i.test(path);
@@ -110,6 +113,7 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
   };
   const pick = (file: string) => {
     if (!sure()) return;
+    setGraph(false);
     setLine(undefined);
     setPath(root + "/" + file);
   };
@@ -139,7 +143,8 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
       return;
     }
     if (typing) return;
-    if (e.key === "e" && text !== undefined && !isImage) e.preventDefault(), setDraft(text), setNote("");
+    if (e.key === "g" && root) e.preventDefault(), setGraph(!graph);
+    else if (e.key === "e" && text !== undefined && !isImage && !graph) e.preventDefault(), setDraft(text), setNote("");
     else if (e.key === "/") e.preventDefault(), box.current?.querySelector<HTMLInputElement>(".fv-find")?.focus();
   };
   const name = path.split("/").pop() || root.split("/").pop();
@@ -175,9 +180,14 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
         )}
         <div className="fv-main">
           <div className="fv-head">
-            <b>{name}</b>
-            <small title={path || root}>{note || path || root}</small>
-            {draft !== undefined ? (
+            <b>{graph ? root.split("/").pop() : name}</b>
+            <small title={path || root}>{graph ? tr`모든 브랜치의 이력 · 최근 200개` : note || path || root}</small>
+            {root && draft === undefined && (
+              <button type="button" tabIndex={-1} className={graph ? "go" : ""} onClick={() => setGraph(!graph)}>
+                {tr`깃 그래프`} <kbd>G</kbd>
+              </button>
+            )}
+            {graph ? null : draft !== undefined ? (
               <>
                 <button type="button" tabIndex={-1} className={dirty ? "go" : ""} onClick={save}>
                   {tr`저장`} <kbd>⌘S</kbd>
@@ -207,7 +217,11 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
             )}
           </div>
           <div className="fv-body">
-            {!path ? (
+            {graph ? (
+              <div className="fv-graph">
+                <GitGraph cwd={root} />
+              </div>
+            ) : !path ? (
               <small className="fv-wait">{tr`왼쪽에서 파일을 고른다`}</small>
             ) : isImage ? (
               image ? <img className="fv-image" src={image} alt={name} /> : <small className="fv-wait">{tr`읽는 중`}</small>

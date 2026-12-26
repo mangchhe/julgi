@@ -69,9 +69,9 @@ type Props = {
 export type Line = { kind: "add" | "del" | "same"; text: string; oldNo?: number; newNo?: number };
 export type Hunk = { head: string; lines: Line[] };
 /** 커밋, 부모들(빈칸으로 나눔), 제목, 언제(초), 붙은 브랜치·태그 이름들 */
-type Commit = [string, string, string, number, string];
+export type Commit = [string, string, string, number, string];
 /** 이력 그래프의 한 줄. col: 이 커밋의 줄(레인), pass: 그냥 지나가는 줄들, top: 위에서 이 커밋의 줄로 내려오는 선이 있는가, into: 위에서 이 커밋으로 모이는 줄들, out: 이 커밋에서 부모로 내려가는 줄들 */
-type GraphRow = { commit: Commit; col: number; top: boolean; pass: number[]; into: number[]; out: number[]; width: number; merge: boolean };
+export type GraphRow = { commit: Commit; col: number; top: boolean; pass: number[]; into: number[]; out: number[]; width: number; merge: boolean };
 const ROW = 28;
 const HUES = ["var(--accent)", "var(--ok)", "var(--wait)", "#c9b8f5", "#7fc4b4", "#e0b060"];
 const hue = (lane: number) => HUES[lane % HUES.length];
@@ -81,7 +81,7 @@ const hue = (lane: number) => HUES[lane % HUES.length];
  * 줄마다 "다음에 올 커밋"을 들고 내려가다가, 그 커밋을 만나면 그 줄에 점을 찍고 부모에게 줄을 넘긴다.
  * 부모가 둘이면(머지) 줄이 하나 더 갈라져 나가고, 여러 줄이 같은 커밋을 기다리고 있었으면 거기서 모인다
  */
-function lanes(commits: Commit[]): GraphRow[] {
+export function lanes(commits: Commit[]): GraphRow[] {
   const want: (string | null)[] = [];
   const rows: GraphRow[] = [];
   for (const commit of commits) {
@@ -116,6 +116,30 @@ function lanes(commits: Commit[]): GraphRow[] {
   const width = Math.min(8, Math.max(1, ...rows.map((r) => Math.max(r.col, ...r.pass, ...r.into, ...r.out) + 1)));
   for (const r of rows) r.width = width;
   return rows;
+}
+
+/** 이력 그래프 한 줄의 선과 점. 코드 검토의 이력과 깃 그래프가 같이 쓴다 */
+export function Lanes({ row }: { row: GraphRow }) {
+  const x = (lane: number) => 9 + lane * 12;
+  return (
+    <svg width={x(row.width - 1) + 9} height={ROW} aria-hidden="true">
+      {row.pass.map((lane) => (
+        <line key={"p" + lane} x1={x(lane)} y1={0} x2={x(lane)} y2={ROW} stroke={hue(lane)} strokeWidth="1.6" />
+      ))}
+      {row.top && <line x1={x(row.col)} y1={0} x2={x(row.col)} y2={ROW / 2} stroke={hue(row.col)} strokeWidth="1.6" />}
+      {row.into.map((lane) => (
+        <path key={"i" + lane} d={`M ${x(lane)} 0 C ${x(lane)} ${ROW / 2}, ${x(row.col)} 0, ${x(row.col)} ${ROW / 2}`} fill="none" stroke={hue(lane)} strokeWidth="1.6" />
+      ))}
+      {row.out.map((lane) =>
+        lane === row.col ? (
+          <line key={"o" + lane} x1={x(lane)} y1={ROW / 2} x2={x(lane)} y2={ROW} stroke={hue(lane)} strokeWidth="1.6" />
+        ) : (
+          <path key={"o" + lane} d={`M ${x(row.col)} ${ROW / 2} C ${x(row.col)} ${ROW}, ${x(lane)} ${ROW / 2}, ${x(lane)} ${ROW}`} fill="none" stroke={hue(lane)} strokeWidth="1.6" />
+        ),
+      )}
+      <circle cx={x(row.col)} cy={ROW / 2} r={row.merge ? 3 : 4} fill={row.merge ? "var(--bg)" : hue(row.col)} stroke={hue(row.col)} strokeWidth="1.6" />
+    </svg>
+  );
 }
 
 /**
@@ -606,7 +630,6 @@ export default function Review({ places: given, known, sessions, prefer = [], on
           {graph.map((row, index) => {
             const [sha, , subject, at, refs] = row.commit;
             const on = ver.key === "c:" + sha;
-            const x = (lane: number) => 9 + lane * 12;
             // 맨 위(이 세션이 고친 것)를 펴 두었으면 거기에 들어 있는 커밋에 띠를 긋는다: 첫 답 뒤에 생긴 커밋, 기록이 없으면 기준에서 갈라진 뒤의 것
             const within = ver.kind === "all" && (turns.length ? at * 1000 >= turns[0].at : !!git?.fork && index < forkAt);
             const marks = labels(refs, git?.default ?? "");
@@ -616,23 +639,7 @@ export default function Review({ places: given, known, sessions, prefer = [], on
             const merged = row.merge ? subject.match(/^Merge (?:remote-tracking )?(?:branch|pull request) '?([^' ]+)'?/)?.[1] : undefined;
             return (
               <button key={sha} type="button" tabIndex={-1} className={"rv-commit" + (on ? " on" : "") + (row.merge ? " merge" : "") + (git?.fork === sha ? " fork" : "") + (within ? " in" : "")} title={`${subject}\n${sha.slice(0, 8)}${refs ? "\n" + refs : ""}`} onClick={() => setVerKey("c:" + sha)}>
-                <svg width={x(row.width - 1) + 9} height={ROW} aria-hidden="true">
-                  {row.pass.map((lane) => (
-                    <line key={"p" + lane} x1={x(lane)} y1={0} x2={x(lane)} y2={ROW} stroke={hue(lane)} strokeWidth="1.6" />
-                  ))}
-                  {row.top && <line x1={x(row.col)} y1={0} x2={x(row.col)} y2={ROW / 2} stroke={hue(row.col)} strokeWidth="1.6" />}
-                  {row.into.map((lane) => (
-                    <path key={"i" + lane} d={`M ${x(lane)} 0 C ${x(lane)} ${ROW / 2}, ${x(row.col)} 0, ${x(row.col)} ${ROW / 2}`} fill="none" stroke={hue(lane)} strokeWidth="1.6" />
-                  ))}
-                  {row.out.map((lane) =>
-                    lane === row.col ? (
-                      <line key={"o" + lane} x1={x(lane)} y1={ROW / 2} x2={x(lane)} y2={ROW} stroke={hue(lane)} strokeWidth="1.6" />
-                    ) : (
-                      <path key={"o" + lane} d={`M ${x(row.col)} ${ROW / 2} C ${x(row.col)} ${ROW}, ${x(lane)} ${ROW / 2}, ${x(lane)} ${ROW}`} fill="none" stroke={hue(lane)} strokeWidth="1.6" />
-                    ),
-                  )}
-                  <circle cx={x(row.col)} cy={ROW / 2} r={row.merge ? 3 : 4} fill={row.merge ? "var(--bg)" : hue(row.col)} stroke={hue(row.col)} strokeWidth="1.6" />
-                </svg>
+                <Lanes row={row} />
                 <span className="rv-c-text">{merged ? tr`머지 · ${merged}` : subject}</span>
                 {marks.map((l) => (
                   <em key={l.name} className={"k-" + l.kind} title={l.kind === "base" || l.name === git?.default ? tr`기준 브랜치` : undefined}>

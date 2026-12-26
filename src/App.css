@@ -1872,6 +1872,8 @@ body.dragging .pane-body { pointer-events: none; }
 .side-foot button { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; }
 .side-foot svg, .side-foot .side-rules { flex: none; }
 .side-foot .side-rules { overflow: visible; }
+/* 영어는 글이 길어 좁은 목록에서 아래 단추가 잘린다. 그때는 단축키 안내를 뺀다 */
+@container side (max-width: 280px) { :root[lang="en"] .side-foot small { display: none; } }
 .grp-fold { font-style: normal; display: inline-block; width: 12px; margin-right: 2px; color: var(--muted); cursor: pointer; }
 .grp-fold:hover { color: var(--fg, inherit); }
 
@@ -1956,3 +1958,8 @@ html.cards .row-grip { top: -9px; height: 9px; }
 .pane-head > .pane-repo:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .info-dir { font-size: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
 .info-dir:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+
+/* 깃 그래프(⌘G → 깃, 레포를 펴면): 높이를 묶고 그 안에서 민다 */
+.gt-graph { order: 9; margin-top: 8px; max-height: 420px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 4px 6px; }
+.gg .rv-commit { cursor: copy; }
+.fv-graph { padding: 8px 10px 14px; }

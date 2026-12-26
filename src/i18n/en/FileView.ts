@@ -10,4 +10,6 @@ export default {
   "그만 고치기": "Stop editing",
   "고치기": "Edit",
   "왼쪽에서 파일을 고른다": "Pick a file on the left",
+  "깃 그래프": "Git graph",
+  "모든 브랜치의 이력 · 최근 200개": "History of all branches · latest 200",
 };
