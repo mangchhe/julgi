@@ -228,6 +228,21 @@ export async function selftest(actions: Actions, live: Live) {
     if (await invoke<boolean>("env_flag", { name: "JULGI_SELFTEST_HOLD_END" })) actions.current!.close(key);
     return void log("done", "ok");
   }
+  // 출력이 계속 흐를 때의 부하를 밖에서 재게(sample, ps), 보이는 터미널 하나에 20초 동안 초당 100줄쯤 색 있는 글을 흘린다.
+  // Claude Code가 답을 쓰는 동안과 비슷한 양이다. 끝에 그동안 화면(App)이 몇 번 다시 그려졌는지 적는다
+  if (await invoke<boolean>("env_flag", { name: "JULGI_SELFTEST_STREAM" })) {
+    const key = "s:selftest-stream";
+    actions.current!.openTerm({ key, label: "점검", cwd: "/tmp" }, "i=0; while [ $i -lt 2000 ]; do printf '\\033[32m⏺\\033[0m line %d \\033[2mthe quick brown fox jumps over the lazy dog\\033[0m\\n' $i; i=$((i+1)); sleep 0.01; done; sleep 3");
+    await log("stream", "started");
+    const frames = { n: 0 };
+    const tick = () => (frames.n++, requestAnimationFrame(tick));
+    requestAnimationFrame(tick);
+    const t0 = performance.now();
+    await wait(20000);
+    await log("stream", { seconds: Math.round((performance.now() - t0) / 1000), framesPerSecond: Math.round(frames.n / ((performance.now() - t0) / 1000)), lines: terms.text(key, 100000).split("\n").length });
+    actions.current!.close(key);
+    return void log("done", "ok");
+  }
   // 터미널이 메모리를 얼마나 쓰는지 밖에서 재게 단계를 나눠 띄운다: 6초 빈 채로 → 터미널 넷(글 조금) 10초 → 넷 모두 150자짜리 2만 줄을 찍고 12초.
   // 재는 것은 밖에서 한다(footprint <웹뷰 프로세스>). 여기서는 단계가 바뀐 때만 적는다
   if (await invoke<boolean>("env_flag", { name: "JULGI_SELFTEST_MEM" })) {
