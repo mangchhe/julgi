@@ -268,6 +268,45 @@ export async function selftest(actions: Actions, live: Live) {
     for (const key of big) actions.current!.close(key);
     return void log("done", "ok");
   }
+  // 폴더 창, 편집기, 깃 그래프가 실제 웹뷰와 실제 뒷단에서 도는지. JULGI_SELFTEST_REPO에 볼 레포, JULGI_SELFTEST_TMP에 써 볼 빈 폴더를 준다
+  if (await invoke<boolean>("env_flag", { name: "JULGI_SELFTEST_FILES" })) {
+    const repo = await invoke<string>("env_value", { name: "JULGI_SELFTEST_REPO" });
+    const tmp = await invoke<string>("env_value", { name: "JULGI_SELFTEST_TMP" });
+    const q = <T extends Element>(sel: string) => document.querySelector<T>(sel);
+    const press = (key: string, meta = false) => q<HTMLElement>(".fv")?.dispatchEvent(new KeyboardEvent("keydown", { key, metaKey: meta, bubbles: true, cancelable: true }));
+    window.dispatchEvent(new CustomEvent("julgi:file", { detail: { path: repo + "/package.json" } }));
+    await wait(2500);
+    await log("files", { tree: document.querySelectorAll(".fv-node").length, name: q(".fv-head b")?.textContent, lines: document.querySelectorAll(".fv-code > div").length });
+    // 고치기: 색칠본과 글 칸이 이 웹뷰에서도 글자 하나 어긋나지 않게 겹치는가
+    press("e");
+    await wait(800);
+    const box = q<HTMLTextAreaElement>(".fv-edit");
+    const paint = q<HTMLElement>(".fv-edit-paint");
+    const gutter = q<HTMLElement>(".fv-gutter");
+    if (box && paint && gutter) {
+      const cs = (el: Element) => getComputedStyle(el);
+      const keys = ["fontFamily", "fontSize", "lineHeight", "paddingTop", "paddingLeft", "tabSize", "whiteSpace", "letterSpacing"] as const;
+      await log("editor", { differs: keys.filter((k) => cs(box)[k] !== cs(paint)[k]), heights: [box.scrollHeight, paint.scrollHeight], widths: [box.scrollWidth, paint.scrollWidth], gutterLineHeight: cs(gutter).lineHeight === cs(box).lineHeight, colors: new Set([...paint.querySelectorAll("span")].map((el) => cs(el).color)).size });
+    } else await log("editor", "not shown");
+    // 고치기를 끝낸다. Esc는 글 칸에 쳐야 한다(창에 치면 창이 닫힌다)
+    box?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await wait(400);
+    // 깃 그래프와 커밋 하나의 변경
+    press("g");
+    await wait(2500);
+    const rows = document.querySelectorAll<HTMLElement>(".fv-graph .rv-commit");
+    rows[1]?.click();
+    await wait(2500);
+    await log("graph", { commits: rows.length, files: document.querySelectorAll(".gg-file").length, diffLines: document.querySelectorAll(".gg-file .rv-line").length });
+    // 새 파일을 만들고, 쓰고, 다시 읽는다(써 볼 폴더에서)
+    if (tmp) {
+      const made = await invoke<string>("file_create", { root: tmp, rel: "a/b/new.txt" }).catch((e) => "ERR " + e);
+      const wrote = await invoke("file_write", { path: made, text: "한글 hello\n", was: "" }).then(() => "ok", (e) => "ERR " + e);
+      const stale = await invoke("file_write", { path: made, text: "x", was: "" }).then(() => "ok", () => "refused");
+      await log("write", { made: made.endsWith("a/b/new.txt"), wrote, back: await invoke<string>("file_read", { path: made }).catch(() => "ERR"), stale, outside: await invoke("file_create", { root: tmp, rel: "../x" }).then(() => "made", () => "refused") });
+    }
+    return void log("done", "ok");
+  }
   // 화면이 실제 웹뷰에서 제대로 그려지는지: 새로 쓴 CSS 기능을 이 웹뷰가 아는지, 좁은 칸 머리에서 표시가 잘리지 않는지, 그림이 열리는지
   if (await invoke<boolean>("env_flag", { name: "JULGI_SELFTEST_UI" })) {
     await log("webkit", navigator.userAgent.match(/AppleWebKit\/[\d.]+/)?.[0] ?? navigator.userAgent);

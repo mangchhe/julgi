@@ -110,6 +110,8 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
     return rows.map((l) => paint(l, lang) ?? plain(l)).join("\n") + "\n";
   }, [draft, path]);
   const paintRef = useRef<HTMLPreElement>(null);
+  // 한글처럼 글자를 조합하는 동안에는 색칠본을 감추고 글 칸의 글자를 그대로 보여 준다. 조합 중인 글자와 밑줄은 글 칸만 그릴 수 있다
+  const [composing, setComposing] = useState(false);
   // 새 파일 만들기: 칸이 열려 있으면 그 경로(레포 맨 위부터)
   const [fresh, setFresh] = useState<string>();
   const create = () => {
@@ -280,9 +282,11 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
                   {draft.split("\n").map((_, i) => i + 1).join("\n")}
                 </pre>
                 <div className="fv-edit-stack">
-                  {paintedDraft !== undefined && <pre className="fv-edit-paint" ref={paintRef} aria-hidden="true" dangerouslySetInnerHTML={{ __html: paintedDraft }} />}
+                  {paintedDraft !== undefined && <pre className="fv-edit-paint" ref={paintRef} aria-hidden="true" style={composing ? { visibility: "hidden" } : undefined} dangerouslySetInnerHTML={{ __html: paintedDraft }} />}
                   <textarea
-                    className={"fv-edit" + (paintedDraft !== undefined ? " painted" : "")}
+                    className={"fv-edit" + (paintedDraft !== undefined && !composing ? " painted" : "")}
+                    onCompositionStart={() => setComposing(true)}
+                    onCompositionEnd={() => setComposing(false)}
                     autoFocus
                     spellCheck={false}
                     wrap="off"
