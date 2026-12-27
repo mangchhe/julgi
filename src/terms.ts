@@ -36,6 +36,8 @@ type Entry = {
   search: SearchAddon;
   el: HTMLDivElement;
   opened: boolean;
+  /** 띄운 프로그램이 끝났다. 화면은 남아 있지만 글을 받을 수 없다 */
+  ended?: boolean;
   /** pty를 띄운 시각. 뜨자마자 죽은 터미널을 가려내는 데 쓴다 */
   startedAt: number;
   /** 내가 마지막으로 이 터미널에 친 때 */
@@ -79,7 +81,7 @@ export const handlers = {
 };
 
 void listen<number>("pty-exit", (e) => {
-  for (const [key, entry] of pool) if (entry.id === e.payload) handlers.onExit(key);
+  for (const [key, entry] of pool) if (entry.id === e.payload) (entry.ended = true), handlers.onExit(key);
 });
 
 function parking(): HTMLDivElement {
@@ -387,7 +389,8 @@ export function wake(key: string) {
   open(entry);
 }
 
-export const opened = (key: string) => pool.get(key)?.opened ?? false;
+/** 지금 떠 있어 글을 받을 수 있는가. 한 번 떴어도 끝난 것은 아니다. 거기에 글을 넣으면 받을 프로그램이 없어 사라진다 */
+export const opened = (key: string) => { const entry = pool.get(key); return !!entry && entry.opened && !entry.ended; };
 
 /** 글을 넣고 Enter까지 누른다. 보고 있는 칸을 바꾸지 않는다 */
 export function submit(key: string, message: string) {
