@@ -536,9 +536,9 @@ fn serve(server: &Server, token: &str) {
             continue;
         }
         // 폰이 보낸 명령은 본문이 다 와야 읽힌다. 망이 멈춘 폰의 본문을 기다리느라 상태 요청까지 밀리지 않게,
-        // 명령은 한 줄로 선 일꾼에게 넘긴다. 한 줄이라 키를 누른 순서는 그대로다
+        // 명령은 한 줄로 선 일꾼에게 넘긴다. 한 줄이라 키를 누른 순서는 그대로다 (본문 읽기는 아래에서 따로 한다)
         let post = *request.method() == Method::Post;
-        let job = move || {
+        let job = move |request: tiny_http::Request, body: String| {
             let path = url.split('?').next().unwrap_or("");
             let reply = match (request.method(), path) {
                 (Method::Get, "/api/state") => {
@@ -555,8 +555,6 @@ fn serve(server: &Server, token: &str) {
                 }
                 // 폰에서 누른 키. 지금 폰이 보고 있는 터미널에만 넣는다
                 (Method::Post, "/api/keys") => {
-                    let mut body = String::new();
-                    let _ = request.as_reader().take(40_000).read_to_string(&mut body);
                     let value: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
                     let id = value["pty"].as_u64().unwrap_or(0) as u32;
                     let watched = TAPS.lock().ok().is_some_and(|taps| taps.get(&id).is_some_and(|tap| !tap.viewers.is_empty()));
@@ -565,7 +563,7 @@ fn serve(server: &Server, token: &str) {
                 }
                 // 고르기 단추와 멈추기. 터미널을 보고 있지 않아도 되는 대신, 맥이 보여 준 세션에 정해 둔 키만 넣는다
                 (Method::Post, "/api/press") => {
-                    let value = body_json(&mut request);
+                    let value: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
                     let bytes: Option<&[u8]> = match value["key"].as_str().unwrap_or("") {
                         "esc" => Some(b"\x1b"),
                         "enter" => Some(b"\r"),
@@ -586,7 +584,7 @@ fn serve(server: &Server, token: &str) {
                 }
                 // 잠든 세션 깨우기. 맥이 폰에 보여 준 잠든 세션만
                 (Method::Post, "/api/wake") => {
-                    let value = body_json(&mut request);
+                    let value: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
                     let id = value["id"].as_str().unwrap_or("");
                     let listed = STATE.lock().ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()).is_some_and(|state| state["sleeping"].as_array().is_some_and(|list| list.iter().any(|s| s["id"] == id)));
                     let ok = listed && ask("wake", id, "1");
@@ -594,14 +592,12 @@ fn serve(server: &Server, token: &str) {
                 }
                 // 폰에서 읽은 답: [[세션 열쇠, 그 답이 끝난 때], ...]. 맥의 내 차례에서도 내린다
                 (Method::Post, "/api/seen") => {
-                    let value = body_json(&mut request);
+                    let value: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
                     let items: Vec<_> = value["items"].as_array().into_iter().flatten().filter(|item| item[1].is_u64() && shown_session("key", &item[0]).is_some()).cloned().collect();
                     let ok = !items.is_empty() && ask("seen", "replies", &serde_json::Value::from(items).to_string());
                     json(format!("{{\"ok\":{ok}}}"), if ok { 200 } else { 404 })
                 }
                 (Method::Post, "/api/answer") | (Method::Post, "/api/new") => {
-                    let mut body = String::new();
-                    let _ = request.as_reader().take(40_000).read_to_string(&mut body);
                     let value: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
                     let target = value.get("target").and_then(|v| v.as_str()).unwrap_or("");
                     let text = value.get("text").and_then(|v| v.as_str()).unwrap_or("").trim();
@@ -628,9 +624,21 @@ fn serve(server: &Server, token: &str) {
             });
         };
         if post {
-            let _ = posts.send(Box::new(job));
+            // 본문은 요청마다 따로 읽는다. 일꾼은 온 차례대로 그 본문을 기다리되 10초까지만 기다린다.
+            // 망이 끊긴 폰의 본문은 끝내 오지 않을 수 있고, 그것을 마냥 기다리면 그 뒤의 답과 키 입력이 전부 멈춘다
+            let (read, body) = std::sync::mpsc::sync_channel(1);
+            std::thread::spawn(move || {
+                let mut text = String::new();
+                let _ = request.as_reader().take(40_000).read_to_string(&mut text);
+                let _ = read.send((request, text));
+            });
+            let _ = posts.send(Box::new(move || {
+                if let Ok((request, text)) = body.recv_timeout(Duration::from_secs(10)) {
+                    job(request, text)
+                }
+            }));
         } else {
-            job();
+            job(request, String::new());
         }
     }
 }
