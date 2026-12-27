@@ -452,6 +452,26 @@ pub fn repo_commits(path: String, all: Option<bool>) -> Vec<(String, String, Str
         .collect()
 }
 
+/// 레포의 파일 내용에서 말을 찾는다(대소문자 안 가림, 글자 그대로). git이 무시하는 파일과 글이 아닌 파일은 뺀다.
+/// 돌려주는 값: (레포 맨 위부터의 경로, 줄 번호, 그 줄) 200개까지
+#[tauri::command(async)]
+pub fn repo_grep(root: String, word: String) -> Vec<(String, u32, String)> {
+    if word.trim().len() < 2 {
+        return Vec::new();
+    }
+    // 못 찾으면 git이 실패로 끝나니 git()을 쓰지 않고 나온 것만 읽는다
+    let out = Command::new("git").args(["-C", &root, "-c", "core.quotepath=false", "grep", "-n", "-I", "-i", "-F", "--untracked", "-e", word.trim()]).output().map(|o| o.stdout).unwrap_or_default();
+    String::from_utf8_lossy(&out)
+        .lines()
+        .filter_map(|l| {
+            let mut cols = l.splitn(3, ':');
+            let (file, no, text) = (cols.next()?, cols.next()?.parse().ok()?, cols.next()?);
+            Some((file.to_owned(), no, text.trim().chars().take(200).collect()))
+        })
+        .take(200)
+        .collect()
+}
+
 /// 깃 그래프에서 고른 커밋으로 하는 일. 실패하면 git이 한 말을 그대로 돌려주고, 하다 만 체리픽·되돌리기는 걷어 낸다.
 /// act: `go`(그 브랜치로, 이름이 없으면 그 커밋으로 떨어져서 옮긴다) · `branch`(그 커밋에서 새 브랜치를 따서 옮긴다) ·
 /// `pick`(지금 브랜치에 그 커밋을 가져온다) · `revert`(그 커밋을 되돌리는 커밋을 만든다).
@@ -739,6 +759,9 @@ mod files_tests {
         std::fs::write(dir.join(".gitignore"), "node_modules\n").unwrap();
         std::fs::write(dir.join("src/a.ts"), "one\n").unwrap();
         std::fs::write(dir.join("node_modules/x/index.js"), "x").unwrap();
+        // 내용에서 찾는다: 대소문자를 안 가리고, 무시하는 폴더는 빼고, 커밋 안 한 파일도 본다
+        assert_eq!(repo_grep(path.clone(), "ONE".into()), vec![("src/a.ts".to_owned(), 1, "one".to_owned())]);
+        assert!(repo_grep(path.clone(), "x".into()).is_empty());
         // 레포 안의 파일에서 불러도 레포 맨 위부터, 무시하는 것은 빼고 준다
         let (top, files) = dir_tree(dir.join("src/a.ts").to_string_lossy().into_owned()).unwrap();
         assert!(std::path::Path::new(&top).ends_with(dir.file_name().unwrap()));

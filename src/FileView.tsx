@@ -202,6 +202,22 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
   };
   fileGuard.sure = sure;
   useEffect(() => () => void (fileGuard.sure = () => true), []);
+  // 찾는 말이 파일 내용에 나오는 자리들(치기를 멈추면 찾는다)
+  const [inside, setInside] = useState<[string, number, string][]>([]);
+  useEffect(() => {
+    const word = query.trim();
+    if (word.length < 2 || !root) return setInside([]);
+    const wait = setTimeout(() => void invoke<[string, number, string][]>("repo_grep", { root, word }).then(setInside, () => setInside([])), 250);
+    return () => clearTimeout(wait);
+  }, [query, root]);
+  // 글에서 ⌘ 클릭한 낱말을 레포에서 찾는다
+  const lookUp = (e: React.MouseEvent) => {
+    if (!e.metaKey) return;
+    const at = document.caretRangeFromPoint?.(e.clientX, e.clientY);
+    const all = at?.startContainer.textContent ?? "";
+    const word = (all.slice(0, at?.startOffset).match(/[\w$]+$/)?.[0] ?? "") + (all.slice(at?.startOffset).match(/^[\w$]+/)?.[0] ?? "");
+    if (word.length > 1) e.preventDefault(), setQuery(word);
+  };
   const pick = (file: string) => {
     if (!sure()) return;
     setGraph(false);
@@ -278,7 +294,7 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
         {files.length > 0 && (
           <div className="fv-tree">
             <div className="fv-tools">
-              <input className="fv-find" tabIndex={-1} value={query} placeholder={tr`파일 찾기 ( / )`} onChange={(e) => setQuery(e.target.value)} />
+              <input className="fv-find" tabIndex={-1} value={query} placeholder={tr`파일·내용 찾기 ( / )`} onChange={(e) => setQuery(e.target.value)} />
               <button type="button" tabIndex={-1} className="fv-new" title={tr`새 파일 만들기`} onClick={() => (setMoving(undefined), setFresh(fresh === undefined || moving ? (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/") + 1) : "") : undefined))}>
                 +
               </button>
@@ -306,6 +322,14 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
                     </button>
                   ))
                 : nodes.map((n) => row(n, 0))}
+              {inside.length > 0 && <div className="fv-in">{tr`내용에서`}{inside.length === 200 ? " · 200+" : ` · ${inside.length}`}</div>}
+              {inside.map(([f, no, textAt]) => (
+                <button key={f + ":" + no} type="button" tabIndex={-1} className={"fv-node fv-hit" + (rel === f && line === no ? " on" : "")} title={`${f}:${no}\n${textAt}`} onClick={() => sure() && (setGraph(false), setPath(root + "/" + f), setLine(no), setRaw(true))}>
+                  <span>
+                    <b>{f.split("/").pop()}:{no}</b> {textAt}
+                  </span>
+                </button>
+              ))}
             </div>
           </div>
         )}
@@ -437,7 +461,7 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
                 </div>
               </div>
             ) : raw ? (
-              <div className="fv-code">
+              <div className="fv-code" onClick={lookUp}>
                 {text.split("\n").map((l, i) => (
                   <div key={i} data-n={i + 1} className={i + 1 === line ? "hit" : ""}>
                     <i>{i + 1}</i>

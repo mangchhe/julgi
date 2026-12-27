@@ -358,6 +358,8 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
       return ["dev-box", "build-1", "stage"];
     case "file_move":
       return `${args.root}/${args.to}`;
+    case "repo_grep":
+      return String(args.word).length < 2 ? [] : [["src/refund/RefundCalculator.kt", 86, `val discount = order.coupons.sumOf { it.amount } // ${args.word}`], ["docs/refund.md", 3, `${args.word} 규칙을 적는다`]];
     case "repo_act":
       if (args?.act === "pick") throw "error: could not apply 2222222b… 환불액이 음수면 예외를 던지게";
       return "";
