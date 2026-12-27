@@ -886,10 +886,9 @@ const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
  */
 function village(list) {
   if (!list.length) return el("div", "empty", T("마을이 비어 있다"));
-  const CX = 200, CY = 285, names = [...new Set(list.map((x) => x.repo || T("기타")))];
+  const CX = 200, CY = 78, names = [...new Set(list.map((x) => x.repo || T("기타")))];
   const repos = names.length > 8 ? [...names.slice(0, 7), T("그 밖")] : names;
   const houseOf = (x) => { const i = repos.indexOf(x.repo || T("기타")); return i < 0 ? repos.length - 1 : i; };
-  const spot = (i) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / repos.length + (repos.length === 2 ? Math.PI / 2 : 0); return [CX + 120 * Math.cos(a), CY - 12 + 185 * Math.sin(a)]; };
   const person = (x, px, py, named) => {
     // 촘촘히 설 때는 누르는 자리도 좁혀 옆 주민의 것과 겹치지 않게 한다
     const hit = named ? '<rect x="-18" y="-22" width="36" height="52" fill="transparent"/>' : '<rect x="-13.5" y="-22" width="27" height="46" fill="transparent"/>';
@@ -903,17 +902,27 @@ function village(list) {
     return shown.map((x, n) => person(x, ...at(n), !dense)).join("") + (more ? `<text x="${at(9)[0]}" y="${at(9)[1] + 6}" text-anchor="middle" class="vmore">+${more}</text>` : "");
   };
   const plaza = list.filter(mine);
-  let art = `<rect width="400" height="570" rx="16" class="vgrass"/><ellipse cx="352" cy="532" rx="34" ry="16" class="vwater"/>` + [[26, 30], [374, 34], [28, 540]].map(([x, y]) => `<rect x="${x - 2}" y="${y + 5}" width="4" height="10" rx="1.5" class="vtrunk"/><circle cx="${x}" cy="${y}" r="12" class="vleaf"/>`).join("");
-  art += repos.map((_, i) => { const [x, y] = spot(i); return `<line x1="${CX}" y1="${CY}" x2="${x}" y2="${y}" class="vroad"/>`; }).join("");
+  // 광장은 맨 위, 집은 그 아래 두 줄로 선다. 집마다 제 칸이 있고 칸의 높이는 식구 수를 따르니, 세션이 많아도 옆집이나 광장과 겹치지 않는다
+  const groups = repos.map((_, i) => { const here = list.filter((s) => houseOf(s) === i && !mine(s)); return [...here.filter(busy), ...here.filter((s) => !busy(s))]; });
+  const rowsOf = (g) => (g.length > 5 ? 2 : g.length ? 1 : 0), cols = repos.length > 1 ? 2 : 1;
+  let top = 156, homes = "", roads = "";
+  for (let r = 0; r < repos.length; r += cols) {
+    const n = Math.min(cols, repos.length - r);
+    for (let k = 0; k < n; k++) {
+      const i = r + k, x = n === 1 ? CX : 100 + 200 * k, y = top + 52, repo = repos[i], h = hueOf(repo);
+      roads += `<line x1="${CX}" y1="${y + 14}" x2="${x}" y2="${y + 14}" class="vroad"/>`;
+      homes += `<g transform="translate(${x} ${y})"><ellipse cx="0" cy="20" rx="46" ry="9" class="vshade"/><rect x="-27" y="-10" width="54" height="30" rx="3" class="vwall"/><polygon points="-35,-9 0,-35 35,-9" fill="hsl(${h} 55% 52%)"/><rect x="-6" y="3" width="12" height="17" rx="2" fill="hsl(${h} 40% 34%)"/><rect x="11" y="-3" width="10" height="9" rx="1.5" class="vglass"/><rect x="-21" y="-3" width="10" height="9" rx="1.5" class="vglass"/><text x="0" y="-41" text-anchor="middle" class="vrepo">${esc(repo.length > 16 ? repo.slice(0, 15) + "…" : repo)}</text></g>`;
+      homes += line(groups[i], x, y + 44);
+    }
+    top += 92 + Math.max(...groups.slice(r, r + n).map(rowsOf)) * 38;
+  }
+  const H = top + 8;
+  let art = `<rect width="400" height="${H}" rx="16" class="vgrass"/>` + [[26, 30], [374, 34]].map(([x, y]) => `<rect x="${x - 2}" y="${y + 5}" width="4" height="10" rx="1.5" class="vtrunk"/><circle cx="${x}" cy="${y}" r="12" class="vleaf"/>`).join("");
+  art += `<line x1="${CX}" y1="${CY}" x2="${CX}" y2="${top - 60}" class="vroad"/>` + roads;
   art += `<ellipse cx="${CX}" cy="${CY}" rx="92" ry="64" class="vplaza"/><text x="${CX}" y="${CY - 42}" text-anchor="middle" class="vsign">${esc(plaza.length ? T("광장 · 내 차례 {0}", plaza.length) : T("광장"))}</text>`;
-  repos.forEach((repo, i) => {
-    const [x, y] = spot(i), h = hueOf(repo), here = list.filter((s) => houseOf(s) === i && !mine(s));
-    art += `<g transform="translate(${x} ${y})"><ellipse cx="0" cy="20" rx="46" ry="9" class="vshade"/><rect x="-27" y="-10" width="54" height="30" rx="3" class="vwall"/><polygon points="-35,-9 0,-35 35,-9" fill="hsl(${h} 55% 52%)"/><rect x="-6" y="3" width="12" height="17" rx="2" fill="hsl(${h} 40% 34%)"/><rect x="11" y="-3" width="10" height="9" rx="1.5" class="vglass"/><rect x="-21" y="-3" width="10" height="9" rx="1.5" class="vglass"/><text x="0" y="-41" text-anchor="middle" class="vrepo">${esc(repo.length > 16 ? repo.slice(0, 15) + "…" : repo)}</text></g>`;
-    art += line([...here.filter(busy), ...here.filter((s) => !busy(s))], x, y + 44);
-  });
-  art += line(plaza, CX, CY - 8);
+  art += homes + line(plaza, CX, CY - 8);
   const box = el("div", "village");
-  box.innerHTML = `<svg viewBox="0 0 400 570" role="group" aria-label="${esc(T("마을"))}">${art}</svg>`;
+  box.innerHTML = `<svg viewBox="0 0 400 ${H}" role="group" aria-label="${esc(T("마을"))}">${art}</svg>`;
   box.addEventListener("click", (e) => { const g = e.target.closest("[data-k]"); if (g) show("one", g.dataset.k); });
   box.addEventListener("keydown", (e) => { const g = e.key === "Enter" && e.target.closest("[data-k]"); if (g) show("one", g.dataset.k); });
   box.append(el("p", "", T("광장에 나와 있으면 내 차례 · 망치질하면 일하는 중 · 누르면 그 세션으로")));
