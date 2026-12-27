@@ -36,6 +36,7 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 :root { --sp: 0px; }
 body.has-spaces { --sp: calc(env(safe-area-inset-top, 0px) + 40px); padding-top: var(--sp); }
 body.has-spaces .top { top: var(--sp); padding-top: 10px; }
+body.has-spaces .hop { top: calc(55px + var(--sp)); }
 .spaces { position: fixed; top: 0; left: 0; right: 0; z-index: 20; height: var(--sp); padding: env(safe-area-inset-top, 0px) 12px 0; display: flex; align-items: center; gap: 4px; overflow-x: auto; background: var(--bg); border-bottom: 1px solid var(--line); }
 .spaces button { flex: none; font-size: 14px; padding: 4px 12px; border-radius: 99px; color: var(--muted); }
 .spaces button.on { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
@@ -50,7 +51,9 @@ body.has-spaces .top { top: var(--sp); padding-top: 10px; }
 .top .side { min-width: 64px; flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 /* 세션 화면의 요약/터미널. 머리줄에 있어 답을 읽느라 내려가 있어도 늘 보인다 */
 .top .seg { flex: none; margin: 0; padding: 2px; border-radius: 10px; }
-.top .seg button { flex: none; min-height: 32px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; white-space: nowrap; }
+/* 좁은 화면에서 제목 자리를 내주려고 세션 화면의 뒤로 단추는 화살표만 둔다(이름은 aria-label에 있다) */
+.top.small #back-text { display: none; }
+.top .seg button { flex: none; min-height: 32px; padding: 0 9px; border-radius: 8px; font-size: 12.5px; white-space: nowrap; }
 .conn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .conn i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
 .conn.off i { background: var(--bad); box-shadow: none; }
@@ -118,6 +121,9 @@ h2.mine { color: var(--wait); }
 .vrepo { font-size: 11.5px; font-weight: 700; fill: #2c3a22; paint-order: stroke; stroke: #b9d99b; stroke-width: 3.5px; }
 .vname { font-size: 9.5px; font-weight: 600; fill: #2c3a22; paint-order: stroke; stroke: rgb(255 255 255 / 0.75); stroke-width: 2.5px; }
 .vini { font-size: 10.5px; font-weight: 800; }
+.vmore { font-size: 11px; font-weight: 700; fill: #2c3a22; }
+.vp { cursor: pointer; outline: none; }
+.vp:focus-visible .vbody circle { stroke-width: 3; }
 .vp.rest { opacity: 0.72; }
 .vp.work .vbody { animation: vbob 0.9s ease-in-out infinite; }
 .vtool { fill: none; stroke: #5b4630; stroke-width: 2.6; stroke-linecap: round; transform-origin: 8px 6px; animation: vswing 0.9s ease-in-out infinite; }
@@ -213,7 +219,7 @@ h2.mine { color: var(--wait); }
 /* 터미널을 볼 때는 화면이 귀하다. 상태와 세션 정보는 접고(상태는 위의 세션 줄의 점이 알린다) 단추 줄만 둔다 */
 #one.live .status { padding-bottom: 8px; }
 #one.live .status > span { display: none; }
-#one.live .status .bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+#one.live .status .bar { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
 #one.live .status .bar::-webkit-scrollbar { display: none; }
 .status span:last-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 #one.live { height: calc(100dvh - 60px - max(var(--sp), env(safe-area-inset-top, 0px))); min-height: 0; }
@@ -310,7 +316,7 @@ h2.mine { color: var(--wait); }
 #diff-body pre i.h { color: var(--accent); }
 #diff-body .meta { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
 /* 세션 줄은 머리줄 아래에 붙어 따라온다. 답을 읽느라 내려가 있어도 다른 세션으로 바로 건너간다 */
-.hop { position: sticky; top: calc(60px + max(var(--sp), env(safe-area-inset-top, 0px))); z-index: 4; display: flex; gap: 6px; overflow-x: auto; margin: 0 -18px 6px; padding: 2px 18px 8px; scrollbar-width: none; background: color-mix(in srgb, var(--bg) 86%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px); }
+.hop { position: sticky; top: calc(57px + max(var(--sp), env(safe-area-inset-top, 0px))); z-index: 4; display: flex; gap: 6px; overflow-x: auto; margin: 0 -18px 6px; padding: 2px 18px 8px; scrollbar-width: none; background: color-mix(in srgb, var(--bg) 86%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px); }
 .hop::-webkit-scrollbar { display: none; }
 .hop button { flex: none; display: flex; align-items: center; gap: 6px; max-width: 46vw; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; min-height: 38px; padding: 0 12px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .hop button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -665,8 +671,11 @@ async function startLive(s) {
 }
 $("keys").append(...KEYS.map(([name, data]) => { const b = el("button", "", name); b.type = "button"; b.addEventListener("click", () => live && api("/api/keys", { pty: live.pty, data }).catch(() => {})); return b; }));
 // 폰을 덮거나 다른 앱으로 가면 터미널을 놓아 맥 크기로 돌려주고, 돌아오면 다시 붙는다
+// 터미널 자리의 크기가 달라지면(화면이 돌거나, 자판이 올라오거나, 위아래 줄이 생기고 없어지면) 칸 수를 다시 맞춘다
 let refit = 0;
-(window.visualViewport || window).addEventListener("resize", () => { clearTimeout(refit); refit = setTimeout(() => { const s = live && live.fit && state && state.sessions.find((x) => x.key === live.key); if (s && live.fit() !== live.size) startLive(s); }, 400); });
+const refitSoon = () => { clearTimeout(refit); refit = setTimeout(() => { const s = live && live.fit && state && state.sessions.find((x) => x.key === live.key); if (s && live.fit() !== live.size) startLive(s); }, 400); };
+(window.visualViewport || window).addEventListener("resize", refitSoon);
+if (window.ResizeObserver) new ResizeObserver(refitSoon).observe($("one-term"));
 document.addEventListener("visibilitychange", () => { const s = live && state && state.sessions.find((x) => x.key === live.key); if (document.hidden) { if (live) { live.away = true; live.why = "away"; live.ctl && live.ctl.abort(); } } else if (live && live.away && s) startLive(s); });
 
 const TOOL = { Read: "읽음", Bash: "실행", Edit: "고침", NotebookEdit: "고침", Write: "씀", Grep: "찾음", Glob: "찾음", Agent: "맡김", Task: "맡김", WebFetch: "웹", WebSearch: "웹" };
@@ -875,13 +884,19 @@ function village(list) {
   const CX = 200, CY = 285, names = [...new Set(list.map((x) => x.repo || T("기타")))];
   const repos = names.length > 8 ? [...names.slice(0, 7), T("그 밖")] : names;
   const houseOf = (x) => { const i = repos.indexOf(x.repo || T("기타")); return i < 0 ? repos.length - 1 : i; };
-  const spot = (i) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / repos.length + (repos.length === 2 ? Math.PI / 2 : 0); return [CX + 138 * Math.cos(a), CY - 12 + 210 * Math.sin(a)]; };
+  const spot = (i) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / repos.length + (repos.length === 2 ? Math.PI / 2 : 0); return [CX + 120 * Math.cos(a), CY - 12 + 185 * Math.sin(a)]; };
   const person = (x, px, py, named) => {
+    // 촘촘히 설 때는 누르는 자리도 좁혀 옆 주민의 것과 겹치지 않게 한다
+    const hit = named ? '<rect x="-18" y="-22" width="36" height="52" fill="transparent"/>' : '<rect x="-13.5" y="-22" width="27" height="46" fill="transparent"/>';
     const at = mine(x) ? "plaza" : busy(x) ? "work" : "rest", h = hueOf(x.id || x.key);
-    return `<g class="vp ${at}" data-k="${esc(x.key)}" transform="translate(${px} ${py})"><rect x="-18" y="-22" width="36" height="52" fill="transparent"/><ellipse cx="0" cy="17" rx="10" ry="3.2" class="vshade"/><g class="vbody"><rect x="-7.5" y="0" width="15" height="15" rx="5" fill="hsl(${hueOf(x.repo)} 55% 52%)"/><circle cx="0" cy="-8" r="10.5" fill="hsl(${h} 70% 88%)" stroke="hsl(${h} 45% 40%)" stroke-width="1.5"/><text x="0" y="-4" text-anchor="middle" class="vini" fill="hsl(${h} 50% 28%)">${esc(firstOf(x.name))}</text>${at === "work" ? '<path class="vtool" d="M8 6 L17 -5 M13.5 -8 L20 -2.5"/>' : ""}</g>${at === "plaza" ? '<g class="vcall"><rect x="6" y="-30" width="14" height="16" rx="5"/><text x="13" y="-18" text-anchor="middle">!</text></g>' : ""}${named ? `<text x="0" y="29" text-anchor="middle" class="vname">${esc([...x.name].length > 7 ? [...x.name].slice(0, 6).join("") + "…" : x.name)}</text>` : ""}</g>`;
+    return `<g class="vp ${at}" data-k="${esc(x.key)}" role="button" tabindex="0" aria-label="${esc(x.name + " · " + (at === "plaza" ? T("내 차례") : at === "work" ? T("일하는 중") : T("열려 있음")))}" transform="translate(${px} ${py})">${hit}<ellipse cx="0" cy="17" rx="10" ry="3.2" class="vshade"/><g class="vbody"><rect x="-7.5" y="0" width="15" height="15" rx="5" fill="hsl(${hueOf(x.repo)} 55% 52%)"/><circle cx="0" cy="-8" r="10.5" fill="hsl(${h} 70% 88%)" stroke="hsl(${h} 45% 40%)" stroke-width="1.5"/><text x="0" y="-4" text-anchor="middle" class="vini" fill="hsl(${h} 50% 28%)">${esc(firstOf(x.name))}</text>${at === "work" ? '<path class="vtool" d="M8 6 L17 -5 M13.5 -8 L20 -2.5"/>' : ""}</g>${at === "plaza" ? '<g class="vcall"><rect x="6" y="-30" width="14" height="16" rx="5"/><text x="13" y="-18" text-anchor="middle">!</text></g>' : ""}${named ? `<text x="0" y="29" text-anchor="middle" class="vname">${esc([...x.name].length > 5 ? [...x.name].slice(0, 4).join("") + "…" : x.name)}</text>` : ""}</g>`;
   };
-  // 셋까지는 이름표를 달고 넉넉히, 그보다 많으면 이름표를 떼고 촘촘히 선다
-  const line = (group, cx, y) => { const dense = group.length > 3, per = dense ? 5 : 3, gap = dense ? 27 : 44; return group.map((x, n) => { const row = Math.floor(n / per), inRow = Math.min(per, group.length - row * per); return person(x, cx + ((n % per) - (inRow - 1) / 2) * gap, y + row * (dense ? 38 : 46), !dense); }).join(""); };
+  // 둘까지는 이름표를 달고 넉넉히, 그보다 많으면 이름표를 떼고 촘촘히 선다. 두 줄(열 명)을 넘으면 나머지는 수로 적는다
+  const line = (group, cx, y) => {
+    const dense = group.length > 2, per = dense ? 5 : 2, gap = dense ? 27 : 52, more = group.length > 10 ? group.length - 9 : 0, shown = more ? group.slice(0, 9) : group, n10 = shown.length + (more ? 1 : 0);
+    const at = (n) => { const row = Math.floor(n / per), inRow = Math.min(per, n10 - row * per); return [cx + ((n % per) - (inRow - 1) / 2) * gap, y + row * 38]; };
+    return shown.map((x, n) => person(x, ...at(n), !dense)).join("") + (more ? `<text x="${at(9)[0]}" y="${at(9)[1] + 6}" text-anchor="middle" class="vmore">+${more}</text>` : "");
+  };
   const plaza = list.filter(mine);
   let art = `<rect width="400" height="570" rx="16" class="vgrass"/><ellipse cx="352" cy="532" rx="34" ry="16" class="vwater"/>` + [[26, 30], [374, 34], [28, 540]].map(([x, y]) => `<rect x="${x - 2}" y="${y + 5}" width="4" height="10" rx="1.5" class="vtrunk"/><circle cx="${x}" cy="${y}" r="12" class="vleaf"/>`).join("");
   art += repos.map((_, i) => { const [x, y] = spot(i); return `<line x1="${CX}" y1="${CY}" x2="${x}" y2="${y}" class="vroad"/>`; }).join("");
@@ -893,8 +908,9 @@ function village(list) {
   });
   art += line(plaza, CX, CY - 8);
   const box = el("div", "village");
-  box.innerHTML = `<svg viewBox="0 0 400 570" role="img" aria-label="${esc(T("마을"))}">${art}</svg>`;
+  box.innerHTML = `<svg viewBox="0 0 400 570" role="group" aria-label="${esc(T("마을"))}">${art}</svg>`;
   box.addEventListener("click", (e) => { const g = e.target.closest("[data-k]"); if (g) show("one", g.dataset.k); });
+  box.addEventListener("keydown", (e) => { const g = e.key === "Enter" && e.target.closest("[data-k]"); if (g) show("one", g.dataset.k); });
   box.append(el("p", "", T("광장에 나와 있으면 내 차례 · 망치질하면 일하는 중 · 누르면 그 세션으로")));
   return box;
 }
@@ -1148,7 +1164,7 @@ function paint() {
     const s = state.sessions.find((x) => x.key === picked);
     $("title").textContent = s ? s.name : T("세션");
     // 1초마다 다시 그리면 누르는 사이에 단추가 바뀌어 눌림이 사라진다. 바뀐 것이 있을 때만 그린다
-    const sig = JSON.stringify(s ? [s.key, s.state, s.label, s.since, s.changed, s.model, s.repo, !!live, armed > Date.now(), Math.floor(Date.now() / 60000)] : null);
+    const sig = JSON.stringify(s ? [s.key, s.pty, s.state, s.label, s.since, s.changed, s.model, s.repo, !!live, armed > Date.now(), Math.floor(Date.now() / 60000)] : null);
     $("top-seg").hidden = !(s && s.pty != null);
     if ($("one-status").dataset.sig !== sig) {
       $("one-status").dataset.sig = sig;
