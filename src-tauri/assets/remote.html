@@ -43,7 +43,7 @@ body.has-spaces .hop { top: calc(55px + var(--sp)); }
 .space-frame { position: fixed; top: var(--sp); left: 0; right: 0; bottom: 0; z-index: 19; width: 100%; height: calc(100% - var(--sp)); border: 0; background: var(--bg); }
 
 /* 위 막대: 화면 이름을 크게. 내리면 흐린 바탕으로 붙는다 */
-.top { position: sticky; top: 0; z-index: 5; margin: 0 -18px; padding: calc(12px + env(safe-area-inset-top, 0px)) 18px 10px; display: flex; align-items: center; gap: 10px; background: color-mix(in srgb, var(--bg) 86%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px); }
+.top { box-sizing: border-box; min-height: calc(58px + env(safe-area-inset-top, 0px)); position: sticky; top: 0; z-index: 5; margin: 0 -18px; padding: calc(12px + env(safe-area-inset-top, 0px)) 18px 10px; display: flex; align-items: center; gap: 10px; background: color-mix(in srgb, var(--bg) 86%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px); }
 .top h1 { flex: 1; min-width: 0; margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .top.small h1 { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; text-align: center; }
 .top .back { display: flex; align-items: center; gap: 1px; color: var(--accent); font-size: 17px; padding: 6px 10px 6px 0; margin-left: -6px; }
@@ -263,7 +263,7 @@ h2.mine { color: var(--wait); }
 #answer[data-busy] textarea { opacity: 0.55; }
 @keyframes going { to { transform: rotate(360deg); } }
 /* 누른 고르기와 던지기 단추도 답이 올 때까지 일하는 중으로 보인다 */
-.row.going { opacity: 0.5; }
+.row.going, .act.going { opacity: 0.5; }
 #attach.going svg { display: none; }
 #attach.going::after { content: ""; width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid var(--muted); border-right-color: transparent; animation: going 0.7s linear infinite; }
 .choices button.going, .need .opts button.going { border-color: var(--accent); background: var(--accent-soft); }
@@ -462,7 +462,7 @@ const EN = {
   "나를 기다리는 세션": "sessions waiting on me", "나를 기다리는 것이 없다": "Nothing is waiting on me",
   "일하는 중 {0}": "{0} working", "열려 있음 {0}": "{0} open", "오늘 {0}번 대신 답함": "answered {0} times today for me",
   "내 차례": "My turn", "일하는 중": "Working", "열려 있음": "Open", "확인이 필요함": "Needs confirmation", "답을 기다림": "Waiting for my reply",
-  "이 세션은 닫혔다": "This session is closed",
+  "맥이 이 세션을 재웠다": "The Mac put this session to sleep", "이 세션은 닫혔다": "This session is closed",
   "열려 있는 세션이 없다": "No open sessions", "새 일을 던지면 맥에서 세션이 열린다.": "Send a new task and a session opens on the Mac.",
   "세션이 물음을 남기면 여기에 올라온다.": "When a session leaves a question, it shows up here.",
   "Julgi가 알아서 한 일": "What Julgi did on its own", "아직 한 일이 없다": "Nothing yet",
@@ -556,6 +556,7 @@ const optsOf = (s, cls) => {
 };
 /** 멈추기는 한 번 더 눌러야 한다. 주머니에서 잘못 눌려 일을 끊지 않게 */
 let armed = 0;
+let seenOne = { key: "", id: "", name: "" };
 let wantWake = "", wakeAt = 0;
 
 /** 답 글을 화면에 쓸 조각으로: 코드 울타리, 제목, 표, 목록, 인용, 문단. 글자는 전부 textContent로만 넣는다 */
@@ -1130,12 +1131,13 @@ function fillSaid(s, box) {
   if (!have) saids[k] = api("/api/reply?id=" + encodeURIComponent(s.id)).then(({ text }) => { saids[k] = text || ""; delete $("home").dataset.sig; if (view === "home") paint(); }, () => delete saids[k]);
 }
 /** 잠든 세션: 누르면 맥에서 깨우고, 열리면 바로 그 세션으로 간다 */
+/** 잠든 세션 깨우기. 누른 단추는 답이 올 때까지 흐리게 둔다. 그새 또 눌러 두 번 깨우지 않게도 한다 */
+const wake = (b, id) => b.classList.contains("going") || (b.classList.add("going"), api("/api/wake", { id }).finally(() => b.classList.remove("going")).then(() => { wantWake = id; wakeAt = Date.now(); toast(T("깨우는 중. 열리면 바로 보여 준다")); }, () => toast(T("깨우지 못했다"))));
 const sleepRow = (z) => {
   const b = el("button", "row"); b.type = "button";
   const text = el("span"); text.append(el("b", "", z.name), el("small", "", [z.repo, ago(z.at)].filter(Boolean).join(" · ")));
   b.append(faceOf(z.id, z.name, ""), text, el("span", "pill", T("깨우기")));
-  // 누른 줄은 답이 올 때까지 흐리게 둔다. 그새 또 눌러 두 번 깨우지 않게도 한다
-  b.addEventListener("click", () => b.classList.contains("going") || (b.classList.add("going"), api("/api/wake", { id: z.id }).finally(() => b.classList.remove("going")).then(() => { wantWake = z.id; wakeAt = Date.now(); toast(T("깨우는 중. 열리면 바로 보여 준다")); }, () => toast(T("깨우지 못했다")))));
+  b.addEventListener("click", () => wake(b, z.id));
   return b;
 };
 const order = (x) => (mine(x) ? 0 : busy(x) ? 1 : 2);
@@ -1282,9 +1284,12 @@ function paint() {
   document.title = (waiting ? `(${waiting}) ` : "") + (state.mac || "Julgi");
   if (view === "one") {
     const s = state.sessions.find((x) => x.key === picked);
-    $("title").textContent = s ? s.name : T("세션");
+    // 보는 사이 맥이 재운 세션이면 여기서 바로 깨울 수 있게 한다. 열린 동안의 세션 id를 기억해 잠든 목록에서 찾는다
+    if (s) seenOne = { key: s.key, id: s.id, name: s.name };
+    const asleep = !s && seenOne.key === picked && (state.sleeping || []).find((z) => z.id === seenOne.id);
+    $("title").textContent = s ? s.name : seenOne.key === picked ? seenOne.name : T("세션");
     // 1초마다 다시 그리면 누르는 사이에 단추가 바뀌어 눌림이 사라진다. 바뀐 것이 있을 때만 그린다
-    const sig = JSON.stringify(s ? [s.key, s.pty, s.state, s.label, s.since, s.changed, s.model, s.repo, !!live, armed > Date.now(), Math.floor(Date.now() / 60000)] : null);
+    const sig = JSON.stringify(s ? [s.key, s.pty, s.state, s.label, s.since, s.changed, s.model, s.repo, !!live, armed > Date.now(), Math.floor(Date.now() / 60000)] : [picked, !!asleep]);
     $("top-seg").hidden = !(s && s.pty != null);
     if ($("one-status").dataset.sig !== sig) {
       $("one-status").dataset.sig = sig;
@@ -1310,14 +1315,18 @@ function paint() {
       // 단추가 많으면 다음 줄로 넘긴다. 한 줄에 우겨 넣으면 맨 끝의 터미널 단추가 화면 밖으로 밀려 안 보인다
       $("top-seg").replaceChildren(...(flip ? [...flip.children] : []));
       const bar = el("div", "bar"); bar.append(...acts);
-      $("one-status").replaceChildren(...(s ? [pill(s), el("span", "", [metaOf(s), s.model].filter(Boolean).join(" · ")), ...(bar.children.length ? [bar] : [])] : [el("span", "", T("이 세션은 닫혔다"))]));
+      $("one-status").replaceChildren(...(s ? [pill(s), el("span", "", [metaOf(s), s.model].filter(Boolean).join(" · ")), ...(bar.children.length ? [bar] : [])] : [el("span", "", asleep ? T("맥이 이 세션을 재웠다") : T("이 세션은 닫혔다"))]));
     }
     paintHop();
-    const csig = s ? choiceSig(s) : "";
+    const csig = !s ? "gone" + !!asleep : s ? choiceSig(s) : "";
     if ($("choices").dataset.sig !== csig) {
       $("choices").dataset.sig = csig;
       $("choices").hidden = !csig;
-      $("choices").replaceChildren(...(csig ? [el("div", "ask", T("확인이 필요함")), optsOf(s, "list")] : []));
+      if (!s) {
+        // 닫히거나 잠든 것은 답 칸 바로 위에 알린다. 답을 읽느라 내려와 있으면 위쪽 상태 줄은 보이지 않는다
+        const up = asleep && el("button", "", T("깨우기")); if (up) { up.type = "button"; up.addEventListener("click", () => wake(up, asleep.id)); }
+        $("choices").replaceChildren(el("div", "ask", asleep ? T("맥이 이 세션을 재웠다") : T("이 세션은 닫혔다")), ...(up ? [up] : []));
+      } else $("choices").replaceChildren(...(csig ? [el("div", "ask", T("확인이 필요함")), optsOf(s, "list")] : []));
     }
     // 빠른 답은 세션이 내 말을 기다릴 때만. 일하는 중이면 자리만 차지한다(멈추기는 위에 있다)
     $("quick").hidden = !!csig || !!(s && busy(s));
@@ -1384,13 +1393,15 @@ const getState = () => {
 const pullOnce = () => getState().then((s) => {
   delete $("banner").dataset.auth;
   lastOk = Date.now();
-  // 맥의 터미널이 다른 세션으로 옮겨 가면(/branch 등) 열쇠가 바뀐다. 보던 터미널을 따라간다
+  // 맥의 터미널이 다른 세션으로 옮겨 가면(/branch 등) 열쇠가 바뀐다. 보던 터미널을 따라간다.
+  // 전에 없던 열쇠일 때만이다. 맥을 다시 켜면 터미널 번호를 처음부터 다시 매겨서, 보던 세션이 닫혔는데 번호만 같은 다른 세션이 있을 수 있다
   const was = view === "one" && state && state.sessions.find((x) => x.key === picked);
+  const before = new Set(((state && state.sessions) || []).map((x) => x.key));
   if (s && s.sessions) state = s;
   if (s && s.page) firstPage = firstPage || s.page;
   // 새 빌드를 처음 알아챈 순간에는 어느 화면에 있든 한 번 알린다. 위쪽 알림은 세션 화면에서는 올려야 보인다
   if (s && s.page && s.page !== firstPage && !toldNewer) { toldNewer = true; toast(T("맥의 Julgi가 새 버전이 됐다. 눌러서 새로 고침"), "reload"); }
-  const now = was && was.pty != null && !state.sessions.some((x) => x.key === picked) && state.sessions.find((x) => x.pty === was.pty);
+  const now = was && was.pty != null && !state.sessions.some((x) => x.key === picked) && state.sessions.find((x) => x.pty === was.pty && !before.has(x.key));
   if (now) { store.set("draft:" + now.key, $("answer-text").value); hop(now.key); }
   paintSpaces();
   // 새로 내 차례가 된 세션을 알린다. 처음 받은 상태는 알리지 않는다. 보고 있는 세션은 이미 눈앞이다
@@ -1404,6 +1415,7 @@ const pullOnce = () => getState().then((s) => {
   const woke = wantWake && state && state.sessions.find((x) => x.id === wantWake);
   if (woke) {
     wantWake = "";
+    if (view === "one" && woke.key === picked) return paint(); // 재워진 세션을 그 화면에서 깨웠다. 그대로 이어진다
     // 기다리는 동안 다른 세션을 열었거나 새 일을 쓰고 있으면 화면을 빼앗지 않고 알리기만 한다. 누르면 그 세션으로 간다
     if (view !== "one" && $("throw").hidden && $("diff").hidden && Date.now() - wakeAt < 60000) { show("one", woke.key); return; }
     toast(T("{0}: 열렸다", woke.name.slice(0, 28)), woke.key);
@@ -1430,7 +1442,7 @@ function send(text) {
     // 보내는 사이 다른 세션으로 옮겼으면 그 화면에는 그리지 않는다
     if (s && picked === key) { shownFor = ""; loadReply(s); paintTurn(s, "", [], true); }
     pull();
-  }, () => toast(T("보내지 못했다"))).finally(() => { delete $("answer").dataset.busy; $("answer-send").disabled = !$("answer-text").value.trim(); });
+  }, (code) => toast(code === 409 ? T("이 세션은 닫혔다") : T("보내지 못했다"))).finally(() => { delete $("answer").dataset.busy; $("answer-send").disabled = !$("answer-text").value.trim(); });
 }
 $("answer-text").addEventListener("input", (e) => { if (picked) store.set("draft:" + picked, e.target.value); grow(e.target); $("answer-send").disabled = !e.target.value.trim(); });
 $("answer").addEventListener("submit", (e) => { e.preventDefault(); send($("answer-text").value.trim()); });

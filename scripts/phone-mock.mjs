@@ -54,6 +54,7 @@ const handle = (req, res) => {
     ask: 'show("one", "b");',
     diff: 'show("one", "a"); openDiff(state.sessions[0]); setTimeout(() => document.querySelector("#diff-body summary").click(), 1000);',
     diffside: 'show("one", "a"); openDiff(state.sessions[0]); setTimeout(() => { document.querySelector("#diff-body summary").click(); setTimeout(() => (document.querySelector("#diff-body pre").scrollLeft = 999), 500); }, 1000);',
+    asleep: 'show("one", "a"); const get = window.fetch; window.fetch = async (u, o) => { const r = await get(u, String(u).startsWith("/api/state") ? { ...o, headers: {} } : o); if (!String(u).startsWith("/api/state")) return r; const j = await r.json(); const a = j.sessions.shift(); j.sleeping.unshift({ id: a.id, name: a.name, repo: a.repo, at: Date.now() }); return new Response(JSON.stringify(j)); };',
     toast: 'toast("쿠폰 중복 환불 수정: 내 차례", "a");',
   };
   if (url.pathname === "/" && opens[url.searchParams.get("open")]) {
