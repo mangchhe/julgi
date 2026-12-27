@@ -255,6 +255,7 @@ h2.mine { color: var(--wait); }
 #answer[data-busy] textarea { opacity: 0.55; }
 @keyframes going { to { transform: rotate(360deg); } }
 /* 누른 고르기와 던지기 단추도 답이 올 때까지 일하는 중으로 보인다 */
+.row.going { opacity: 0.5; }
 .choices button.going, .need .opts button.going { border-color: var(--accent); background: var(--accent-soft); }
 .choices button.going::after, .need .opts button.going::after, .go.going::after { content: ""; flex: none; align-self: center; margin-left: auto; width: 14px; height: 14px; border-radius: 50%; border: 2.5px solid var(--accent); border-right-color: transparent; animation: going 0.7s linear infinite; }
 .go.going { opacity: 0.75; }
@@ -1092,7 +1093,8 @@ const sleepRow = (z) => {
   const b = el("button", "row"); b.type = "button";
   const text = el("span"); text.append(el("b", "", z.name), el("small", "", [z.repo, ago(z.at)].filter(Boolean).join(" · ")));
   b.append(faceOf(z.id, z.name, ""), text, el("span", "pill", T("깨우기")));
-  b.addEventListener("click", () => api("/api/wake", { id: z.id }).then(() => { wantWake = z.id; toast(T("깨우는 중. 열리면 바로 보여 준다")); }, () => toast(T("깨우지 못했다"))));
+  // 누른 줄은 답이 올 때까지 흐리게 둔다. 그새 또 눌러 두 번 깨우지 않게도 한다
+  b.addEventListener("click", () => b.classList.contains("going") || (b.classList.add("going"), api("/api/wake", { id: z.id }).finally(() => b.classList.remove("going")).then(() => { wantWake = z.id; toast(T("깨우는 중. 열리면 바로 보여 준다")); }, () => toast(T("깨우지 못했다")))));
   return b;
 };
 const order = (x) => (mine(x) ? 0 : busy(x) ? 1 : 2);
