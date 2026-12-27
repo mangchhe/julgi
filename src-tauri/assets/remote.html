@@ -674,11 +674,12 @@ async function startLive(s, asked) {
   term.open(box);
   // 글자 한 칸의 크기로 이 화면에 몇 칸 몇 줄이 들어가는지 센다
   const cell = term._core._renderService.dimensions.css.cell;
-  const cols = Math.max(20, Math.floor((box.clientWidth - 12) / cell.width)), rows = Math.max(5, Math.floor((box.clientHeight - 6) / cell.height));
-  term.resize(cols, rows);
-  // 화면이 돌거나 자판이 올라와 칸 수가 달라지면 다시 붙는다(아래 resize에서 본다)
+  let cols = 0, rows = 0;
   me.fit = () => Math.max(20, Math.floor((box.clientWidth - 12) / cell.width)) + "x" + Math.max(5, Math.floor((box.clientHeight - 6) / cell.height));
-  me.size = cols + "x" + rows;
+  const sized = () => { me.size = me.fit(); [cols, rows] = me.size.split("x").map(Number); term.resize(cols, rows); };
+  sized();
+  // 칸 수가 달라지면(화면이 돌거나, 자판이 올라오거나, 위아래 단추가 생기고 없어지면) 띄운 화면은 두고 새 크기로 다시 붙는다(아래 refitSoon)
+  me.resize = () => { sized(); me.now = true; me.ctl && me.ctl.abort(); };
   term.parser.registerOscHandler(7777, (what) => { if (what !== "ok") me.why = what; return true; });
   // 손가락으로 지난 화면을 올려 본다. xterm이 터치를 먼저 가져가 막을 수 있어 잡는 단계(capture)에서 받는다.
   // 손을 떼도 밀던 속도로 조금 더 미끄러진다. 아래가 아니면 맨 아래로 가는 단추를 띄운다
@@ -691,12 +692,12 @@ async function startLive(s, asked) {
   let queue = 0, sending = false;
   me.up = 0;
   const wheeled = () => term.modes.mouseTrackingMode !== "none";
-  const spot = `${Math.ceil(cols / 2)};${Math.ceil(rows / 3)}M`;
+  const spot = () => `${Math.ceil(cols / 2)};${Math.ceil(rows / 3)}M`;
   const wheel = async () => {
     if (sending || !queue || live !== me) return;
     sending = true;
     const n = Math.max(-12, Math.min(12, queue)); queue -= n;
-    await api("/api/keys", { pty: me.pty, of: me.key, data: `\x1b[<${n < 0 ? 64 : 65};${spot}`.repeat(Math.abs(n)) }).then(() => (me.up = Math.max(0, me.up - n)), () => (queue = 0));
+    await api("/api/keys", { pty: me.pty, of: me.key, data: `\x1b[<${n < 0 ? 64 : 65};${spot()}`.repeat(Math.abs(n)) }).then(() => (me.up = Math.max(0, me.up - n)), () => (queue = 0));
     sending = false; mark(); wheel();
   };
   const mark = () => { const b = term.buffer.active; bottom.hidden = wheeled() ? !me.up : b.viewportY >= b.baseY; };
@@ -708,8 +709,16 @@ async function startLive(s, asked) {
   box.addEventListener("touchstart", (e) => { cancelAnimationFrame(glide); queue = 0; from = e.touches[0].clientY; rest = 0; speed = 0; at = performance.now(); }, opt);
   box.addEventListener("touchmove", (e) => { const y = e.touches[0].clientY, now = performance.now(); speed = (from - y) / Math.max(1, now - at); at = now; move(from - y); from = y; }, opt);
   box.addEventListener("touchend", () => { const step = () => { speed *= 0.95; if (Math.abs(speed) < 0.02) return; move(speed * 16); glide = requestAnimationFrame(step); }; glide = requestAnimationFrame(step); }, opt);
+  me.run = async () => {
+  // 폰을 켜는 순간 덮을 때 멈춘 고리가 아직 안 끝났을 수 있다. 둘이 돌지 않게 그 고리를 바로 이어 가게 한다
+  if (me.running) return void (me.now = true);
+  me.running = true;
   while (live === me && !me.why) {
-    me.ctl = new AbortController();
+    me.ctl = new AbortController(); me.now = false;
+    // 다시 붙을 때 앞 화면을 먼저 지우면 새 화면이 올 때까지 빈 화면이 깜빡인다. 맥이 새로 그려 보낸 것이 올 때까지 앞 화면을 두었다가,
+    // 지우기(ESC c)와 새 화면을 한 번에 써서 바꾼다. 다시 그리는 것이 몇 조각으로 나뉘어 오니 첫 조각 뒤로 잠깐 모은다
+    let held = "", swap = 0, fresh = true;
+    const flush = () => { clearTimeout(swap); swap = 0; if (!held || live !== me) return; box.querySelector(".halt")?.remove(); const drawn = held.replace(/\x1b\]7777;[^\x07]*\x07/g, ""); if (fresh && drawn) { fresh = false; term.write("\x1bc" + held); } else term.write(held); held = ""; };
     try {
       // 맥은 5초마다 뭔가를 보낸다. 12초 동안 아무것도 안 오면(첫 답도 포함) 망이 말없이 끊긴 것이니 끊고 다시 붙는다
       let quiet = 0;
@@ -724,23 +733,25 @@ async function startLive(s, asked) {
         me.why = "gone"; break;
       }
       me.tries = 0;
-      term.reset(); box.querySelector(".halt")?.remove(); const read = new TextDecoder();
-      try { arm(); for (const reader = r.body.getReader(); ; ) { const { done, value } = await reader.read(); if (done) break; arm(); term.write(asText(read.decode(value, { stream: true }))); } } finally { clearTimeout(quiet); }
+      const read = new TextDecoder();
+      try { arm(); for (const reader = r.body.getReader(); ; ) { const { done, value } = await reader.read(); if (done) break; arm(); held += asText(read.decode(value, { stream: true })); if (!fresh) flush(); else swap ||= setTimeout(flush, 120); } } finally { clearTimeout(quiet); flush(); }
       await new Promise((r) => term.write("", r));
     } catch (e) { /* 끊기면 아래에서 다시 붙는다 */ }
-    if (live === me && !me.why) await sleep(1000);
+    if (live === me && !me.why && !me.now) await sleep(1000);
   }
+  me.running = false;
   if (live === me && me.why !== "away") {
     me.over = true;
     const again = () => (state && state.sessions.find((x) => x.key === me.key && x.pty != null)) || (me.why === "mac" && s);
     halt(me.why === "mac" ? T("맥에서 쓰는 중이라 멈췄다.") : T("이 터미널은 끝났다."), again() ? () => { const cur = again(); if (cur) startLive(cur); else halt(T("이 터미널은 끝났다.")); } : undefined);
-  }
+  } };
+  me.run();
 }
 $("keys").append(...KEYS.map(([name, data]) => { const b = el("button", "", name); b.type = "button"; b.addEventListener("click", () => live && api("/api/keys", { pty: live.pty, of: live.key, data }).catch(() => {})); return b; }));
 // 폰을 덮거나 다른 앱으로 가면 터미널을 놓아 맥 크기로 돌려주고, 돌아오면 다시 붙는다
 // 터미널 자리의 크기가 달라지면(화면이 돌거나, 자판이 올라오거나, 위아래 줄이 생기고 없어지면) 칸 수를 다시 맞춘다
 let refit = 0;
-const refitSoon = () => { clearTimeout(refit); refit = setTimeout(() => { const s = live && live.fit && state && state.sessions.find((x) => x.key === live.key); if (s && live.fit() !== live.size) startLive(s); }, 400); };
+const refitSoon = () => { clearTimeout(refit); refit = setTimeout(() => { const s = live && live.fit && state && state.sessions.find((x) => x.key === live.key); if (s && live.fit() !== live.size) live.resize(); }, 400); };
 (window.visualViewport || window).addEventListener("resize", refitSoon);
 // 자판에 가린 높이와 보이는 높이. 안드로이드는 화면 자체를 줄이고, 사파리는 대개 화면을 자판 높이만큼 밀어서 가린 높이가 0이다.
 // 그래서 자판이 올라왔는지는 보이는 높이가 줄었는지로 가린다
@@ -754,7 +765,10 @@ if (window.visualViewport) {
   vv.addEventListener("resize", seat); vv.addEventListener("scroll", seat); seat();
 }
 if (window.ResizeObserver) new ResizeObserver(refitSoon).observe($("one-term"));
-document.addEventListener("visibilitychange", () => { const s = live && state && state.sessions.find((x) => x.key === live.key); if (document.hidden) { if (live) { live.away = true; live.why = "away"; live.ctl && live.ctl.abort(); } } else if (live && live.away && s) startLive(s); });
+document.addEventListener("visibilitychange", () => { const s = live && state && state.sessions.find((x) => x.key === live.key); if (document.hidden) { if (live) { live.away = true; live.why = "away"; live.ctl && live.ctl.abort(); } } else if (live && live.away && s) {
+  // 같은 터미널이면 띄운 화면을 두고 다시 붙는다
+  if (live.run && s.pty === live.pty && s.on !== false) { live.away = false; live.why = ""; live.fit() !== live.size ? live.resize() : 0; live.run(); } else startLive(s);
+} });
 
 const TOOL = { Read: "읽음", Bash: "실행", Edit: "고침", NotebookEdit: "고침", Write: "씀", Grep: "찾음", Glob: "찾음", Agent: "맡김", Task: "맡김", WebFetch: "웹", WebSearch: "웹" };
 /** 이번 차례: 내 말 → 세션이 한 일(일하는 동안 1초마다 다시 읽어 아래로 쌓는다) → 답. 일이 끝나면 한 일은 접는다 */
