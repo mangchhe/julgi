@@ -438,7 +438,7 @@ const EN = {
   "맥에서 쓰는 중이라 멈췄다.": "Paused: in use on the Mac.", "이 터미널은 끝났다.": "This terminal has ended.", "터미널을 열지 못했다.": "Could not open the terminal.",
   "진행 과정 {0}": "Steps {0}", "골랐다: {0}": "Chose: {0}", "물음이 바뀌었다. 다시 본다": "The question changed. Refreshing", "멈추기": "Stop", "한 번 더 누르면 멈춘다": "Tap again to stop", "멈추라고 했다": "Told it to stop", "변경 보기": "Changes", "변경": "Changes", "파일 {0}": "{0} files", "아래 {0}개는 내용이 길어 맥에서 본다": "The {0} below are too long to show here; see them on the Mac", "길어서 앞부분만": "truncated", "… {0}줄 더": "… {0} more lines", "바뀐 것이 없다": "No changes", "변경을 읽지 못했다": "Could not read the changes", "잠든 세션": "Sleeping", "깨우기": "Wake", "깨우는 중. 열리면 바로 보여 준다": "Waking it. It opens here when ready", "깨우지 못했다": "Could not wake it", "모델: Opus": "Model: Opus", "모델: Sonnet": "Model: Sonnet", "모드 바꾸기": "Switch mode", "모드를 바꿨다": "Mode switched", "접기": "Less", "더 ⋯": "More ⋯", "그림을 올리는 중": "Uploading the picture", "그림: {0}": "Picture: {0}", "그림을 붙였다": "Picture attached", "그림을 올리지 못했다": "Could not upload the picture", "진행 중 · {0}": "Working · {0}", "보냈다. 시작을 기다리는 중": "Sent. Waiting for it to start", "생각하는 중": "Thinking", "읽음": "Read", "실행": "Run", "고침": "Edit", "씀": "Write", "찾음": "Search", "맡김": "Agent", "웹": "Web",
   "마지막 답을 읽지 못했다.": "Could not read the last reply.", "읽지 못했다.": "Could not read it.",
-  "맥의 Julgi가 새 버전이 됐다. 눌러서 새로 고침": "Julgi on the Mac was updated. Tap to reload", "도구": "Tool", "맥에 {0}초째 닿지 않는다.": "Can't reach the Mac for {0}s.",
+  "맥의 Julgi가 새 버전이 됐다. 눌러서 새로 고침": "Julgi on the Mac was updated. Tap to reload", "도구": "Tool", "{0}: 열렸다": "{0}: opened", "맥에 {0}초째 닿지 않는다.": "Can't reach the Mac for {0}s.",
   "맥의 Julgi가 {0}초째 새 상태를 안 넘긴다.": "Julgi on the Mac hasn't sent an update for {0}s.",
   "나를 기다리는 세션": "sessions waiting on me", "나를 기다리는 것이 없다": "Nothing is waiting on me",
   "일하는 중 {0}": "{0} working", "열려 있음 {0}": "{0} open", "오늘 {0}번 대신 답함": "answered {0} times today for me",
@@ -537,7 +537,7 @@ const optsOf = (s, cls) => {
 };
 /** 멈추기는 한 번 더 눌러야 한다. 주머니에서 잘못 눌려 일을 끊지 않게 */
 let armed = 0;
-let wantWake = "";
+let wantWake = "", wakeAt = 0;
 
 /** 답 글을 화면에 쓸 조각으로: 코드 울타리, 제목, 표, 목록, 인용, 문단. 글자는 전부 textContent로만 넣는다 */
 function inline(node, text) {
@@ -1102,7 +1102,7 @@ const sleepRow = (z) => {
   const text = el("span"); text.append(el("b", "", z.name), el("small", "", [z.repo, ago(z.at)].filter(Boolean).join(" · ")));
   b.append(faceOf(z.id, z.name, ""), text, el("span", "pill", T("깨우기")));
   // 누른 줄은 답이 올 때까지 흐리게 둔다. 그새 또 눌러 두 번 깨우지 않게도 한다
-  b.addEventListener("click", () => b.classList.contains("going") || (b.classList.add("going"), api("/api/wake", { id: z.id }).finally(() => b.classList.remove("going")).then(() => { wantWake = z.id; toast(T("깨우는 중. 열리면 바로 보여 준다")); }, () => toast(T("깨우지 못했다")))));
+  b.addEventListener("click", () => b.classList.contains("going") || (b.classList.add("going"), api("/api/wake", { id: z.id }).finally(() => b.classList.remove("going")).then(() => { wantWake = z.id; wakeAt = Date.now(); toast(T("깨우는 중. 열리면 바로 보여 준다")); }, () => toast(T("깨우지 못했다")))));
   return b;
 };
 const order = (x) => (mine(x) ? 0 : busy(x) ? 1 : 2);
@@ -1369,7 +1369,12 @@ const pullOnce = () => getState().then((s) => {
   }
   // 깨운 세션이 열렸으면 그 세션으로 간다
   const woke = wantWake && state && state.sessions.find((x) => x.id === wantWake);
-  if (woke) { wantWake = ""; show("one", woke.key); return; }
+  if (woke) {
+    wantWake = "";
+    // 기다리는 동안 다른 세션을 열었거나 새 일을 쓰고 있으면 화면을 빼앗지 않고 알리기만 한다. 누르면 그 세션으로 간다
+    if (view !== "one" && $("throw").hidden && $("diff").hidden && Date.now() - wakeAt < 60000) { show("one", woke.key); return; }
+    toast(T("{0}: 열렸다", woke.name.slice(0, 28)), woke.key);
+  }
   paint();
 }, (code) => { if (code === 401) { $("banner").dataset.auth = "1"; $("banner").hidden = false; $("conn").classList.add("off"); $("banner").textContent = T("토큰이 맞지 않는다. 맥의 Julgi 설정(⌘,)에 나온 주소로 다시 연다."); } else paint(); });
 
