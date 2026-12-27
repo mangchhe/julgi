@@ -720,6 +720,8 @@ export default function App() {
   const candidates = useMemo(() => mergeCandidates(items), [items]);
   // 내가 이미 본 답: 초점이 있는 칸에서 끝난 답, 또는 내 차례에서 읽고 답 없이 연 답. 세션 → 그 답이 끝난 시각.
   // 점은 그대로 "기다림"이지만 내 차례(숫자, ⌘J 목록, 독 배지)에는 올리지 않는다. 허락 물음과 멈춘 세션은 봐도 풀리지 않아 늘 올린다
+  /** 세션들의 상태를 한 번이라도 읽었는가 */
+  const statesRead = useRef(false);
   const [looked, setLooked] = useState<Record<string, number>>({});
   const sawReply = (key: string, since: number) => setLooked((old) => (old[key] === since ? old : { ...old, [key]: since }));
   // 읽음 표시는 앱을 다시 켜도 남는다. 남기지 않으면 다시 켤 때마다 이미 읽은 답이 전부 "내 차례"로 돌아온다. 최근 300개만 둔다
@@ -2241,6 +2243,8 @@ export default function App() {
   }, []);
   /** 폰에 보여 줄 지금 상태: 열린 세션과 그 상태, 새 세션을 열 수 있는 폴더, Julgi가 방금 한 일 */
   const publishRemote = () => {
+    // 켠 직후에는 세션의 상태를 아직 읽지 못했다. 그때 내보내면 폰은 "기다리는 세션이 없다"고 받았다가 곧 전부 새 내 차례로 알린다
+    if (!statesRead.current) return;
     const { open, states, folders, base, acts } = live.current;
     const sessions = open
       .filter((o) => o.sessionId)
@@ -3972,6 +3976,7 @@ export default function App() {
           }
           next[o.key] = holding ? { state: "hold", since: st.since } : worker ? { state: "idle", since: st.since } : shown;
         }
+        statesRead.current = true;
         setStates((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
         actions.current.tend();
       });
