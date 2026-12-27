@@ -248,6 +248,12 @@ h2.mine { color: var(--wait); }
 .send:active { transform: scale(0.92); }
 .send svg { width: 19px; height: 19px; }
 .send:disabled { background: var(--sunk); color: var(--faint); }
+/* 보내는 중: 느린 망에서는 몇 초가 걸린다. 단추가 그냥 꺼진 것처럼 보이지 않게 돌아가는 고리로 바꾸고, 쓴 글은 흐리게 둔다 */
+#answer[data-busy] .send { background: var(--accent-soft); }
+#answer[data-busy] .send svg { display: none; }
+#answer[data-busy] .send::after { content: ""; width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid var(--accent); border-right-color: transparent; animation: going 0.7s linear infinite; }
+#answer[data-busy] textarea { opacity: 0.55; }
+@keyframes going { to { transform: rotate(360deg); } }
 
 /* 새 일: 아래에서 올라오는 판 */
 .veil { position: fixed; inset: 0; z-index: 8; background: rgb(0 0 0 / 0.42); animation: fade 0.18s ease-out; }
