@@ -681,7 +681,10 @@ async function startLive(s) {
     } catch (e) { /* 끊기면 아래에서 다시 붙는다 */ }
     if (live === me && !me.why) await sleep(1000);
   }
-  if (live === me && me.why !== "away") halt(me.why === "mac" ? T("맥에서 쓰는 중이라 멈췄다.") : T("이 터미널은 끝났다."), () => { const cur = (state && state.sessions.find((x) => x.key === me.key && x.pty != null)) || (me.why === "mac" && s); if (cur) startLive(cur); });
+  if (live === me && me.why !== "away") {
+    const again = () => (state && state.sessions.find((x) => x.key === me.key && x.pty != null)) || (me.why === "mac" && s);
+    halt(me.why === "mac" ? T("맥에서 쓰는 중이라 멈췄다.") : T("이 터미널은 끝났다."), again() ? () => { const cur = again(); if (cur) startLive(cur); else halt(T("이 터미널은 끝났다.")); } : undefined);
+  }
 }
 $("keys").append(...KEYS.map(([name, data]) => { const b = el("button", "", name); b.type = "button"; b.addEventListener("click", () => live && api("/api/keys", { pty: live.pty, data }).catch(() => {})); return b; }));
 // 폰을 덮거나 다른 앱으로 가면 터미널을 놓아 맥 크기로 돌려주고, 돌아오면 다시 붙는다
@@ -927,12 +930,12 @@ function village(list) {
   // 광장은 맨 위, 집은 그 아래 두 줄로 선다. 집마다 제 칸이 있고 칸의 높이는 식구 수를 따르니, 세션이 많아도 옆집이나 광장과 겹치지 않는다
   const groups = repos.map((_, i) => { const here = list.filter((s) => houseOf(s) === i && !mine(s)); return [...here.filter(busy), ...here.filter((s) => !busy(s))]; });
   const rowsOf = (g) => (g.length > 5 ? 2 : g.length ? 1 : 0), cols = repos.length > 1 ? 2 : 1;
-  let top = 156, homes = "", roads = "";
+  let top = 156, homes = "", roads = "", end = CY;
   for (let r = 0; r < repos.length; r += cols) {
     const n = Math.min(cols, repos.length - r);
     for (let k = 0; k < n; k++) {
       const i = r + k, x = n === 1 ? CX : 100 + 200 * k, y = top + 52, repo = repos[i], h = hueOf(repo);
-      roads += `<line x1="${CX}" y1="${y + 14}" x2="${x}" y2="${y + 14}" class="vroad"/>`;
+      roads += `<line x1="${CX}" y1="${y + 14}" x2="${x}" y2="${y + 14}" class="vroad"/>`; end = y + 14;
       homes += `<g transform="translate(${x} ${y})"><ellipse cx="0" cy="20" rx="46" ry="9" class="vshade"/><rect x="-27" y="-10" width="54" height="30" rx="3" class="vwall"/><polygon points="-35,-9 0,-35 35,-9" fill="hsl(${h} 55% 52%)"/><rect x="-6" y="3" width="12" height="17" rx="2" fill="hsl(${h} 40% 34%)"/><rect x="11" y="-3" width="10" height="9" rx="1.5" class="vglass"/><rect x="-21" y="-3" width="10" height="9" rx="1.5" class="vglass"/><text x="0" y="-41" text-anchor="middle" class="vrepo">${esc(repo.length > 16 ? repo.slice(0, 15) + "…" : repo)}</text></g>`;
       homes += line(groups[i], x, y + 44);
     }
@@ -940,7 +943,7 @@ function village(list) {
   }
   const H = top + 8;
   let art = `<rect width="400" height="${H}" rx="16" class="vgrass"/>` + [[26, 30], [374, 34]].map(([x, y]) => `<rect x="${x - 2}" y="${y + 5}" width="4" height="10" rx="1.5" class="vtrunk"/><circle cx="${x}" cy="${y}" r="12" class="vleaf"/>`).join("");
-  art += `<line x1="${CX}" y1="${CY}" x2="${CX}" y2="${top - 60}" class="vroad"/>` + roads;
+  art += `<line x1="${CX}" y1="${CY}" x2="${CX}" y2="${end}" class="vroad"/>` + roads;
   art += `<ellipse cx="${CX}" cy="${CY}" rx="92" ry="64" class="vplaza"/><text x="${CX}" y="${CY - 42}" text-anchor="middle" class="vsign">${esc(plaza.length ? T("광장 · 내 차례 {0}", plaza.length) : T("광장"))}</text>`;
   art += homes + line(plaza, CX, CY - 8);
   const box = el("div", "village");

@@ -2055,6 +2055,8 @@ export default function App() {
       markSlept(key.slice(2));
     }
     delete slept.current[key];
+    // 닫은 탭의 PR 소식 표시는 거둔다. 남기면 볼 길이 없는 표시가 다시 켤 때마다 되살아난다
+    setPrNews((old) => (key in old ? Object.fromEntries(Object.entries(old).filter(([k]) => k !== key)) : old));
     terms.dispose(key);
     setOpen((list) => list.filter((o) => o.key !== key));
     setDead((list) => list.filter((k) => k !== key));

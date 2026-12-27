@@ -377,20 +377,25 @@ fn trimmed(full: &str) -> (&str, Vec<String>) {
         return (full, Vec::new());
     }
     let at = (0..=MAX).rev().find(|&i| full.is_char_boundary(i)).unwrap_or(0);
-    let mut rest: Vec<(u32, u32, &str)> = Vec::new();
-    // 잘린 곳이 줄 가운데일 수 있으니 다음 줄부터 센다. 첫 파일 머리가 나오기 전의 줄은 반쯤 보낸 파일의 것이다
-    for line in full[at..].lines().skip(1) {
+    // (더한 줄, 뺀 줄, 줄 단위 변경이 있었나, 경로)
+    let mut rest: Vec<(u32, u32, bool, &str)> = Vec::new();
+    // 잘린 곳이 줄 가운데면 그 줄의 나머지는 버린다. 첫 파일 머리가 나오기 전의 줄은 반쯤 보낸 파일의 것이다
+    let whole = at == 0 || full.as_bytes()[at - 1] == b'\n';
+    for line in full[at..].lines().skip(if whole { 0 } else { 1 }) {
         if let Some(names) = line.strip_prefix("diff --git ") {
-            rest.push((0, 0, names.rsplit_once(" b/").map_or(names, |(_, name)| name)));
+            rest.push((0, 0, false, names.rsplit_once(" b/").map_or(names, |(_, name)| name)));
         } else if let Some(last) = rest.last_mut() {
-            if line.starts_with('+') && !line.starts_with("+++") {
+            // 머리의 "---", "+++" 줄은 @@ 앞에만 있다. @@ 뒤에서는 "--"로 시작하는 내용 줄도 뺀 줄이다
+            if line.starts_with("@@") {
+                last.2 = true;
+            } else if last.2 && line.starts_with('+') {
                 last.0 += 1;
-            } else if line.starts_with('-') && !line.starts_with("---") {
+            } else if last.2 && line.starts_with('-') {
                 last.1 += 1;
             }
         }
     }
-    (&full[..at], rest.into_iter().map(|(a, d, name)| format!("{a}\t{d}\t{name}")).collect())
+    (&full[..at], rest.into_iter().map(|(a, d, lines, name)| if lines { format!("{a}\t{d}\t{name}") } else { format!("-\t-\t{name}") }).collect())
 }
 
 #[cfg(test)]
@@ -399,16 +404,24 @@ mod trim_tests {
     fn a_long_diff_keeps_the_names_of_what_it_drops() {
         let short = "diff --git a/x b/x\n+1\n";
         assert_eq!(super::trimmed(short), (short, vec![]));
-        let long = format!("diff --git a/big b/big\n{}diff --git a/한 글 b/한 글\n--- a/한 글\n+++ b/한 글\n+a\n+b\n-c\ndiff --git a/z b/z\n-q\n", "+가나다\n".repeat(20_000));
+        let long = format!("diff --git a/big b/big\n{}diff --git a/한 글 b/한 글\n--- a/한 글\n+++ b/한 글\n@@ -1 +1,2 @@\n+a\n+b\n--- sql 주석\ndiff --git a/z.png b/z.png\nBinary files differ\n", "+가나다\n".repeat(20_000));
         let (head, rest) = super::trimmed(&long);
         assert!(head.len() <= 120_000 && long.starts_with(head));
-        assert_eq!(rest, ["2\t1\t한 글", "0\t1\tz"]);
+        assert_eq!(rest, ["2\t1\t한 글", "-\t-\tz.png"]);
+        // 자른 곳이 바로 파일 머리여도 그 파일을 빠뜨리지 않는다
+        let edge = format!("{}diff --git a/y b/y\n@@ -0,0 +1 @@\n+1\n", "x".repeat(119_999) + "\n");
+        assert_eq!(super::trimmed(&edge).1, ["1\t0\ty"]);
     }
 }
 
 fn serve(server: &Server, token: &str) {
     let (posts, line) = std::sync::mpsc::channel::<Box<dyn FnOnce() + Send>>();
-    std::thread::spawn(move || line.into_iter().for_each(|job| job()));
+    // 명령 하나가 죽어도 일꾼은 남는다. 일꾼이 사라지면 그 뒤의 답·키 입력이 전부 버려진다
+    std::thread::spawn(move || {
+        line.into_iter().for_each(|job| {
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
+        })
+    });
     for mut request in server.incoming_requests() {
         let url = request.url().to_owned();
         let path = url.split('?').next().unwrap_or("");
