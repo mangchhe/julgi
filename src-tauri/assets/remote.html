@@ -436,7 +436,7 @@ const EN = {
   "맥에서 쓰는 중이라 멈췄다.": "Paused: in use on the Mac.", "이 터미널은 끝났다.": "This terminal has ended.", "터미널을 열지 못했다.": "Could not open the terminal.",
   "진행 과정 {0}": "Steps {0}", "골랐다: {0}": "Chose: {0}", "물음이 바뀌었다. 다시 본다": "The question changed. Refreshing", "멈추기": "Stop", "한 번 더 누르면 멈춘다": "Tap again to stop", "멈추라고 했다": "Told it to stop", "변경 보기": "Changes", "변경": "Changes", "파일 {0}": "{0} files", "아래 {0}개는 내용이 길어 맥에서 본다": "The {0} below are too long to show here; see them on the Mac", "길어서 앞부분만": "truncated", "… {0}줄 더": "… {0} more lines", "바뀐 것이 없다": "No changes", "변경을 읽지 못했다": "Could not read the changes", "잠든 세션": "Sleeping", "깨우기": "Wake", "깨우는 중. 열리면 바로 보여 준다": "Waking it. It opens here when ready", "깨우지 못했다": "Could not wake it", "모델: Opus": "Model: Opus", "모델: Sonnet": "Model: Sonnet", "모드 바꾸기": "Switch mode", "모드를 바꿨다": "Mode switched", "접기": "Less", "더 ⋯": "More ⋯", "그림을 올리는 중": "Uploading the picture", "그림: {0}": "Picture: {0}", "그림을 붙였다": "Picture attached", "그림을 올리지 못했다": "Could not upload the picture", "진행 중 · {0}": "Working · {0}", "보냈다. 시작을 기다리는 중": "Sent. Waiting for it to start", "생각하는 중": "Thinking", "읽음": "Read", "실행": "Run", "고침": "Edit", "씀": "Write", "찾음": "Search", "맡김": "Agent", "웹": "Web",
   "마지막 답을 읽지 못했다.": "Could not read the last reply.", "읽지 못했다.": "Could not read it.",
-  "맥의 Julgi가 새 버전이 됐다. 눌러서 새로 고침": "Julgi on the Mac was updated. Tap to reload", "맥에 {0}초째 닿지 않는다.": "Can't reach the Mac for {0}s.",
+  "맥의 Julgi가 새 버전이 됐다. 눌러서 새로 고침": "Julgi on the Mac was updated. Tap to reload", "도구": "Tool", "맥에 {0}초째 닿지 않는다.": "Can't reach the Mac for {0}s.",
   "맥의 Julgi가 {0}초째 새 상태를 안 넘긴다.": "Julgi on the Mac hasn't sent an update for {0}s.",
   "나를 기다리는 세션": "sessions waiting on me", "나를 기다리는 것이 없다": "Nothing is waiting on me",
   "일하는 중 {0}": "{0} working", "열려 있음 {0}": "{0} open", "오늘 {0}번 대신 답함": "answered {0} times today for me",
@@ -756,7 +756,9 @@ function paintTurn(s, me, steps, fresh) {
   if (box.dataset.sig === sig && !fresh) return;
   box.dataset.sig = sig;
   const near = innerHeight + scrollY >= document.body.scrollHeight - 120;
-  const rows = sentTo(s) ? [] : steps.map(([tool, text]) => { const li = el("li", tool === "say" ? "say" : ""); li.append(el("b", "", TOOL[tool] ? T(TOOL[tool]) : tool.replace(/^mcp__.*__/, "")), el("span", "", text)); return li; });
+  const rows = sentTo(s) ? [] : steps.map(([tool, text]) => { const li = el("li", tool === "say" ? "say" : ""); // 이름을 모르는 도구(연결한 서버의 도구 따위)는 설명이 없을 때가 많다. 그때는 "도구"라고 적고 이름을 옆에 둔다. 파란 이름만 덩그러니 남지 않게
+    const short = tool.replace(/^mcp__.*__/, "");
+    li.append(el("b", "", TOOL[tool] ? T(TOOL[tool]) : text ? short : T("도구")), el("span", "", TOOL[tool] || text ? text : short)); return li; });
   if (working && !rows.length) { const li = el("li", "say"); li.append(el("b", "", ""), el("span", "", sentTo(s) ? T("보냈다. 시작을 기다리는 중") : T("생각하는 중"))); rows.push(li); }
   if (working) rows[rows.length - 1].classList.add("cur");
   box.hidden = !rows.length;
