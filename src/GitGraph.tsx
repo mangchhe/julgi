@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Commit, FileDiff, Lanes, langOf, lanes, paint, parse } from "./CodeReview";
 import { ago } from "./model";
@@ -26,7 +26,9 @@ export default function GitGraph({ cwd, onDone }: { cwd: string; onDone?: () => 
   // 고른 커밋과 그 변경. diff가 undefined면 읽는 중, null이면 못 읽었다(맨 처음 커밋은 견줄 부모가 없다)
   const [picked, setPicked] = useState("");
   const [diff, setDiff] = useState<FileDiff[] | null>();
+  const shown = useRef(""); // 마지막에 고른 커밋. 늦게 온 앞 커밋의 변경이 이 커밋의 것처럼 뜨지 않게 한다
   const show = (sha: string, parents: string) => {
+    shown.current = sha;
     setSure("");
     setNaming(undefined);
     setSaid("");
@@ -35,7 +37,7 @@ export default function GitGraph({ cwd, onDone }: { cwd: string; onDone?: () => 
     setDiff(undefined);
     const parent = parents.split(" ").filter(Boolean)[0];
     if (!parent) return setDiff(null);
-    void invoke<string | null>("repo_diff", { path: cwd, from: parent, to: sha, file: null }).then((text) => setDiff(text ? parse(text) : []), () => setDiff(null));
+    void invoke<string | null>("repo_diff", { path: cwd, from: parent, to: sha, file: null }).then((text) => shown.current === sha && setDiff(text ? parse(text) : []), () => shown.current === sha && setDiff(null));
   };
   const load = () => void invoke<Commit[] | null>("repo_commits", { path: cwd, all: true }).then((list) => setCommits(list ?? []), () => setCommits([]));
   useEffect(load, [cwd]);

@@ -33,6 +33,11 @@ const SCREEN = [
 ].join("\r\n");
 
 async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<unknown> {
+  // ?late: README.md와 커밋 3333333a의 변경은 1.5초 늦게, "LATE"라고 적힌 다른 내용으로 온다. 늦은 답이 새 화면을 덮는지 본다
+  if (flags.has("late") && ((cmd === "file_read" && String(args.path).endsWith("README.md")) || (cmd === "repo_diff" && args.to === "3333333a"))) {
+    await new Promise((ok) => setTimeout(ok, 1500));
+    return cmd === "file_read" ? "LATE" : "diff --git a/LATE.kt b/LATE.kt\n--- a/LATE.kt\n+++ b/LATE.kt\n@@ -1 +1 @@\n-a\n+LATE\n";
+  }
   switch (cmd) {
     case "ledger_scan": {
       const sessions = await fetch("/mock-ledger.json").then((r) => r.json());

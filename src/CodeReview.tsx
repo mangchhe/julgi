@@ -228,7 +228,9 @@ export default function Review({ places: given, known, sessions, prefer = [], on
     setGit(null);
     setCommits([]);
     setMr(undefined);
+    let live = true; // 폴더를 바꾸면 앞 폴더의 늦은 답은 버린다
     void invoke<typeof git>("repo_state", { path: place.cwd }).then((st) => {
+      if (!live) return;
       setGit(st);
       // 세션의 폴더를 볼 때만 워크트리 목록을 채운다. 티켓 키나 브랜치 이름이 맞는 것을 앞에, 여덟 개까지
       if (placeAt === 0 && st?.worktrees) {
@@ -241,9 +243,10 @@ export default function Review({ places: given, known, sessions, prefer = [], on
             .map(([dir, branch]) => ({ label: tr`워크트리 · ${branch}`, cwd: dir })),
         );
       }
-      if (st?.forge) void invoke<[string, string, string, string, string][]>("repo_mrs", { path: place.cwd, forge: st.forge }).then((list) => setMr(list.find((m) => m[0] === st.branch)), () => {});
+      if (st?.forge) void invoke<[string, string, string, string, string][]>("repo_mrs", { path: place.cwd, forge: st.forge }).then((list) => live && setMr(list.find((m) => m[0] === st.branch)), () => {});
     }, () => {});
-    void invoke<Commit[]>("repo_commits", { path: place.cwd }).then(setCommits, () => {});
+    void invoke<Commit[]>("repo_commits", { path: place.cwd }).then((list) => live && setCommits(list), () => {});
+    return () => void (live = false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place?.cwd]);
   useEffect(() => {
@@ -330,7 +333,9 @@ export default function Review({ places: given, known, sessions, prefer = [], on
   useEffect(() => {
     setDirty([]);
     if (!place) return;
-    void invoke<{ files: string[] } | null>("repo_changes", { path: place.cwd }).then((c) => setDirty((c?.files ?? []).filter((l) => !l.startsWith("??")).map((l) => l.slice(3).replace(/^.* -> /, "").replace(/^"|"$/g, ""))), () => {});
+    let live = true;
+    void invoke<{ files: string[] } | null>("repo_changes", { path: place.cwd }).then((c) => live && setDirty((c?.files ?? []).filter((l) => !l.startsWith("??")).map((l) => l.slice(3).replace(/^.* -> /, "").replace(/^"|"$/g, ""))), () => {});
+    return () => void (live = false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place?.cwd]);
   const [full, setFull] = useState<FileDiff | undefined>(undefined);
@@ -358,12 +363,15 @@ export default function Review({ places: given, known, sessions, prefer = [], on
   useEffect(() => {
     if (!place) return;
     setDiff(undefined);
+    // 판을 빨리 넘기면 앞 판의 큰 변경이 늦게 올 수 있다. 다른 판의 변경에 리뷰를 달지 않게 버린다
+    let live = true;
     void invoke<string | null>("repo_diff", { path: place.cwd, from: ver.from, to: ver.to, file: null }).then(
-      (text) => setDiff(text ?? null),
-      () => setDiff(null),
+      (text) => live && setDiff(text ?? null),
+      () => live && setDiff(null),
     );
     setFileAt(0);
     setNoteAt(null);
+    return () => void (live = false);
     // 폴더나 판을 바꿀 때만 다시 읽는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place?.cwd, ver.key, ver.from, reread]);
@@ -374,14 +382,17 @@ export default function Review({ places: given, known, sessions, prefer = [], on
   useEffect(() => {
     setFull(undefined);
     if (!whole || !picked || !place) return;
+    let live = true;
     void invoke<string | null>("repo_diff", { path: place.cwd, from: ver.from, to: ver.to, file: picked.path }).then(
       (text) => {
+        if (!live) return;
         setFull(text ? parse(text)[0] : undefined);
         // 처음 바뀐 줄이 보이는 데로 간다
         setTimeout(() => body.current?.querySelector(".rv-line.add, .rv-line.del")?.scrollIntoView({ block: "center" }), 60);
       },
       () => {},
     );
+    return () => void (live = false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [whole, picked?.path, place?.cwd, ver.key]);
   const file = whole && full ? full : picked;
@@ -460,7 +471,9 @@ export default function Review({ places: given, known, sessions, prefer = [], on
   useEffect(() => {
     setMessage(null);
     if (ver.kind !== "commit" || !ver.to || !place) return;
-    void invoke<[string, string] | null>("commit_message", { path: place.cwd, sha: ver.to }).then(setMessage, () => {});
+    let live = true;
+    void invoke<[string, string] | null>("commit_message", { path: place.cwd, sha: ver.to }).then((got) => live && setMessage(got), () => {});
+    return () => void (live = false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ver.key, place?.cwd]);
   const chosen = ver.kind === "commit" ? commits.find(([sha]) => sha === ver.to) : undefined;

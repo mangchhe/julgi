@@ -41,8 +41,10 @@ export default function Usage({ sessionInfo, onOpenSession, onClose }: Props) {
   useEffect(() => box.current?.focus(), []);
   useEffect(() => {
     setRows(null);
+    let live = true;
     // 시간대: UTC보다 몇 분 빠른가. 날짜를 이 맥 기준으로 나눈다
-    void invoke<Row[]>("token_usage", { days, tzOffsetMin: -new Date().getTimezoneOffset() }).then(setRows, () => setRows([]));
+    void invoke<Row[]>("token_usage", { days, tzOffsetMin: -new Date().getTimezoneOffset() }).then((got) => live && setRows(got), () => live && setRows([]));
+    return () => void (live = false);
   }, [days]);
 
   const m = METRICS.find((x) => x.id === metric) ?? METRICS[0];

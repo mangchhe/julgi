@@ -100,11 +100,12 @@ export default function Palette({ open, sessions, byId, cwd, repos = [], onPick,
   useEffect(() => {
     setHits([]);
     if (!jira || jiraText.length < 2 || /^[A-Z][A-Z0-9_]+-\d+$/i.test(jiraText)) return;
+    let live = true;
     const timer = setTimeout(() => {
       const safe = jiraText.replace(/["\\]/g, " ");
-      void invoke<Ticket[]>("jira_search", { conn: jira, jql: `text ~ "${safe}" ORDER BY updated DESC`, limit: 20 }).then(setHits, () => setHits([]));
+      void invoke<Ticket[]>("jira_search", { conn: jira, jql: `text ~ "${safe}" ORDER BY updated DESC`, limit: 20 }).then((list) => live && setHits(list), () => live && setHits([]));
     }, 350);
-    return () => clearTimeout(timer);
+    return () => (clearTimeout(timer), void (live = false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jiraText, !!jira]);
   // 링크(아티팩트, PR, 문서 주소)나 세션 ID를 붙여 넣으면 그 글이 나온 세션을 대화 기록 전체에서 찾는다. "이거 어디서 하던 거지?"

@@ -86,9 +86,12 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
     setRaw(!/\.(md|markdown)$/i.test(path) || !!line);
     if (!path) return;
     // 처음 연 파일이 글이 아니면 밖의 앱으로 넘기고 닫는다. 목록에서 고른 것이면 창은 두고 알리기만 한다
-    const outside = () => (path === target.path && !target.dir ? (void openOutside(path), onClose()) : (void openOutside(path), setNote(tr`글이 아니거나 너무 커서 밖의 앱으로 열었다`)));
-    if (/\.(png|jpe?g|gif|webp|svg)$/i.test(path)) void invoke<string>("file_image", { path }).then(setImage, outside);
-    else void invoke<string>("file_read", { path }).then(setText, outside);
+    // 읽는 사이 다른 파일로 옮겼으면 늦게 온 것은 버린다. 그대로 그리면 새 파일 자리에 앞 파일의 글이 뜬다
+    let live = true;
+    const outside = () => live && (path === target.path && !target.dir ? (void openOutside(path), onClose()) : (void openOutside(path), setNote(tr`글이 아니거나 너무 커서 밖의 앱으로 열었다`)));
+    if (/\.(png|jpe?g|gif|webp|svg)$/i.test(path)) void invoke<string>("file_image", { path }).then((got) => live && setImage(got), outside);
+    else void invoke<string>("file_read", { path }).then((got) => live && setText(got), outside);
+    return () => void (live = false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path]);
   useEffect(() => {
