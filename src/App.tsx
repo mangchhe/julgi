@@ -710,6 +710,12 @@ export default function App() {
   // 점은 그대로 "기다림"이지만 내 차례(숫자, ⌘J 목록, 독 배지)에는 올리지 않는다. 허락 물음과 멈춘 세션은 봐도 풀리지 않아 늘 올린다
   const [looked, setLooked] = useState<Record<string, number>>({});
   const sawReply = (key: string, since: number) => setLooked((old) => (old[key] === since ? old : { ...old, [key]: since }));
+  // 읽음 표시는 앱을 다시 켜도 남는다. 남기지 않으면 다시 켤 때마다 이미 읽은 답이 전부 "내 차례"로 돌아온다. 최근 300개만 둔다
+  useEffect(() => void invoke<string | null>("data_read", { name: "looked.json" }).then((t) => t && setLooked((old) => ({ ...(JSON.parse(t) as Record<string, number>), ...old })), () => {}), []);
+  useEffect(() => {
+    const kept = Object.entries(looked).sort((a, b) => b[1] - a[1]).slice(0, 300);
+    if (kept.length) void invoke("data_write", { name: "looked.json", text: JSON.stringify(Object.fromEntries(kept)) });
+  }, [looked]);
   const calls = (key: string) => waiting(states[key]) && !(states[key].state === "wait" && looked[key] === states[key].since);
   const waitCount = open.filter((o) => calls(o.key)).length;
 
