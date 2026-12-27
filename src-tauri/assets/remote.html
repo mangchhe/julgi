@@ -713,8 +713,10 @@ function loadNow(s) {
   if (nowing) return;
   nowing = true;
   api("/api/now?key=" + encodeURIComponent(s.key), undefined, 0, "now").finally(() => (nowing = false)).then(({ now }) => {
+    // 터미널이 오른쪽에 붙여 그린 줄(상태 표시 따위)은 앞에 빈칸이 수십 개다. 폰의 좁은 칸에서는 빈 줄로 접히니 들여쓰기 정도로 줄인다
+    now = (now || "").replace(/^ {9,}/gm, "  ");
     if (picked !== s.key || (nowOf.key === s.key && nowOf.text === now)) return;
-    nowOf = { key: s.key, text: now || "" };
+    nowOf = { key: s.key, text: now };
     $("one-now").hidden = !nowOf.text; $("one-now").textContent = nowOf.text;
   }, () => {});
 }
