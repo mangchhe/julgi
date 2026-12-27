@@ -2017,6 +2017,20 @@ html.cards .row-grip { top: -9px; height: 9px; }
 @keyframes vil-swing { 50% { transform: rotate(-28deg); } }
 @keyframes vil-hop { 50% { transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .vil-p.work .vil-body, .vil-tool, .vil-call { animation: none; } }
+/* 밤의 마을: 어두운 테마에서는 풀밭과 길을 가라앉히고 집 창문에 불을 켠다 (폰과 같은 색) */
+.dark .vil-grass { fill: #1f2c22; }
+.dark .vil-water { fill: #24465a; }
+.dark .vil-leaf { fill: #2f4a33; }
+.dark .vil-trunk { fill: #3d3125; }
+.dark .vil-road { stroke: #38352b; }
+.dark .vil-plaza { fill: #3a3527; stroke: #4d4632; }
+.dark .vil-shade { fill: rgb(0 0 0 / 0.32); }
+.dark .vil-wall { fill: #8b8778; }
+.dark .vil-glass { fill: #ffd98a; }
+.dark .vil-sign { fill: #e3c67c; }
+.dark .vil-tool { stroke: #cbb08a; }
+.dark .vil-repo { fill: #dfe6da; stroke: #1f2c22; }
+.dark .vil-name { fill: #dfe6da; stroke: rgb(15 20 16 / 0.8); }
 .vil-key { flex: none; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: var(--muted); }
 .vil-key .plaza { color: var(--wait); }
 .vil-key .work { color: var(--accent); }

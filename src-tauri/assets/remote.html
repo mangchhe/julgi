@@ -124,6 +124,14 @@ h2.mine { color: var(--wait); }
 .vname { font-size: 9.5px; font-weight: 600; fill: #2c3a22; paint-order: stroke; stroke: rgb(255 255 255 / 0.75); stroke-width: 2.5px; }
 .vini { font-size: 10.5px; font-weight: 800; }
 .vmore { font-size: 11px; font-weight: 700; fill: #2c3a22; }
+/* 밤의 마을: 어두운 화면에서는 풀밭과 길을 가라앉히고 집 창문에 불을 켠다 */
+@media (prefers-color-scheme: dark) {
+  .vgrass { fill: #1f2c22; } .vwater { fill: #24465a; } .vleaf { fill: #2f4a33; } .vtrunk { fill: #3d3125; }
+  .vroad { stroke: #38352b; } .vplaza { fill: #3a3527; stroke: #4d4632; }
+  .vshade { fill: rgb(0 0 0 / 0.32); } .vwall { fill: #8b8778; } .vglass { fill: #ffd98a; }
+  .vsign { fill: #e3c67c; } .vtool { stroke: #cbb08a; }
+  .vrepo { fill: #dfe6da; stroke: #1f2c22; } .vname, .vmore { fill: #dfe6da; } .vname { stroke: rgb(15 20 16 / 0.8); }
+}
 .vp { cursor: pointer; outline: none; }
 .vp:focus-visible .vbody circle { stroke-width: 3; }
 .vp.rest { opacity: 0.72; }
@@ -329,6 +337,8 @@ h2.mine { color: var(--wait); }
 .seg { display: flex; gap: 4px; margin: 6px 0 4px; padding: 3px; border-radius: 12px; background: var(--sunk); }
 .seg button { flex: 1; min-height: 38px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--muted); }
 .seg button.on { background: var(--surface); color: var(--ink); font-weight: 700; box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
+/* 어두운 화면에서는 판이 바탕보다 어둡다. 고른 칸이 꺼져 보이지 않게 한 단계 밝힌다 */
+@media (prefers-color-scheme: dark) { .seg button.on { background: #3a3d47; } }
 #diff-body details { border-top: 1px solid var(--line); }
 #diff-body summary, #diff-body .rest { display: flex; gap: 8px; padding: 10px 2px; font: 600 13px ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
 #diff-body summary > span:first-child, #diff-body .rest > span:first-child { flex: 1; min-width: 0; text-align: left; } #diff-body summary > span:last-child, #diff-body .rest > span:last-child { flex: none; }
