@@ -67,6 +67,7 @@ const handle = (req, res) => {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", ETag: tag, "X-Age": "0" });
     return res.end(body);
   }
+  if (url.pathname === "/api/upload") return json({ path: "/Users/me/.julgi/uploads/phone-1.jpg" });
   if (url.pathname === "/api/reply") return json({ text: LONG });
   if (url.pathname === "/api/now") return json({ now: "⏺ Bash(./gradlew test)\n  ⎿ Running… (" + (Math.floor(Date.now() / 3000) % 60) + "s)" });
   if (url.pathname === "/api/steps") return json({ steps: [["me", "알림 종류를 표로 정리해 줘"], ["mcp__claude-in-chrome__browser_batch", ""], ["mcp__plot-hub__get_ticket", "T-214"], ["Read", "src/notify/spec.md"], ["Grep", "NotificationType"], ["Read", "docs/notify.md"], ["say", "표로 옮기는 중입니다"], ["Edit", "docs/notify.md"], ["Bash", "npm test -- notify"]] });
