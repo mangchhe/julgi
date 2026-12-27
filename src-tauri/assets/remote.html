@@ -102,7 +102,7 @@ h2.mine { color: var(--wait); }
 .pill { flex: none; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 3px 9px; background: var(--sunk); color: var(--muted); white-space: nowrap; }
 .pill.mine { background: var(--wait-soft); color: var(--wait); }
 .pill.run { background: var(--accent-soft); color: var(--accent); }
-.row { display: grid; grid-template-columns: 36px 1fr auto; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 14px; min-height: 52px; }
+.row { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 14px; min-height: 52px; }
 .row + .row { border-top: 1px solid var(--line); }
 .row b { display: block; font-weight: 600; font-size: 15px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .row small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
