@@ -982,8 +982,9 @@ function paintHome() {
     const b = el("div", "need"); b.setAttribute("role", "button"); b.tabIndex = 0;
     // 얼굴 옆에 이름과 한 줄 정보. 목록의 줄과 같은 얼굴이라 어느 세션인지 바로 안다
     const name = el("div", "name"), words = el("div");
-    words.append(el("b", "", s.name), el("div", "meta", [s.state === "ask" ? T("확인이 필요함") : T("답을 기다림"), metaOf(s), s.unsure ? T("판정 못 함") : ""].filter(Boolean).join(" · ")));
-    name.append(faceOf(s.id || s.key, s.name, ""), words); name.insertAdjacentHTML("beforeend", CHEV);
+    words.append(el("b", "", s.name), el("div", "meta", [s.since || s.said ? ago(s.since || s.said) : "", s.repo, s.changed, s.unsure ? T("판정 못 함") : ""].filter(Boolean).join(" · ")));
+    // 이 묶음이 이미 "내 차례"다. 기다린 시간을 맨 앞에 두어 좁은 화면에서도 잘리지 않게 하고, 권한을 묻는 것만 딱지로 가린다
+    name.append(faceOf(s.id || s.key, s.name, ""), words); if (s.state === "ask") name.append(pill(s)); else name.insertAdjacentHTML("beforeend", CHEV);
     b.append(name);
     if (s.why && !s.unsure) b.append(el("div", "why", s.why));
     // 세션이 마지막에 한 말 두 줄. 열지 않고도 무엇을 묻는지 안다
