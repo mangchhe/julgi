@@ -1289,7 +1289,18 @@ let pulling = null;
 let firstPage = "", toldNewer = false;
 $("newer").addEventListener("click", () => location.reload());
 const pull = () => pulling || (pulling = pullOnce().finally(() => (pulling = null)));
-const pullOnce = () => api("/api/state").then((s) => {
+// 상태는 1초마다 묻는다. 가진 것과 같으면 맥이 본문 없이 나이만 알려 준다(304)
+let stateTag = "";
+const getState = () => {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 6000);
+  return fetch("/api/state", { headers: { "x-julgi-token": token, ...(stateTag && state ? { "If-None-Match": stateTag } : {}) }, signal: ctl.signal }).then((r) => {
+    if (r.status === 304 && state) { state.age = Number(r.headers.get("x-age")) || 0; return state; }
+    if (!r.ok) return Promise.reject(r.status);
+    stateTag = r.headers.get("etag") || "";
+    return r.json();
+  }).finally(() => clearTimeout(timer));
+};
+const pullOnce = () => getState().then((s) => {
   delete $("banner").dataset.auth;
   lastOk = Date.now();
   // 맥의 터미널이 다른 세션으로 옮겨 가면(/branch 등) 열쇠가 바뀐다. 보던 터미널을 따라간다

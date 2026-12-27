@@ -1,6 +1,7 @@
 // 폰 화면(src-tauri/assets/remote.html)을 맥의 Julgi 없이 띄워 본다. 가짜 상태를 돌려주는 작은 서버.
 //   node scripts/phone-mock.mjs [port]   →  http://localhost:1431/?t=x  (브라우저를 폰 폭으로 줄여서 본다)
 //   /frame?dark 는 어두운 화면. ?empty 를 붙이면 세션이 하나도 없는 처음 상태. ?down 을 붙이면 맥에 닿지 않는 상태. /hang.js 는 끝내 답하지 않는다. 터미널(/api/term)은 흉내 내지 않는다.
+import { createHash } from "node:crypto";
 import http from "node:http";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -51,7 +52,14 @@ http.createServer((req, res) => {
   if (url.pathname === "/hang.js") return;
   if (url.pathname === "/api/state" && (req.headers.referer || "").includes("down")) { res.writeHead(503); return res.end(); }
   // ?newer: 세 번째 받기부터 맥이 새 빌드가 된 것으로 친다
-  if (url.pathname === "/api/state") return json({ ...state(empty), page: (req.headers.referer || "").includes("newer") && ++polls > 2 ? "b" : "a" });
+  if (url.pathname === "/api/state") {
+    const body = JSON.stringify({ ...state(empty), page: (req.headers.referer || "").includes("newer") && ++polls > 2 ? "b" : "a" });
+    // 실제 서버처럼, 폰이 가진 것과 같으면 본문 없이 304로 답한다. 때를 적은 숫자는 부를 때마다 달라 빼고 견준다
+    const tag = `"${createHash("md5").update(body.replace(/\d{13}/g, "")).digest("hex")}"`;
+    if (req.headers["if-none-match"] === tag) { res.writeHead(304, { ETag: tag, "X-Age": "0" }); return res.end(); }
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", ETag: tag, "X-Age": "0" });
+    return res.end(body);
+  }
   if (url.pathname === "/api/reply") return json({ text: LONG });
   if (url.pathname === "/api/steps") return json({ steps: [["me", "알림 종류를 표로 정리해 줘"], ["Read", "src/notify/spec.md"], ["Grep", "NotificationType"], ["Read", "docs/notify.md"], ["say", "표로 옮기는 중입니다"], ["Edit", "docs/notify.md"], ["Bash", "npm test -- notify"]] });
   if (url.pathname === "/api/turns") return json({ turns: turns(6) });

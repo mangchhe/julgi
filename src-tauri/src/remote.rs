@@ -273,6 +273,14 @@ fn zjson(request: &tiny_http::Request, body: String, code: u16) -> Response<std:
         .with_header(Header::from_bytes("Content-Encoding", "gzip").unwrap())
 }
 
+/// 글이 같으면 같은 표. 폰이 가진 상태와 지금 상태가 같은지 가리는 데 쓴다
+fn same_tag(text: &str) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut h);
+    format!("\"{:x}\"", h.finish())
+}
+
 /// 화면 파일이 바뀌었는지 가리는 표. 빌드마다 화면이 같으면 같다
 fn page_tag() -> String {
     use std::hash::{Hash, Hasher};
@@ -562,14 +570,29 @@ fn serve(server: &Server, token: &str) {
                 (Method::Get, "/api/state") => {
                     // 폰에 집 맥, 회사 맥처럼 여럿을 걸어 두면 화면만으로는 어느 맥인지 모른다. 맥 이름을 같이 준다
                     let mut state: serde_json::Value = STATE.lock().ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| serde_json::json!({}));
+                    let age = PUBLISHED.lock().ok().and_then(|at| at.map(|t| t.elapsed().as_millis() as u64)).unwrap_or(0);
+                    let mut tag = String::new();
                     if let Some(map) = state.as_object_mut().filter(|m| !m.is_empty()) {
                         map.insert("mac".into(), mac_name().into());
-                        let age = PUBLISHED.lock().ok().and_then(|at| at.map(|t| t.elapsed().as_millis() as u64)).unwrap_or(0);
-                        map.insert("age".into(), age.into());
                         // 폰이 띄워 둔 화면이 지금 빌드의 것인지 알게 한다. 다르면 폰이 새로 고치라고 알린다
                         map.insert("page".into(), page_tag().into());
+                        // 내보낸 때(at)와 나이(age)만 다르면 같은 상태다. 폰이 가진 것과 같으면 본문 없이 나이만 알려 준다.
+                        // 상태는 1초마다 묻는 것이라, 달라진 것이 없을 때까지 수십 KB를 다시 보내면 폰의 데이터와 배터리를 쓴다
+                        let at = map.remove("at");
+                        tag = same_tag(&serde_json::Value::Object(map.clone()).to_string());
+                        if let Some(at) = at {
+                            map.insert("at".into(), at);
+                        }
+                        map.insert("age".into(), age.into());
                     }
-                    zjson(&request, state.to_string(), 200)
+                    let extra = |r: Response<std::io::Cursor<Vec<u8>>>| r.with_header(Header::from_bytes("ETag", tag.as_str()).unwrap()).with_header(Header::from_bytes("X-Age", age.to_string()).unwrap());
+                    if !tag.is_empty() && request.headers().iter().any(|h| h.field.equiv("If-None-Match") && h.value.as_str() == tag) {
+                        extra(Response::from_data(Vec::new()).with_status_code(304))
+                    } else if tag.is_empty() {
+                        zjson(&request, state.to_string(), 200)
+                    } else {
+                        extra(zjson(&request, state.to_string(), 200))
+                    }
                 }
                 // 폰에서 누른 키. 지금 폰이 보고 있는 터미널에만 넣는다
                 (Method::Post, "/api/keys") => {
