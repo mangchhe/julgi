@@ -371,6 +371,8 @@ mod once_tests {
 }
 
 fn serve(server: &Server, token: &str) {
+    let (posts, line) = std::sync::mpsc::channel::<Box<dyn FnOnce() + Send>>();
+    std::thread::spawn(move || line.into_iter().for_each(|job| job()));
     for mut request in server.incoming_requests() {
         let url = request.url().to_owned();
         let path = url.split('?').next().unwrap_or("");
@@ -431,9 +433,9 @@ fn serve(server: &Server, token: &str) {
         // 지난 답. 기록이 커서 읽는 데 시간이 걸릴 수 있어 따로 돌린다. 맥이 폰에 보여 준 세션의 것만
         if path == "/api/turns" || path == "/api/digest" {
             let one = path == "/api/turns";
-            let asked = body_json(&mut request);
             let state: serde_json::Value = STATE.lock().ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
             drop(std::thread::spawn(move || {
+                let asked = body_json(&mut request);
                 let turns = if one { serde_json::json!(turns_of_one(&state, &asked["key"])) } else { serde_json::json!(digest(&state, asked["repo"].as_str().unwrap_or(""))) };
                 let _ = request.respond(json(serde_json::json!({ "turns": turns }).to_string(), 200));
             }));
@@ -481,90 +483,101 @@ fn serve(server: &Server, token: &str) {
             });
             continue;
         }
-        let reply = match (request.method(), path) {
-            (Method::Get, "/api/state") => {
-                // 폰에 집 맥, 회사 맥처럼 여럿을 걸어 두면 화면만으로는 어느 맥인지 모른다. 맥 이름을 같이 준다
-                let mut state: serde_json::Value = STATE.lock().ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| serde_json::json!({}));
-                if let Some(map) = state.as_object_mut().filter(|m| !m.is_empty()) {
-                    map.insert("mac".into(), mac_name().into());
-                    let age = PUBLISHED.lock().ok().and_then(|at| at.map(|t| t.elapsed().as_millis() as u64)).unwrap_or(0);
-                    map.insert("age".into(), age.into());
-                }
-                json(state.to_string(), 200)
-            }
-            // 폰에서 누른 키. 지금 폰이 보고 있는 터미널에만 넣는다
-            (Method::Post, "/api/keys") => {
-                let mut body = String::new();
-                let _ = request.as_reader().take(40_000).read_to_string(&mut body);
-                let value: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
-                let id = value["pty"].as_u64().unwrap_or(0) as u32;
-                let watched = TAPS.lock().ok().is_some_and(|taps| taps.get(&id).is_some_and(|tap| !tap.viewers.is_empty()));
-                let ok = watched && APP.get().is_some_and(|app| crate::pty_type(app, id, value["data"].as_str().unwrap_or("").as_bytes()));
-                json(format!("{{\"ok\":{ok}}}"), if ok { 200 } else { 409 })
-            }
-            // 고르기 단추와 멈추기. 터미널을 보고 있지 않아도 되는 대신, 맥이 보여 준 세션에 정해 둔 키만 넣는다
-            (Method::Post, "/api/press") => {
-                let value = body_json(&mut request);
-                let bytes: Option<&[u8]> = match value["key"].as_str().unwrap_or("") {
-                    "esc" => Some(b"\x1b"),
-                    "enter" => Some(b"\r"),
-                    "mode" => Some(b"\x1b[Z"),
-                    k if k.len() == 1 && k.as_bytes()[0].is_ascii_digit() && k != "0" => Some(k.as_bytes()),
-                    _ => None,
-                };
-                // 고르기 번호는 폰이 본 고르기와 지금 맥 화면의 고르기가 같을 때만 넣는다. 그새 다른 물음으로 바뀌었으면 엉뚱한 답이 된다
-                let fresh = |s: &serde_json::Value| {
-                    let now: Vec<&str> = s["choices"].as_array().map(|list| list.iter().filter_map(|c| c["label"].as_str()).collect()).unwrap_or_default();
-                    value["sig"].is_null() || value["sig"].as_str() == Some(now.join("|").as_str())
-                };
-                let ok = match (bytes, shown_session("pty", &value["pty"])) {
-                    (Some(bytes), Some(s)) if fresh(&s) => APP.get().is_some_and(|app| crate::pty_type(app, value["pty"].as_u64().unwrap_or(0) as u32, bytes)),
-                    _ => false,
-                };
-                json(format!("{{\"ok\":{ok}}}"), if ok { 200 } else { 409 })
-            }
-            // 잠든 세션 깨우기. 맥이 폰에 보여 준 잠든 세션만
-            (Method::Post, "/api/wake") => {
-                let value = body_json(&mut request);
-                let id = value["id"].as_str().unwrap_or("");
-                let listed = STATE.lock().ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()).is_some_and(|state| state["sleeping"].as_array().is_some_and(|list| list.iter().any(|s| s["id"] == id)));
-                let ok = listed && ask("wake", id, "1");
-                json(format!("{{\"ok\":{ok}}}"), if ok { 200 } else { 404 })
-            }
-            // 폰에서 읽은 답: [[세션 열쇠, 그 답이 끝난 때], ...]. 맥의 내 차례에서도 내린다
-            (Method::Post, "/api/seen") => {
-                let value = body_json(&mut request);
-                let items: Vec<_> = value["items"].as_array().into_iter().flatten().filter(|item| item[1].is_u64() && shown_session("key", &item[0]).is_some()).cloned().collect();
-                let ok = !items.is_empty() && ask("seen", "replies", &serde_json::Value::from(items).to_string());
-                json(format!("{{\"ok\":{ok}}}"), if ok { 200 } else { 404 })
-            }
-            (Method::Post, "/api/answer") | (Method::Post, "/api/new") => {
-                let mut body = String::new();
-                let _ = request.as_reader().take(40_000).read_to_string(&mut body);
-                let value: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
-                let target = value.get("target").and_then(|v| v.as_str()).unwrap_or("");
-                let text = value.get("text").and_then(|v| v.as_str()).unwrap_or("").trim();
-                if target.is_empty() || text.is_empty() {
-                    json("{\"error\":\"empty\"}".into(), 400)
-                } else if path == "/api/answer" && shown_session("key", &value["target"]).is_none() {
-                    // 그새 닫힌 세션이다. 받았다고 하면 폰이 쓴 글을 지운다
-                    json("{\"error\":\"gone\"}".into(), 409)
-                } else if !first_time(value["id"].as_str().unwrap_or(""), true) {
-                    json("{\"ok\":true}".into(), 200)
-                } else {
-                    let ok = ask(if path == "/api/answer" { "answer" } else { "throw" }, target, text);
-                    if !ok {
-                        first_time(value["id"].as_str().unwrap_or(""), false);
+        // 폰이 보낸 명령은 본문이 다 와야 읽힌다. 망이 멈춘 폰의 본문을 기다리느라 상태 요청까지 밀리지 않게,
+        // 명령은 한 줄로 선 일꾼에게 넘긴다. 한 줄이라 키를 누른 순서는 그대로다
+        let post = *request.method() == Method::Post;
+        let job = move || {
+            let path = url.split('?').next().unwrap_or("");
+            let reply = match (request.method(), path) {
+                (Method::Get, "/api/state") => {
+                    // 폰에 집 맥, 회사 맥처럼 여럿을 걸어 두면 화면만으로는 어느 맥인지 모른다. 맥 이름을 같이 준다
+                    let mut state: serde_json::Value = STATE.lock().ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| serde_json::json!({}));
+                    if let Some(map) = state.as_object_mut().filter(|m| !m.is_empty()) {
+                        map.insert("mac".into(), mac_name().into());
+                        let age = PUBLISHED.lock().ok().and_then(|at| at.map(|t| t.elapsed().as_millis() as u64)).unwrap_or(0);
+                        map.insert("age".into(), age.into());
                     }
-                    json(format!("{{\"ok\":{ok}}}"), if ok { 200 } else { 500 })
+                    json(state.to_string(), 200)
                 }
-            }
-            _ => json("{\"error\":\"not found\"}".into(), 404),
+                // 폰에서 누른 키. 지금 폰이 보고 있는 터미널에만 넣는다
+                (Method::Post, "/api/keys") => {
+                    let mut body = String::new();
+                    let _ = request.as_reader().take(40_000).read_to_string(&mut body);
+                    let value: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+                    let id = value["pty"].as_u64().unwrap_or(0) as u32;
+                    let watched = TAPS.lock().ok().is_some_and(|taps| taps.get(&id).is_some_and(|tap| !tap.viewers.is_empty()));
+                    let ok = watched && APP.get().is_some_and(|app| crate::pty_type(app, id, value["data"].as_str().unwrap_or("").as_bytes()));
+                    json(format!("{{\"ok\":{ok}}}"), if ok { 200 } else { 409 })
+                }
+                // 고르기 단추와 멈추기. 터미널을 보고 있지 않아도 되는 대신, 맥이 보여 준 세션에 정해 둔 키만 넣는다
+                (Method::Post, "/api/press") => {
+                    let value = body_json(&mut request);
+                    let bytes: Option<&[u8]> = match value["key"].as_str().unwrap_or("") {
+                        "esc" => Some(b"\x1b"),
+                        "enter" => Some(b"\r"),
+                        "mode" => Some(b"\x1b[Z"),
+                        k if k.len() == 1 && k.as_bytes()[0].is_ascii_digit() && k != "0" => Some(k.as_bytes()),
+                        _ => None,
+                    };
+                    // 고르기 번호는 폰이 본 고르기와 지금 맥 화면의 고르기가 같을 때만 넣는다. 그새 다른 물음으로 바뀌었으면 엉뚱한 답이 된다
+                    let fresh = |s: &serde_json::Value| {
+                        let now: Vec<&str> = s["choices"].as_array().map(|list| list.iter().filter_map(|c| c["label"].as_str()).collect()).unwrap_or_default();
+                        value["sig"].is_null() || value["sig"].as_str() == Some(now.join("|").as_str())
+                    };
+                    let ok = match (bytes, shown_session("pty", &value["pty"])) {
+                        (Some(bytes), Some(s)) if fresh(&s) => APP.get().is_some_and(|app| crate::pty_type(app, value["pty"].as_u64().unwrap_or(0) as u32, bytes)),
+                        _ => false,
+                    };
+                    json(format!("{{\"ok\":{ok}}}"), if ok { 200 } else { 409 })
+                }
+                // 잠든 세션 깨우기. 맥이 폰에 보여 준 잠든 세션만
+                (Method::Post, "/api/wake") => {
+                    let value = body_json(&mut request);
+                    let id = value["id"].as_str().unwrap_or("");
+                    let listed = STATE.lock().ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()).is_some_and(|state| state["sleeping"].as_array().is_some_and(|list| list.iter().any(|s| s["id"] == id)));
+                    let ok = listed && ask("wake", id, "1");
+                    json(format!("{{\"ok\":{ok}}}"), if ok { 200 } else { 404 })
+                }
+                // 폰에서 읽은 답: [[세션 열쇠, 그 답이 끝난 때], ...]. 맥의 내 차례에서도 내린다
+                (Method::Post, "/api/seen") => {
+                    let value = body_json(&mut request);
+                    let items: Vec<_> = value["items"].as_array().into_iter().flatten().filter(|item| item[1].is_u64() && shown_session("key", &item[0]).is_some()).cloned().collect();
+                    let ok = !items.is_empty() && ask("seen", "replies", &serde_json::Value::from(items).to_string());
+                    json(format!("{{\"ok\":{ok}}}"), if ok { 200 } else { 404 })
+                }
+                (Method::Post, "/api/answer") | (Method::Post, "/api/new") => {
+                    let mut body = String::new();
+                    let _ = request.as_reader().take(40_000).read_to_string(&mut body);
+                    let value: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+                    let target = value.get("target").and_then(|v| v.as_str()).unwrap_or("");
+                    let text = value.get("text").and_then(|v| v.as_str()).unwrap_or("").trim();
+                    if target.is_empty() || text.is_empty() {
+                        json("{\"error\":\"empty\"}".into(), 400)
+                    } else if path == "/api/answer" && shown_session("key", &value["target"]).is_none() {
+                        // 그새 닫힌 세션이다. 받았다고 하면 폰이 쓴 글을 지운다
+                        json("{\"error\":\"gone\"}".into(), 409)
+                    } else if !first_time(value["id"].as_str().unwrap_or(""), true) {
+                        json("{\"ok\":true}".into(), 200)
+                    } else {
+                        let ok = ask(if path == "/api/answer" { "answer" } else { "throw" }, target, text);
+                        if !ok {
+                            first_time(value["id"].as_str().unwrap_or(""), false);
+                        }
+                        json(format!("{{\"ok\":{ok}}}"), if ok { 200 } else { 500 })
+                    }
+                }
+                _ => json("{\"error\":\"not found\"}".into(), 404),
+            };
+            // 답을 쓰는 일은 따로 돌린다. 망이 멈춘 폰 하나가 받는 동안 다른 요청이 기다리지 않게. 명령을 다루는 순서는 위에서 이미 정해졌다
+            std::thread::spawn(move || {
+                let _ = request.respond(reply);
+            });
         };
-        // 답을 쓰는 일은 따로 돌린다. 망이 멈춘 폰 하나가 받는 동안 다른 요청이 기다리지 않게. 명령을 다루는 순서는 위에서 이미 정해졌다
-        std::thread::spawn(move || {
-            let _ = request.respond(reply);
-        });
+        if post {
+            let _ = posts.send(Box::new(job));
+        } else {
+            job();
+        }
     }
 }
 
