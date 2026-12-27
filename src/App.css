@@ -1664,6 +1664,8 @@ body.dragging .pane-body { pointer-events: none; }
 /* 봇이 연 세션 앞에 붙는 그 봇의 얼굴 */
 .row-face { display: inline-block; flex: none; vertical-align: -3px; margin-right: 5px; line-height: 0; }
 .side .row-head .row-face { margin: 1px 0 0; }
+.row-face.tile { width: 16px; height: 16px; border-radius: 5px; font-size: 9.5px; font-weight: 800; line-height: 16px; text-align: center; background: color-mix(in srgb, hsl(var(--h) 65% 55%) 26%, var(--bg)); color: color-mix(in srgb, hsl(var(--h) 65% 55%) 72%, var(--ink)); }
+.side .row.idle .row-face.tile { filter: grayscale(0.6); opacity: 0.8; }
 
 /* 봇 묶음: 봇마다 얼굴 타일, 이름, 상태 한 줄 */
 .side-bots { display: flex; flex-direction: column; gap: 2px; padding: 4px 8px 8px; margin-bottom: 2px; border-bottom: 1px solid var(--line); }

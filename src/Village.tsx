@@ -4,8 +4,8 @@ import { tr } from "./i18n";
 type Props = { open: Open[]; states: Record<string, TermState>; byId: Map<string, Session>; nameOf: (key: string) => string; onShow: (key: string) => void };
 
 /** 글에서 0~359의 빛깔을 낸다. 같은 세션, 같은 레포는 늘 같은 빛깔이다 */
-const hue = (text: string) => [...text].reduce((h, c) => Math.imul(h ^ c.codePointAt(0)!, 2654435761) >>> 0, 7) % 360;
-const initial = (name: string) => ([...name.replace(/^[^\p{L}\p{N}]+/u, "")][0] ?? "·").toUpperCase();
+export const hue = (text: string) => [...text].reduce((h, c) => Math.imul(h ^ c.codePointAt(0)!, 2654435761) >>> 0, 7) % 360;
+export const initial = (name: string) => ([...name.replace(/^[^\p{L}\p{N}]+/u, "")][0] ?? "·").toUpperCase();
 /** 집은 여덟 채까지 그린다. 그보다 많은 레포는 마지막 집에 모은다 */
 const HOUSES = 8;
 const [CX, CY] = [500, 300];

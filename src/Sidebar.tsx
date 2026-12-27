@@ -2,6 +2,7 @@ import { openPr, prParts, PrStatus, PrTarget } from "./pr";
 import { openTicket } from "./jira";
 import { useLayoutEffect, useRef, useState } from "react";
 import BotFace, { faceOf, tintOf } from "./BotFace";
+import { hue, initial } from "./Village";
 import type { Bot } from "./bots.ts";
 import { Rule } from "./triageAsk.ts";
 import { tr } from "./i18n";
@@ -335,7 +336,12 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
               <span className={"dot " + (st?.state ?? "")} />
               <div className="row-body">
                 <div className="row-head">
-                  {faceBy(o.sessionId) && <span className="row-face"><BotFace image={faceBy(o.sessionId)!} size={16} /></span>}
+                  {/* 봇이 연 세션은 봇의 얼굴, 나머지는 이름 첫 글자를 세션마다 다른 빛깔에 담은 타일. 마을과 폰의 얼굴과 같은 빛깔이다 */}
+                  {faceBy(o.sessionId) ? (
+                    <span className="row-face"><BotFace image={faceBy(o.sessionId)!} size={16} /></span>
+                  ) : (
+                    <span className="row-face tile" style={{ "--h": hue(o.sessionId ?? o.key) } as React.CSSProperties}>{initial(threadOf(o.sessionId)?.name ?? s?.title ?? o.label)}</span>
+                  )}
                   {s?.split && <em className="row-split" title={tr`이 대화가 두 갈래로 갈라졌다. 두 곳에서 같은 세션을 이어 열어 각자 자기 갈래만 안다. 한쪽을 닫고, 다른 갈래에서 한 일을 알려 준다`}>{tr`갈라짐`}</em>}
                   {(() => {
                     // 내가 보낸 일: 일하는 중이면 "보냄", 끝났는데 아직 안 봤으면 "결과". 색만이 아니라 글자로도 구분한다
