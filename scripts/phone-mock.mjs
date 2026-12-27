@@ -1,6 +1,6 @@
 // 폰 화면(src-tauri/assets/remote.html)을 맥의 Julgi 없이 띄워 본다. 가짜 상태를 돌려주는 작은 서버.
 //   node scripts/phone-mock.mjs [port]   →  http://localhost:1431/?t=x  (브라우저를 폰 폭으로 줄여서 본다)
-//   /frame?dark 는 어두운 화면. ?empty 를 붙이면 세션이 하나도 없는 처음 상태. ?down 을 붙이면 맥에 닿지 않는 상태. 터미널(/api/term)은 흉내 내지 않는다.
+//   /frame?dark 는 어두운 화면. ?empty 를 붙이면 세션이 하나도 없는 처음 상태. ?down 을 붙이면 맥에 닿지 않는 상태. /hang.js 는 끝내 답하지 않는다. 터미널(/api/term)은 흉내 내지 않는다.
 import http from "node:http";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -44,6 +44,8 @@ http.createServer((req, res) => {
   const lib = { "/xterm.js": ["@xterm/xterm/lib/xterm.js", "text/javascript"], "/unicode11.js": ["@xterm/addon-unicode11/lib/addon-unicode11.js", "text/javascript"], "/xterm.css": ["@xterm/xterm/css/xterm.css", "text/css"] }[url.pathname];
   if (lib) { res.writeHead(200, { "Content-Type": lib[1] }); return res.end(readFileSync(fileURLToPath(new URL("../node_modules/" + lib[0], import.meta.url)))); }
   if (url.pathname === "/api/term") { res.writeHead(200, { "Content-Type": "application/octet-stream" }); return void res.write("\x1b[2m$ claude --resume 7f3c…\x1b[0m\r\n\r\n\x1b[1m>\x1b[0m 쿠폰 두 개 겹칠 때 재현해봐\r\n\r\n⏺ RefundCalculator.kt:88 에서 쿠폰별로 따로 반올림합니다.\r\n  \x1b[2m테스트 추가: RefundCalculatorTest.kt\x1b[0m\r\n\r\n⏺ \x1b[32mBash\x1b[0m(./gradlew test --tests RefundCalculatorTest)\r\n  ⎿ BUILD SUCCESSFUL in 12s\r\n\r\n\x1b[1m>\x1b[0m "); }
+  // 답하지 않는 주소. 말없이 멈춘 망을 흉내 낼 때 쓴다
+  if (url.pathname === "/hang.js") return;
   if (url.pathname === "/api/state" && (req.headers.referer || "").includes("down")) { res.writeHead(503); return res.end(); }
   if (url.pathname === "/api/state") return json(state(empty));
   if (url.pathname === "/api/reply") return json({ text: LONG });

@@ -464,8 +464,11 @@ fn serve(server: &Server, token: &str) {
                 "/unicode11.js" => (include_str!("../../node_modules/@xterm/addon-unicode11/lib/addon-unicode11.js"), "text/javascript"),
                 _ => (include_str!("../../node_modules/@xterm/xterm/css/xterm.css"), "text/css"),
             };
-            let out = packed(&request, body, kind).with_header(Header::from_bytes("Cache-Control", "max-age=86400").unwrap());
-            let _ = request.respond(out);
+            // 크다. 느린 폰이 받는 동안 다른 요청이 기다리지 않게 따로 돌린다
+            std::thread::spawn(move || {
+                let out = packed(&request, body, kind).with_header(Header::from_bytes("Cache-Control", "max-age=86400").unwrap());
+                let _ = request.respond(out);
+            });
             continue;
         }
         // 그림은 크고 폰의 망은 느리다. 받는 동안 다른 요청이 기다리지 않게 따로 돌린다

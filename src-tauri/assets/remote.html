@@ -592,7 +592,7 @@ function paintReply(text) {
 // 보는 동안 터미널 크기를 폰 폭에 맞추므로 Claude Code가 폰 폭으로 다시 그린다. 맥에서 Julgi를 만지면 맥이 되찾아 간다.
 let live = null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const need = (src) => new Promise((ok, fail) => { const n = src.endsWith(".css") ? Object.assign(document.createElement("link"), { rel: "stylesheet", href: src + "?t=" + token }) : Object.assign(document.createElement("script"), { src: src + "?t=" + token }); n.onload = ok; n.onerror = fail; document.head.append(n); });
+const need = (src) => new Promise((ok, fail) => { const n = src.endsWith(".css") ? Object.assign(document.createElement("link"), { rel: "stylesheet", href: src + "?t=" + token }) : Object.assign(document.createElement("script"), { src: src + "?t=" + token }); const late = setTimeout(() => { n.remove(); fail(); }, 15000); n.onload = () => { clearTimeout(late); ok(); }; n.onerror = () => { clearTimeout(late); n.remove(); fail(); }; document.head.append(n); });
 let termReady;
 const KEYS = [["esc", "\x1b"], ["⏎", "\r"], ["↑", "\x1b[A"], ["↓", "\x1b[B"], ["tab", "\t"], ["⇧tab", "\x1b[Z"], ["1", "1"], ["2", "2"], ["3", "3"], ["^C", "\x03"]];
 function stopLive() {
@@ -657,12 +657,13 @@ async function startLive(s) {
   while (live === me && !me.why) {
     me.ctl = new AbortController();
     try {
-      const r = await fetch(`/api/term?pty=${me.pty}&cols=${cols}&rows=${rows}`, { headers: { "x-julgi-token": token }, signal: me.ctl.signal });
-      if (!r.ok) { me.why = "gone"; break; }
-      term.reset(); box.querySelector(".halt")?.remove();
-      // 맥은 5초마다 뭔가를 보낸다. 12초 동안 아무것도 안 오면 망이 말없이 끊긴 것이니 끊고 다시 붙는다
+      // 맥은 5초마다 뭔가를 보낸다. 12초 동안 아무것도 안 오면(첫 답도 포함) 망이 말없이 끊긴 것이니 끊고 다시 붙는다
       let quiet = 0;
       const arm = () => { clearTimeout(quiet); quiet = setTimeout(() => me.ctl.abort(), 12000); };
+      arm();
+      const r = await fetch(`/api/term?pty=${me.pty}&cols=${cols}&rows=${rows}`, { headers: { "x-julgi-token": token }, signal: me.ctl.signal }).finally(() => clearTimeout(quiet));
+      if (!r.ok) { me.why = "gone"; break; }
+      term.reset(); box.querySelector(".halt")?.remove();
       try { arm(); for (const reader = r.body.getReader(); ; ) { const { done, value } = await reader.read(); if (done) break; arm(); term.write(value); } } finally { clearTimeout(quiet); }
       await new Promise((r) => term.write("", r));
     } catch (e) { /* 끊기면 아래에서 다시 붙는다 */ }
