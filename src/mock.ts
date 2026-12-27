@@ -138,10 +138,18 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
     // 그림 보기: 작은 SVG 하나를 돌려준다
     case "file_image":
       return "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#1f6fb5"/><circle cx="320" cy="180" r="90" fill="#f2a65a"/></svg>');
+    case "spaces_find":
+      return [];
     case "data_append":
       if (flags.has("sql") && String(args.name).startsWith("sql-")) sqlMock.push(String(args.line));
       return null;
     case "data_read": {
+      // ?kept: 지난번에 남긴 표시를 켜면서 다시 읽는다. 읽음 표시 파일은 깨져 있고, 첫 세션에는 PR 소식이 남아 있다
+      if (args.name === "looked.json" && flags.has("kept")) return "{깨진 파일";
+      if (args.name === "pr-news.json" && flags.has("kept")) {
+        const ids = (await fetch("/mock-ledger.json").then((r) => r.json())).map((x: { id: string }) => x.id);
+        return JSON.stringify(Object.fromEntries(ids.slice(0, 4).map((id: string) => ["c:" + id, "리뷰가 달림"])));
+      }
       // ?cut: 첫 세션이 일하던 중에 Julgi가 꺼졌다. 켜면서 이어 가게 하는 것을 본다
       if (args.name === "running.json" && flags.has("cut")) return JSON.stringify(["00000000-0000-4000-8000-000000000000"]);
       // 목록의 "보냄" 표시를 보려고: 넷째는 일하는 중, 다섯째는 결과가 나온 보낸 일
