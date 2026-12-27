@@ -513,7 +513,7 @@ export default function App() {
   const copiesRef = useRef(copies);
   copiesRef.current = copies;
   const [, setConfigTick] = useState(0);
-  const lastCloseTry = useRef(0);
+  const lastCloseTry = useRef({ key: "", at: 0 }); // 재우려다 "한 번 더"를 들은 세션과 그때. 다른 세션에는 통하지 않는다
   const [info, setInfo] = useState(false);
   const [zoom, setZoom] = useState(false);
   const zoomBefore = useRef(false); // 코드 검토를 열기 전에 칸을 크게 펴 두었는가
@@ -2390,8 +2390,8 @@ export default function App() {
   };
   const sleep = (key: string) => {
     const running = live.current.states[key]?.state === "run";
-    if (running && Date.now() - lastCloseTry.current > 2500) {
-      lastCloseTry.current = Date.now();
+    if (running && (lastCloseTry.current.key !== key || Date.now() - lastCloseTry.current.at > 2500)) {
+      lastCloseTry.current = { key, at: Date.now() };
       return say(tr("일하는 중이다. 한 번 더 누르면 재운다."));
     }
     // 실수로 닫히지 않게 한 번 묻는다. 셸과 죽은 터미널, 묻지 않기로 한 경우는 바로 닫는다

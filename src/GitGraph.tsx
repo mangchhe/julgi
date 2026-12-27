@@ -44,7 +44,9 @@ export default function GitGraph({ cwd, onDone }: { cwd: string; onDone?: () => 
   const [naming, setNaming] = useState<string>();
   const [said, setSaid] = useState("");
   const act = (what: string, sha: string, name?: string) => {
-    if (what !== "branch" && sure !== what) return setSaid(""), setSure(what), void setTimeout(() => setSure((now) => (now === what ? "" : now)), 3000);
+    // 확인은 그 커밋에만 통한다. 다른 커밋을 고르면 처음부터 두 번 눌러야 한다
+    const ask = what + " " + sha;
+    if (what !== "branch" && sure !== ask) return setSaid(""), setSure(ask), void setTimeout(() => setSure((now) => (now === ask ? "" : now)), 3000);
     setSure("");
     setNaming(undefined);
     void invoke<string>("repo_act", { path: cwd, act: what, sha, name: name || null }).then(
@@ -61,7 +63,7 @@ export default function GitGraph({ cwd, onDone }: { cwd: string; onDone?: () => 
   const here = labels.some((l) => l.kind === "head");
   const attached = /(^|, )HEAD -> /.test(chosen?.[4] ?? "");
   const branch = labels.find((l) => l.kind === "branch")?.name;
-  const again = (what: string, label: string) => (sure === what ? tr`한 번 더 누르면 한다` : label);
+  const again = (what: string, label: string) => (sure === what + " " + picked ? tr`한 번 더 누르면 한다` : label);
   return (
     <div className={"gg" + (picked ? " split" : "")}>
       <div className="gg-list">
@@ -99,7 +101,7 @@ export default function GitGraph({ cwd, onDone }: { cwd: string; onDone?: () => 
           </div>
           <div className="gg-acts">
             {!attached && (!here || branch) && (
-              <button type="button" tabIndex={-1} className={sure === "go" ? "go" : ""} title={tr`이 커밋에 내 브랜치가 있으면 그 브랜치로, 없으면 커밋으로 옮긴다`} onClick={() => act("go", chosen[0], branch)}>
+              <button type="button" tabIndex={-1} className={sure === "go " + picked ? "go" : ""} title={tr`이 커밋에 내 브랜치가 있으면 그 브랜치로, 없으면 커밋으로 옮긴다`} onClick={() => act("go", chosen[0], branch)}>
                 {again("go", tr`이 커밋으로 옮기기`)}
               </button>
             )}
@@ -125,11 +127,11 @@ export default function GitGraph({ cwd, onDone }: { cwd: string; onDone?: () => 
               />
             )}
             {!here && (
-              <button type="button" tabIndex={-1} className={sure === "pick" ? "go" : ""} title="git cherry-pick" onClick={() => act("pick", chosen[0])}>
+              <button type="button" tabIndex={-1} className={sure === "pick " + picked ? "go" : ""} title="git cherry-pick" onClick={() => act("pick", chosen[0])}>
                 {again("pick", tr`지금 브랜치에 가져오기`)}
               </button>
             )}
-            <button type="button" tabIndex={-1} className={sure === "revert" ? "go" : ""} title="git revert" onClick={() => act("revert", chosen[0])}>
+            <button type="button" tabIndex={-1} className={sure === "revert " + picked ? "go" : ""} title="git revert" onClick={() => act("revert", chosen[0])}>
               {again("revert", tr`되돌리는 커밋 만들기`)}
             </button>
             {said && <small>{said}</small>}

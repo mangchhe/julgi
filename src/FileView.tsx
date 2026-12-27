@@ -252,10 +252,10 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
     setPath(root + "/" + file);
   };
   /** 보던 파일을 휴지통으로. 한 번은 묻고 3초 안에 한 번 더 누르면 보낸다 */
-  const trashAt = useRef(0);
+  const trashAt = useRef({ rel: "", until: 0 }); // 물어본 파일과 그 물음이 통하는 때까지. 다른 파일에는 통하지 않는다
   const trash = () => {
-    if (Date.now() > trashAt.current) return (trashAt.current = Date.now() + 3000), setNote(tr`한 번 더 누르면 휴지통으로 보낸다. Finder의 휴지통에서 되찾을 수 있다`);
-    trashAt.current = 0;
+    if (trashAt.current.rel !== rel || Date.now() > trashAt.current.until) return (trashAt.current = { rel, until: Date.now() + 3000 }), setNote(tr`한 번 더 누르면 휴지통으로 보낸다. Finder의 휴지통에서 되찾을 수 있다`);
+    trashAt.current = { rel: "", until: 0 };
     void invoke("file_trash", { root, rel }).then(
       () => {
         setFiles((old) => old.filter((f) => f !== rel));
