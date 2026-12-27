@@ -808,7 +808,7 @@ function show(next, key, fromHistory) {
   }
   $("throw").hidden = $("veil").hidden = !sheet; $("diff").hidden = true;
   // 세션 탭에서 프로젝트를 골라 두었으면 새 일도 그 프로젝트에서 시작한다
-  if (sheet) { const f = view === "all" && project() && state.folders.find((x) => x.repo === project()); if (f) where = f.cwd; paintPlaces(); setTimeout(() => $("throw-text").focus(), 260); return; }
+  if (sheet) { const f = view === "all" && project() && state.folders.find((x) => x.repo === project()); if (f) where = f.cwd; paintPlaces(); /* 고른 폴더가 줄 밖에 있으면 보이는 데로 데려온다 */ requestAnimationFrame(() => { const on = $("places").querySelector(".on"); if (on) $("places").scrollLeft = on.offsetLeft - ($("places").clientWidth - on.offsetWidth) / 2; }); setTimeout(() => $("throw-text").focus(), 260); return; }
   for (const id of [...TABS, "one"]) $(id).hidden = view !== id;
   $("back").hidden = view !== "one"; $("tabs").hidden = $("new").hidden = view === "one";
   $("top").classList.toggle("small", view === "one");
