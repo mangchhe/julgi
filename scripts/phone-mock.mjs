@@ -33,7 +33,7 @@ const state = (empty) => {
 };
 const turns = (n) => Array.from({ length: n }, (_, i) => ({ said: i % 2 ? "테스트도 추가해 줘" : "쿠폰 두 개 겹칠 때 재현해봐", text: i === n - 1 ? LONG : `${i + 1}번째 답입니다. 재현했고 원인을 좁혔습니다.`, at: Date.now() - (n - i) * 9 * min }));
 
-let polls = 0, terms = 0;
+let polls = 0, terms = 0, starts = 0, started = false;
 const handle = (req, res) => {
   const url = new URL(req.url, "http://x");
   const empty = (req.headers.referer || "").includes("empty");
@@ -55,6 +55,7 @@ const handle = (req, res) => {
     diff: 'show("one", "a"); openDiff(state.sessions[0]); setTimeout(() => document.querySelector("#diff-body summary").click(), 1000);',
     diffside: 'show("one", "a"); openDiff(state.sessions[0]); setTimeout(() => { document.querySelector("#diff-body summary").click(); setTimeout(() => (document.querySelector("#diff-body pre").scrollLeft = 999), 500); }, 1000);',
     asleep: 'show("one", "a"); const get = window.fetch; window.fetch = async (u, o) => { const r = await get(u, String(u).startsWith("/api/state") ? { ...o, headers: {} } : o); if (!String(u).startsWith("/api/state")) return r; const j = await r.json(); const a = j.sessions.shift(); j.sleeping.unshift({ id: a.id, name: a.name, repo: a.repo, at: Date.now() }); return new Response(JSON.stringify(j)); };',
+    termoff: 'show("one", "a"); state.sessions[0].on = false; startLive(state.sessions[0]); paint();',
     toast: 'toast("쿠폰 중복 환불 수정: 내 차례", "a");',
   };
   if (url.pathname === "/" && opens[url.searchParams.get("open")]) {
@@ -68,6 +69,10 @@ const handle = (req, res) => {
   // 터미널 보기: 실제 서버처럼 xterm을 내주고, 화면 글을 한 번 흘려보낸 뒤 연결을 열어 둔다
   const lib = { "/xterm.js": ["@xterm/xterm/lib/xterm.js", "text/javascript"], "/unicode11.js": ["@xterm/addon-unicode11/lib/addon-unicode11.js", "text/javascript"], "/xterm.css": ["@xterm/xterm/css/xterm.css", "text/css"] }[url.pathname];
   if (lib) { res.writeHead(200, { "Content-Type": lib[1] }); return res.end(readFileSync(fileURLToPath(new URL("../node_modules/" + lib[0], import.meta.url)))); }
+  // ?off: 첫 세션의 터미널은 아직 안 켜져 있다. 켜 달라고 하면 2초 뒤에 켜진다
+  if (url.pathname === "/api/start") { starts += 1; setTimeout(() => (started = true), 2000); return json({ ok: true }); }
+  if (url.pathname === "/api/starts") return json({ starts });
+  if (url.pathname === "/api/term" && (req.headers.referer || "").includes("off") && !started) { res.writeHead(404); return res.end('{"error":"no terminal"}'); }
   // ?reborn: 맥의 Julgi가 방금 다시 켜진 것처럼 처음 세 번은 터미널이 없다고 답한다
   if (url.pathname === "/api/term" && (req.headers.referer || "").includes("reborn") && ++terms <= 3) { res.writeHead(404); return res.end("{}"); }
   if (url.pathname === "/api/term") { res.writeHead(200, { "Content-Type": "application/octet-stream" }); /* ?long: 밀어 볼 수 있게 지난 줄 200개 */ if ((req.headers.referer || "").includes("long")) res.write(Array.from({ length: 200 }, (_, i) => `지난 줄 ${i + 1}\r\n`).join("")); return void res.write("\x1b[2m$ claude --resume 7f3c…\x1b[0m\r\n\r\n\x1b[1m>\x1b[0m 쿠폰 두 개 겹칠 때 재현해봐\r\n\r\n⏺ RefundCalculator.kt:88 에서 쿠폰별로 따로 반올림합니다.\r\n  \x1b[2m테스트 추가: RefundCalculatorTest.kt\x1b[0m\r\n\r\n⏺ \x1b[32mBash\x1b[0m(./gradlew test --tests RefundCalculatorTest)\r\n  ⎿ BUILD SUCCESSFUL in 12s\r\n\r\n\x1b[1m>\x1b[0m "); }
@@ -78,7 +83,9 @@ const handle = (req, res) => {
   if (url.pathname === "/api/state" && (req.headers.referer || "").includes("down")) { res.writeHead(503); return res.end(); }
   // ?newer: 세 번째 받기부터 맥이 새 빌드가 된 것으로 친다
   if (url.pathname === "/api/state") {
-    const body = JSON.stringify({ ...state(empty), page: (req.headers.referer || "").includes("newer") && ++polls > 2 ? "b" : "a" });
+    const now = state(empty);
+    if ((req.headers.referer || "").includes("off") && now.sessions[0]) now.sessions[0].on = started;
+    const body = JSON.stringify({ ...now, page: (req.headers.referer || "").includes("newer") && ++polls > 2 ? "b" : "a" });
     // 실제 서버처럼, 폰이 가진 것과 같으면 본문 없이 304로 답한다. 때를 적은 숫자는 부를 때마다 달라 빼고 견준다
     const tag = `"${createHash("md5").update(body.replace(/\d{13}/g, "")).digest("hex")}"`;
     if (req.headers["if-none-match"] === tag) { res.writeHead(304, { ETag: tag, "X-Age": "0" }); return res.end(); }

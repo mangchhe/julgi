@@ -635,6 +635,12 @@ fn serve(server: &Server, token: &str) {
                         extra(zipped(&request, state.to_string(), 200))
                     }
                 }
+                // 아직 안 켜진 터미널을 켠다. Julgi는 다시 켜면 탭만 되살리고 터미널은 볼 때 켠다. 맥이 폰에 보여 준 세션만
+                (Method::Post, "/api/start") => {
+                    let value: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+                    let ok = shown_session("key", &value["of"]).is_some() && APP.get().is_some_and(|app| app.emit("term-start", value["of"].as_str()).is_ok());
+                    json(format!("{{\"ok\":{ok}}}"), if ok { 200 } else { 404 })
+                }
                 // 폰에서 누른 키. 지금 폰이 보고 있는 터미널에만 넣는다
                 (Method::Post, "/api/keys") => {
                     let value: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
