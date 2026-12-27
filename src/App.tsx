@@ -205,6 +205,10 @@ export default function App() {
   const [prs, setPrs] = useState<Record<string, PrStatus>>({});
   // PR에 봐야 할 일이 생긴 세션: 터미널 키 → 까닭. 그 세션을 보면 풀린다
   const [prNews, setPrNews] = useState<Record<string, string>>({});
+  // PR 소식 표시도 앱을 다시 켜도 남는다. 남기지 않으면 보기 전에 다시 켠 소식(리뷰가 달림 따위)을 놓친다
+  const prNewsRead = useRef(false);
+  useEffect(() => void invoke<string | null>("data_read", { name: "pr-news.json" }).then((t) => t && setPrNews((old) => ({ ...(JSON.parse(t) as Record<string, string>), ...old })), () => {}).finally(() => (prNewsRead.current = true)), []);
+  useEffect(() => void (prNewsRead.current && invoke("data_write", { name: "pr-news.json", text: JSON.stringify(prNews) })), [prNews]);
   // 지난번에 본 PR 형편. 견줘서 새로 생긴 일만 알린다. Julgi를 다시 켜도 이어지게 파일에 둔다
   const prSeen = useRef<Record<string, PrStatus>>({});
   // 작업 페이지의 "새로 읽기": 주기를 기다리지 않고 PR과 리뷰 요청을 바로 다시 읽는다
