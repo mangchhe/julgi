@@ -314,6 +314,60 @@ fn body_json(request: &mut tiny_http::Request) -> serde_json::Value {
     serde_json::from_str(&body).unwrap_or_default()
 }
 
+/// 폰에서 고른 그림. ~/.julgi/uploads 에 두고 그 경로를 돌려준다. 답에 경로를 붙이면 Claude Code가 그림을 읽는다
+fn upload(request: &mut tiny_http::Request, url: &str) -> Response<std::io::Cursor<Vec<u8>>> {
+    let ext = match param(url, "ext").unwrap_or("") {
+        e @ ("png" | "jpg" | "gif" | "webp") => e,
+        _ => "",
+    };
+    let mut bytes = Vec::new();
+    let _ = request.as_reader().take(15_000_001).read_to_end(&mut bytes);
+    let dir = root().join("uploads");
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let path = dir.join(format!("phone-{stamp}.{ext}"));
+    if ext.is_empty() || bytes.is_empty() || bytes.len() > 15_000_000 || fs::create_dir_all(&dir).and_then(|_| fs::write(&path, &bytes)).is_err() {
+        json("{\"error\":\"upload\"}".into(), 400)
+    } else {
+        json(serde_json::json!({ "path": path.to_string_lossy() }).to_string(), 200)
+    }
+}
+
+/// 폰이 답을 못 받아 같은 말을 다시 보냈는지 가린다. 처음 보는 번호면 true. 번호가 없으면 늘 처음으로 친다. 최근 32개만 기억한다
+/// done이 false면 그 번호를 잊는다(맥에 넘기지 못했으니 다시 보내면 받아야 한다)
+fn first_time(id: &str, done: bool) -> bool {
+    static SEEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    let Ok(mut seen) = SEEN.lock() else { return true };
+    if id.is_empty() {
+        return true;
+    }
+    if !done {
+        seen.retain(|s| s != id);
+        return true;
+    }
+    if seen.iter().any(|s| s == id) {
+        return false;
+    }
+    if seen.len() >= 32 {
+        seen.remove(0);
+    }
+    seen.push(id.to_owned());
+    true
+}
+
+#[cfg(test)]
+mod once_tests {
+    #[test]
+    fn a_resent_message_is_taken_once_unless_it_failed() {
+        assert!(super::first_time("t-a", true));
+        assert!(!super::first_time("t-a", true));
+        // 넘기지 못한 것은 잊어서 다시 받는다
+        super::first_time("t-a", false);
+        assert!(super::first_time("t-a", true));
+        // 번호가 없는 옛 화면의 말은 늘 받는다
+        assert!(super::first_time("", true) && super::first_time("", true));
+    }
+}
+
 fn serve(server: &Server, token: &str) {
     for mut request in server.incoming_requests() {
         let url = request.url().to_owned();
@@ -412,6 +466,14 @@ fn serve(server: &Server, token: &str) {
             let _ = request.respond(out);
             continue;
         }
+        // 그림은 크고 폰의 망은 느리다. 받는 동안 다른 요청이 기다리지 않게 따로 돌린다
+        if *request.method() == Method::Post && path == "/api/upload" {
+            std::thread::spawn(move || {
+                let reply = upload(&mut request, &url);
+                let _ = request.respond(reply);
+            });
+            continue;
+        }
         let reply = match (request.method(), path) {
             (Method::Get, "/api/state") => {
                 // 폰에 집 맥, 회사 맥처럼 여럿을 걸어 두면 화면만으로는 어느 맥인지 모른다. 맥 이름을 같이 준다
@@ -469,23 +531,6 @@ fn serve(server: &Server, token: &str) {
                 let ok = !items.is_empty() && ask("seen", "replies", &serde_json::Value::from(items).to_string());
                 json(format!("{{\"ok\":{ok}}}"), if ok { 200 } else { 404 })
             }
-            // 폰에서 고른 그림. ~/.julgi/uploads 에 두고 그 경로를 돌려준다. 답에 경로를 붙이면 Claude Code가 그림을 읽는다
-            (Method::Post, "/api/upload") => {
-                let ext = match param(&url, "ext").unwrap_or("") {
-                    e @ ("png" | "jpg" | "gif" | "webp") => e,
-                    _ => "",
-                };
-                let mut bytes = Vec::new();
-                let _ = request.as_reader().take(15_000_001).read_to_end(&mut bytes);
-                let dir = root().join("uploads");
-                let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
-                let path = dir.join(format!("phone-{stamp}.{ext}"));
-                if ext.is_empty() || bytes.is_empty() || bytes.len() > 15_000_000 || fs::create_dir_all(&dir).and_then(|_| fs::write(&path, &bytes)).is_err() {
-                    json("{\"error\":\"upload\"}".into(), 400)
-                } else {
-                    json(serde_json::json!({ "path": path.to_string_lossy() }).to_string(), 200)
-                }
-            }
             (Method::Post, "/api/answer") | (Method::Post, "/api/new") => {
                 let mut body = String::new();
                 let _ = request.as_reader().take(40_000).read_to_string(&mut body);
@@ -494,8 +539,16 @@ fn serve(server: &Server, token: &str) {
                 let text = value.get("text").and_then(|v| v.as_str()).unwrap_or("").trim();
                 if target.is_empty() || text.is_empty() {
                     json("{\"error\":\"empty\"}".into(), 400)
+                } else if path == "/api/answer" && shown_session("key", &value["target"]).is_none() {
+                    // 그새 닫힌 세션이다. 받았다고 하면 폰이 쓴 글을 지운다
+                    json("{\"error\":\"gone\"}".into(), 409)
+                } else if !first_time(value["id"].as_str().unwrap_or(""), true) {
+                    json("{\"ok\":true}".into(), 200)
                 } else {
                     let ok = ask(if path == "/api/answer" { "answer" } else { "throw" }, target, text);
+                    if !ok {
+                        first_time(value["id"].as_str().unwrap_or(""), false);
+                    }
                     json(format!("{{\"ok\":{ok}}}"), if ok { 200 } else { 500 })
                 }
             }

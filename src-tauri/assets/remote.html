@@ -130,7 +130,7 @@ h2.mine { color: var(--wait); }
 .plus svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 
 /* 세션 하나: 마지막 답과 답 쓰는 칸 */
-#one { padding-bottom: 0; min-height: calc(100dvh - 60px); display: flex; flex-direction: column; }
+#one { padding-bottom: 0; min-height: calc(100dvh - 60px - max(var(--sp), env(safe-area-inset-top, 0px))); display: flex; flex-direction: column; }
 .status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding: 0 2px 12px; min-width: 0; }
 .status > span:not(.pill) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bubble { background: var(--surface); border-radius: 18px 18px 18px 6px; box-shadow: var(--shadow); padding: 15px 17px; overflow-wrap: anywhere; font-size: 15.5px; line-height: 1.58; }
@@ -172,7 +172,7 @@ h2.mine { color: var(--wait); }
 .grow { flex: 1; min-height: 14px; }
 .status .live { margin-left: auto; flex: none; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 700; color: var(--accent); }
 .status span:last-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-#one.live { height: calc(100dvh - 60px); min-height: 0; }
+#one.live { height: calc(100dvh - 60px - max(var(--sp), env(safe-area-inset-top, 0px))); min-height: 0; }
 #one.live .bubble, #one.live .steps, #one.live .grow, #one.live .quick, #one:not(.live) #one-term, #one:not(.live) #keys { display: none; }
 #one-term { flex: 1; min-height: 0; margin: 0 -18px; padding: 6px 6px 0; overflow: hidden; touch-action: none; position: relative; }
 #one-term .halt { position: absolute; inset: auto 12px 12px; display: flex; align-items: center; gap: 10px; background: var(--surface); color: var(--ink); border-radius: 14px; box-shadow: var(--shadow); padding: 11px 14px; font-size: 14px; z-index: 3; }
@@ -440,7 +440,9 @@ const metaOf = (s, bare) => [bare ? "" : s.repo, s.since || s.said ? ago(s.since
 const pill = (s) => (kindOf(s) ? el("span", "pill " + kindOf(s), s.state === "ask" ? T("확인이 필요함") : s.label || T("열려 있음")) : s.state === "wait" ? el("span", "pill", T("답함")) : document.createTextNode(""));
 /** 고르기(권한 묻기 따위)를 단추로. 누를 때 본 고르기를 함께 보내서, 그새 물음이 바뀌었으면 맥이 받지 않는다 */
 const choiceSig = (s) => (s.choices || []).map((c) => c.label).join("|");
-const choose = (s, c) => api("/api/press", { pty: s.pty, key: String(c.n), sig: choiceSig(s) }).then(() => toast(T("골랐다: {0}", c.label.slice(0, 24))), (code) => toast(code === 409 ? T("물음이 바뀌었다. 다시 본다") : T("보내지 못했다"))).finally(pull);
+// 보내는 중에는 또 누르지 못한다. 두 번 눌리면 다음 물음까지 답해 버린다
+let choosing = false;
+const choose = (s, c) => choosing || ((choosing = true), api("/api/press", { pty: s.pty, key: String(c.n), sig: choiceSig(s) }).then(() => toast(T("골랐다: {0}", c.label.slice(0, 24))), (code) => toast(code === 409 ? T("물음이 바뀌었다. 다시 본다") : T("보내지 못했다"))).finally(() => { choosing = false; pull(); }));
 const optsOf = (s, cls) => {
   const box = el("div", cls);
   for (const c of s.choices || []) {
@@ -567,6 +569,9 @@ async function startLive(s) {
   const cell = term._core._renderService.dimensions.css.cell;
   const cols = Math.max(20, Math.floor((box.clientWidth - 12) / cell.width)), rows = Math.max(5, Math.floor((box.clientHeight - 6) / cell.height));
   term.resize(cols, rows);
+  // 화면이 돌거나 자판이 올라와 칸 수가 달라지면 다시 붙는다(아래 resize에서 본다)
+  me.fit = () => Math.max(20, Math.floor((box.clientWidth - 12) / cell.width)) + "x" + Math.max(5, Math.floor((box.clientHeight - 6) / cell.height));
+  me.size = cols + "x" + rows;
   term.parser.registerOscHandler(7777, (what) => { if (what !== "ok") me.why = what; return true; });
   // 손가락으로 지난 화면을 올려 본다. xterm이 터치를 먼저 가져가 막을 수 있어 잡는 단계(capture)에서 받는다.
   // 손을 떼도 밀던 속도로 조금 더 미끄러진다. 아래가 아니면 맨 아래로 가는 단추를 띄운다
@@ -602,7 +607,10 @@ async function startLive(s) {
       const r = await fetch(`/api/term?pty=${me.pty}&cols=${cols}&rows=${rows}`, { headers: { "x-julgi-token": token }, signal: me.ctl.signal });
       if (!r.ok) { me.why = "gone"; break; }
       term.reset(); box.querySelector(".halt")?.remove();
-      for (const reader = r.body.getReader(); ; ) { const { done, value } = await reader.read(); if (done) break; term.write(value); }
+      // 맥은 5초마다 뭔가를 보낸다. 12초 동안 아무것도 안 오면 망이 말없이 끊긴 것이니 끊고 다시 붙는다
+      let quiet = 0;
+      const arm = () => { clearTimeout(quiet); quiet = setTimeout(() => me.ctl.abort(), 12000); };
+      try { arm(); for (const reader = r.body.getReader(); ; ) { const { done, value } = await reader.read(); if (done) break; arm(); term.write(value); } } finally { clearTimeout(quiet); }
       await new Promise((r) => term.write("", r));
     } catch (e) { /* 끊기면 아래에서 다시 붙는다 */ }
     if (live === me && !me.why) await sleep(1000);
@@ -611,14 +619,18 @@ async function startLive(s) {
 }
 $("keys").append(...KEYS.map(([name, data]) => { const b = el("button", "", name); b.type = "button"; b.addEventListener("click", () => live && api("/api/keys", { pty: live.pty, data }).catch(() => {})); return b; }));
 // 폰을 덮거나 다른 앱으로 가면 터미널을 놓아 맥 크기로 돌려주고, 돌아오면 다시 붙는다
+let refit = 0;
+(window.visualViewport || window).addEventListener("resize", () => { clearTimeout(refit); refit = setTimeout(() => { const s = live && live.fit && state && state.sessions.find((x) => x.key === live.key); if (s && live.fit() !== live.size) startLive(s); }, 400); });
 document.addEventListener("visibilitychange", () => { const s = live && state && state.sessions.find((x) => x.key === live.key); if (document.hidden) { if (live) { live.away = true; live.why = "away"; live.ctl && live.ctl.abort(); } } else if (live && live.away && s) startLive(s); });
 
 const TOOL = { Read: "읽음", Bash: "실행", Edit: "고침", NotebookEdit: "고침", Write: "씀", Grep: "찾음", Glob: "찾음", Agent: "맡김", Task: "맡김", WebFetch: "웹", WebSearch: "웹" };
 /** 이번 차례: 내 말 → 세션이 한 일(일하는 동안 1초마다 다시 읽어 아래로 쌓는다) → 답. 일이 끝나면 한 일은 접는다 */
+let stepping = false;
 function loadSteps(s) {
   const box = $("one-steps"), stamp = `${s.key}|${s.state}|${s.since}`;
-  if (!s.id || (!busy(s) && !sentTo(s) && box.dataset.stamp === stamp)) return;
-  api("/api/steps?id=" + encodeURIComponent(s.id)).then(({ steps }) => {
+  if (!s.id || stepping || (!busy(s) && !sentTo(s) && box.dataset.stamp === stamp)) return;
+  stepping = true;
+  api("/api/steps?id=" + encodeURIComponent(s.id)).finally(() => (stepping = false)).then(({ steps }) => {
     if (picked !== s.key) return;
     const fresh = box.dataset.stamp !== stamp;
     box.dataset.stamp = stamp;
@@ -730,7 +742,7 @@ function show(next, key, fromHistory) {
     const hash = sheet ? "#new" : view === "one" ? "#s=" + encodeURIComponent(picked) : view === "home" ? "" : "#" + view;
     const url = location.pathname + location.search + hash;
     // 탭 사이는 기록을 쌓지 않는다. 세션 하나와 새 일만 뒤로 가기로 닫힌다
-    if (sheet || view === "one") history.pushState(null, "", url); else history.replaceState(null, "", url);
+    if (sheet || view === "one") history.pushState("julgi", "", url); else history.replaceState(null, "", url);
   }
   $("throw").hidden = $("veil").hidden = !sheet; $("diff").hidden = true;
   // 세션 탭에서 프로젝트를 골라 두었으면 새 일도 그 프로젝트에서 시작한다
@@ -1123,15 +1135,18 @@ const pullOnce = () => api("/api/state").then((s) => {
   paint();
 }, (code) => { if (code === 401) { $("banner").dataset.auth = "1"; $("banner").hidden = false; $("conn").classList.add("off"); $("banner").textContent = T("토큰이 맞지 않는다. 맥의 Julgi 설정(⌘,)에 나온 주소로 다시 연다."); } else paint(); });
 
+/** 보내는 말마다 붙이는 번호. 답을 못 받아 같은 말을 다시 보내면 같은 번호를 써서, 맥이 이미 받았으면 두 번 넣지 않는다 */
+let onceFor = "", onceId = "";
+const once = (...what) => { const k = what.join("\n"); if (!k) return (onceFor = ""); if (onceFor !== k) { onceFor = k; onceId = Date.now().toString(36) + Math.random().toString(36).slice(2, 10); } return onceId; };
 const grow = (t) => { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; };
 function send(text) {
   if (!text || !picked || $("answer").dataset.busy) return;
   $("answer").dataset.busy = "1"; $("answer-send").disabled = true;
   const key = picked;
   if (live) live.up = 0; // 말을 보내면 세션이 맨 아래로 내려간다
-  api("/api/answer", { target: key, text }).then(() => { store.set("draft:" + key, ""); $("answer-text").value = ""; grow($("answer-text")); sent = { key, text, at: Date.now(), since: (state && state.sessions.find((x) => x.key === key) || {}).since }; shownFor = ""; const s = state && state.sessions.find((x) => x.key === key); if (s) { loadReply(s); paintTurn(s, "", [], true); } pull(); }, () => { toast(T("보내지 못했다")); $("answer-send").disabled = !$("answer-text").value.trim(); }).finally(() => delete $("answer").dataset.busy);
+  api("/api/answer", { target: key, text, id: once("answer", key, text) }).then(() => { once(); store.set("draft:" + key, ""); if (picked === key && $("answer-text").value.trim() === text) { $("answer-text").value = ""; grow($("answer-text")); } sent = { key, text, at: Date.now(), since: (state && state.sessions.find((x) => x.key === key) || {}).since }; shownFor = ""; const s = state && state.sessions.find((x) => x.key === key); if (s) { loadReply(s); paintTurn(s, "", [], true); } pull(); }, () => { toast(T("보내지 못했다")); $("answer-send").disabled = !$("answer-text").value.trim(); }).finally(() => delete $("answer").dataset.busy);
 }
-$("answer-text").addEventListener("input", (e) => { grow(e.target); $("answer-send").disabled = !e.target.value.trim(); });
+$("answer-text").addEventListener("input", (e) => { if (picked) store.set("draft:" + picked, e.target.value); grow(e.target); $("answer-send").disabled = !e.target.value.trim(); });
 $("answer").addEventListener("submit", (e) => { e.preventDefault(); send($("answer-text").value.trim()); });
 $("throw-text").value = store.get("draft-new");
 $("throw-text").addEventListener("input", (e) => { store.set("draft-new", e.target.value); $("throw-send").disabled = !e.target.value.trim() || !where; });
@@ -1140,11 +1155,13 @@ $("throw").addEventListener("submit", (e) => {
   const text = $("throw-text").value.trim();
   if (!text || !where) return;
   $("throw-send").disabled = true; store.set("where", where);
-  api("/api/new", { target: where, text }).then(() => { $("throw-text").value = ""; store.set("draft-new", ""); toast(T("던졌다. 곧 세션이 열린다")); history.back(); }, () => { toast(T("던지지 못했다")); $("throw-send").disabled = false; });
+  api("/api/new", { target: where, text, id: once("new", where, text) }).then(() => { once(); $("throw-text").value = ""; store.set("draft-new", ""); toast(T("던졌다. 곧 세션이 열린다")); history.back(); }, () => { toast(T("던지지 못했다")); $("throw-send").disabled = false; });
 });
-$("back").addEventListener("click", () => history.back());
-$("throw-close").addEventListener("click", () => history.back());
-$("veil").addEventListener("click", () => ($("diff").hidden ? history.back() : closeDiff()));
+// 이 화면이 쌓은 기록이 있을 때만 뒤로 간다. 세션 주소로 바로 열었으면 갈 곳이 없으니 홈을 그 자리에 놓는다
+const goBack = () => { if (history.state === "julgi") return history.back(); history.replaceState(null, "", location.pathname + location.search); route(); };
+$("back").addEventListener("click", goBack);
+$("throw-close").addEventListener("click", goBack);
+$("veil").addEventListener("click", () => ($("diff").hidden ? goBack() : closeDiff()));
 $("diff-close").addEventListener("click", closeDiff);
 // 그림 붙이기: 폰에서 줄여 JPEG로 올리고, 맥에 놓인 경로를 답에 적는다. Claude Code는 경로를 보고 그림을 읽는다
 $("attach").addEventListener("click", () => $("attach-file").click());
