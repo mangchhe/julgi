@@ -891,12 +891,16 @@ function paintQuick(open) {
 }
 /** 세션이 고친 것을 파일별로 접어서 보여 준다 */
 /** pr: 세션이 올린 PR의 변경을 본다(GitHub·GitLab). 아니면 폴더에서 세션이 고친 것 */
+let diffTurn = 0;
 function openDiff(s, pr) {
   $("diff-title").textContent = pr ? "PR #" + s.pr.number : T("변경"); $("diff-close").textContent = T("닫기");
+  // 앞서 연 변경의 답이 늦게 와서 지금 보는 것을 덮지 않게, 마지막에 연 것의 답만 그린다
+  const turn = ++diffTurn;
   $("diff-body").replaceChildren(el("div", "meta", T("읽는 중")));
   $("diff").hidden = $("veil").hidden = false;
   // 변경은 크고, PR의 것은 맥이 GitHub에서 받아 오느라 몇 초 걸린다
   api((pr ? "/api/prdiff?key=" : "/api/diff?key=") + encodeURIComponent(s.key), undefined, 20000).then((c) => {
+    if (turn !== diffTurn) return;
     const files = c.diff.split(/^(?=diff --git )/m).filter((f) => f.startsWith("diff --git"));
     const rest = c.rest || [];
     const nodes = [el("div", "meta", [c.branch, T("파일 {0}", files.length + rest.length), c.cut ? T("길어서 앞부분만") : ""].filter(Boolean).join(" · "))];
@@ -929,7 +933,7 @@ function openDiff(s, pr) {
     }
     if (!files.length) nodes.push(el("div", "meta", T("바뀐 것이 없다")));
     $("diff-body").replaceChildren(...nodes);
-  }, () => $("diff-body").replaceChildren(el("div", "meta", T("변경을 읽지 못했다"))));
+  }, () => turn === diffTurn && $("diff-body").replaceChildren(el("div", "meta", T("변경을 읽지 못했다"))));
 }
 const closeDiff = () => { $("diff").hidden = true; $("veil").hidden = $("throw").hidden; };
 function paintPlaces() {
@@ -1389,7 +1393,13 @@ $("throw").addEventListener("submit", (e) => {
   const text = $("throw-text").value.trim();
   if (!text || !where) return;
   $("throw-send").disabled = true; $("throw-send").classList.add("going"); store.set("where", where);
-  api("/api/new", { target: where, text, id: once("new", where, text) }).finally(() => $("throw-send").classList.remove("going")).then(() => { once(); $("throw-text").value = ""; store.set("draft-new", ""); toast(T("던졌다. 곧 세션이 열린다")); history.back(); }, () => { toast(T("던지지 못했다")); $("throw-send").disabled = false; });
+  api("/api/new", { target: where, text, id: once("new", where, text) }).finally(() => $("throw-send").classList.remove("going")).then(() => {
+    once(); toast(T("던졌다. 곧 세션이 열린다"));
+    // 답이 오기 전에 판을 닫았거나 다음 일을 쓰기 시작했을 수 있다. 던진 글이 그대로일 때만 비우고, 판이 떠 있을 때만 닫는다
+    if ($("throw-text").value.trim() !== text) return void ($("throw-send").disabled = !$("throw-text").value.trim() || !where);
+    $("throw-text").value = ""; store.set("draft-new", "");
+    if (!$("throw").hidden) history.back();
+  }, () => { toast(T("던지지 못했다")); $("throw-send").disabled = false; });
 });
 // 이 화면이 쌓은 기록이 있을 때만 뒤로 간다. 세션 주소로 바로 열었으면 갈 곳이 없으니 홈을 그 자리에 놓는다
 const goBack = () => { if (history.state === "julgi") return history.back(); history.replaceState(null, "", location.pathname + location.search); route(); };
