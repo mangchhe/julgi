@@ -782,7 +782,7 @@ fn steps_of(tail: &str) -> Vec<(String, String)> {
                     let input = &part["input"];
                     let about = match input["file_path"].as_str() {
                         Some(path) => path.rsplit('/').next().unwrap_or(path).to_string(),
-                        None => ["description", "command", "pattern", "query", "url", "skill"].iter().find_map(|key| input[*key].as_str()).map(|text| short(text, 100)).unwrap_or_default(),
+                        None => ["description", "command", "pattern", "query", "url", "skill", "title", "subject", "prompt", "action", "text"].iter().find_map(|key| input[*key].as_str()).map(|text| short(text, 100)).unwrap_or_default(),
                     };
                     steps.push((name.to_string(), about));
                 }
