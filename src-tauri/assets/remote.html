@@ -170,7 +170,10 @@ h2.mine { color: var(--wait); }
 .bubble .asked > :last-child { margin-bottom: 0; }
 .bubble .asked::before { content: attr(data-label); display: block; font-size: 12px; font-weight: 800; color: var(--wait); margin-bottom: 3px; }
 .grow { flex: 1; min-height: 14px; }
-.status .live { margin-left: auto; flex: none; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 700; color: var(--accent); }
+/* 둘째 줄: 왼쪽에 요약/터미널, 오른쪽에 할 수 있는 일. 좁으면 다음 줄로 넘긴다 */
+.status .bar { flex: 0 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.status .seg { flex: none; margin: 0 auto 0 0; }
+.status .seg button { flex: none; min-height: 32px; padding: 0 16px; font-size: 13px; white-space: nowrap; }
 .status span:last-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 #one.live { height: calc(100dvh - 60px - max(var(--sp), env(safe-area-inset-top, 0px))); min-height: 0; }
 #one.live .bubble, #one.live .steps, #one.live .grow, #one.live .quick, #one:not(.live) #one-term, #one:not(.live) #keys { display: none; }
@@ -222,7 +225,7 @@ h2.mine { color: var(--wait); }
 .choices button:active, .need .opts button:active { background: var(--sunk); }
 .need .opts { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .need .opts button { padding: 9px 12px; font-size: 14px; }
-.status button.act { flex: none; font-size: 12.5px; font-weight: 700; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 4px 10px; }
+.status button.act { flex: none; min-height: 34px; font-size: 13px; font-weight: 700; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 0 13px; }
 .status button.act.stop { color: var(--wait); background: var(--wait-soft); }
 .status button.act.armed { color: var(--on-accent); background: var(--wait); }
 .attach { flex: none; width: 34px; height: 38px; margin-left: -9px; color: var(--muted); display: grid; place-items: center; }
@@ -1043,9 +1046,13 @@ function paint() {
     const sig = JSON.stringify(s ? [s.key, s.state, s.label, s.since, s.changed, s.model, s.repo, !!live, armed > Date.now(), Math.floor(Date.now() / 60000)] : null);
     if ($("one-status").dataset.sig !== sig) {
       $("one-status").dataset.sig = sig;
-      const flip = s && s.pty != null ? el("button", "live", live ? T("요약") : T("터미널")) : null;
-      // 고른 보기(요약/터미널)를 기억해 다음에 여는 세션도 그 보기로 연다
-      if (flip) { flip.type = "button"; flip.addEventListener("click", () => { try { localStorage.setItem("julgi-live", live ? "" : "1"); } catch (e) {} live ? stopLive() : startLive(s); paint(); }); }
+      // 요약과 터미널을 나란히 두고 지금 보는 쪽을 밝힌다. 고른 보기를 기억해 다음에 여는 세션도 그 보기로 연다
+      const flip = s && s.pty != null ? el("div", "seg") : null;
+      if (flip) for (const [name, on] of [[T("요약"), !live], [T("터미널"), !!live]]) {
+        const b = el("button", on ? "on" : "", name); b.type = "button"; b.setAttribute("aria-pressed", String(on));
+        b.addEventListener("click", () => { if (on) return; try { localStorage.setItem("julgi-live", live ? "" : "1"); } catch (e) {} live ? stopLive() : startLive(s); paint(); });
+        flip.append(b);
+      }
       const acts = [];
       if (s && busy(s) && s.pty != null) {
         const stop = el("button", "act stop" + (armed > Date.now() ? " armed" : ""), armed > Date.now() ? T("한 번 더 누르면 멈춘다") : T("멈추기")); stop.type = "button";
@@ -1059,7 +1066,8 @@ function paint() {
       if (s && s.changed) { const d = el("button", "act", T("변경 보기")); d.type = "button"; d.addEventListener("click", () => openDiff(s)); acts.push(d); }
       if (s && s.pr) { const p = el("button", "act", "PR #" + s.pr.number); p.type = "button"; p.addEventListener("click", () => openDiff(s, true)); acts.push(p); }
       // 단추가 많으면 다음 줄로 넘긴다. 한 줄에 우겨 넣으면 맨 끝의 터미널 단추가 화면 밖으로 밀려 안 보인다
-      $("one-status").replaceChildren(...(s ? [pill(s), el("span", "", [metaOf(s), s.model].filter(Boolean).join(" · ")), ...(flip ? [flip] : []), ...acts] : [el("span", "", T("이 세션은 닫혔다"))]));
+      const bar = el("div", "bar"); bar.append(...(flip ? [flip] : []), ...acts);
+      $("one-status").replaceChildren(...(s ? [pill(s), el("span", "", [metaOf(s), s.model].filter(Boolean).join(" · ")), ...(bar.children.length ? [bar] : [])] : [el("span", "", T("이 세션은 닫혔다"))]));
     }
     paintHop();
     const csig = s ? choiceSig(s) : "";
