@@ -94,6 +94,8 @@ pub struct Changes {
     /// 갈라진 곳부터 지금 작업 폴더까지의 변경 (길면 자른다)
     diff: String,
     cut: bool,
+    /// 잘려서 diff에 들지 못한 파일들: "더한 줄\t뺀 줄\t경로" (git diff --numstat). 내용은 못 보여도 무엇이 더 바뀌었는지는 알린다
+    rest: Vec<String>,
 }
 
 /// 이 폴더의 세션이 무엇을 고쳤는지: 커밋하지 않은 것과, 기본 브랜치에서 갈라진 뒤 커밋한 것을 합쳐서
@@ -109,8 +111,25 @@ pub fn repo_changes(path: String) -> Option<Changes> {
     let full = git(&path, &["diff", &base]).unwrap_or_default();
     const MAX: usize = 120_000;
     let cut = full.len() > MAX;
-    let diff = if cut { full.chars().take(MAX).collect() } else { full };
-    Some(Changes { branch, files, commits, diff, cut })
+    let diff: String = if cut { full.chars().take(MAX).collect() } else { full };
+    let rest = if cut { left_out(&diff, &git(&path, &["diff", "--numstat", &base]).unwrap_or_default()) } else { Vec::new() };
+    Some(Changes { branch, files, commits, diff, cut, rest })
+}
+
+/// 잘린 diff에 들지 못한 파일의 numstat 줄들. 둘 다 같은 차례(경로순)로 나오니 앞에서부터 센다
+fn left_out(diff: &str, numstat: &str) -> Vec<String> {
+    let shown = diff.lines().filter(|l| l.starts_with("diff --git ")).count();
+    numstat.lines().skip(shown).map(str::to_owned).collect()
+}
+
+#[cfg(test)]
+mod cut_tests {
+    #[test]
+    fn files_past_the_cut_are_still_named() {
+        let diff = "diff --git a/a b/a\n@@\n+x\ndiff --git a/b b/b\n@@\n+y";
+        assert_eq!(super::left_out(diff, "1\t0\ta\n1\t0\tb\n9\t2\tc\n-\t-\td.png"), ["9\t2\tc", "-\t-\td.png"]);
+        assert!(super::left_out(diff, "1\t0\ta\n1\t0\tb").is_empty());
+    }
 }
 
 /// 낱말들이 이 레포의 코드에 아직 있는가. 브레인 노트가 가리키는 이름이 사라졌는지 보는 데 쓴다

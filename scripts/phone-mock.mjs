@@ -52,6 +52,6 @@ http.createServer((req, res) => {
   if (url.pathname === "/api/steps") return json({ steps: [["me", "알림 종류를 표로 정리해 줘"], ["Read", "src/notify/spec.md"], ["Grep", "NotificationType"], ["Read", "docs/notify.md"], ["say", "표로 옮기는 중입니다"], ["Edit", "docs/notify.md"], ["Bash", "npm test -- notify"]] });
   if (url.pathname === "/api/turns") return json({ turns: turns(6) });
   if (url.pathname === "/api/digest") return json({ turns: turns(5).map((t, i) => ({ ...t, id: "id-a", key: "a", name: "쿠폰 중복 환불 수정", repo: i % 2 ? "acme-api" : "acme-admin" })) });
-  if (url.pathname === "/api/diff" || url.pathname === "/api/prdiff") return json({ diff: "diff --git a/src/Refund.kt b/src/Refund.kt\n--- a/src/Refund.kt\n+++ b/src/Refund.kt\n@@ -86,5 +86,5 @@\n fun total(coupons: List<Coupon>): BigDecimal {\n-    return coupons.sumOf { it.amount.setScale(0, HALF_UP) }\n+    val total = coupons.sumOf { it.amount }\n+    return total.setScale(0, HALF_UP)\n }\n" });
+  if (url.pathname === "/api/diff" || url.pathname === "/api/prdiff") return json({ cut: true, rest: ["83\t0\tdocs/research-journal.md", "-\t-\tassets/chart.png"], diff: "diff --git a/src/Refund.kt b/src/Refund.kt\n--- a/src/Refund.kt\n+++ b/src/Refund.kt\n@@ -86,5 +86,5 @@\n fun total(coupons: List<Coupon>): BigDecimal {\n-    return coupons.sumOf { it.amount.setScale(0, HALF_UP) }\n+    val total = coupons.sumOf { it.amount }\n+    return total.setScale(0, HALF_UP)\n }\n" });
   json({});
 }).listen(port, () => console.log(`http://localhost:${port}/?t=x`));

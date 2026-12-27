@@ -307,8 +307,10 @@ h2.mine { color: var(--wait); }
 .seg button { flex: 1; min-height: 38px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--muted); }
 .seg button.on { background: var(--surface); color: var(--ink); font-weight: 700; box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
 #diff-body details { border-top: 1px solid var(--line); }
-#diff-body summary { display: flex; gap: 8px; padding: 10px 2px; font: 600 13px ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
-#diff-body summary > span:first-child { flex: 1; min-width: 0; text-align: left; } #diff-body summary > span:last-child { flex: none; }
+#diff-body summary, #diff-body .rest { display: flex; gap: 8px; padding: 10px 2px; font: 600 13px ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
+#diff-body summary > span:first-child, #diff-body .rest > span:first-child { flex: 1; min-width: 0; text-align: left; } #diff-body summary > span:last-child, #diff-body .rest > span:last-child { flex: none; }
+#diff-body .rest { border-top: 1px solid var(--line); color: var(--muted); }
+#diff-body details + .meta { border-top: 1px solid var(--line); padding-top: 10px; margin-bottom: 4px; }
 #diff-body .add { color: var(--ok, #2f9e44); } #diff-body .del { color: var(--wait); }
 #diff-body pre { margin: 0 -18px 10px; padding: 8px 18px; background: var(--sunk); font: 11.5px/1.45 ui-monospace, "SF Mono", Menlo, monospace; overflow-x: auto; white-space: pre; }
 #diff-body pre i { display: block; font-style: normal; }
@@ -417,7 +419,7 @@ const EN = {
   "일하는 중이다. 답이 오면 여기에 뜬다.": "Working. The reply will appear here.",
   "지금 화면": "On screen now", "SQL 장부": "SQL ledger", "{0} · 운영 미적용 {1}건": "{0} · {1} not on production", " (배포 전 {0})": " ({0} before deploy)", " · 확인 전 {0}": " · {0} to confirm", "웹에서 열기": "Open on the web", "맨 아래로": "Jump to bottom", "터미널": "Terminal", "요약": "Summary", "다시 보기": "Resume", "터미널을 여는 중": "Opening the terminal",
   "맥에서 쓰는 중이라 멈췄다.": "Paused: in use on the Mac.", "이 터미널은 끝났다.": "This terminal has ended.", "터미널을 열지 못했다.": "Could not open the terminal.",
-  "진행 과정 {0}": "Steps {0}", "골랐다: {0}": "Chose: {0}", "물음이 바뀌었다. 다시 본다": "The question changed. Refreshing", "멈추기": "Stop", "한 번 더 누르면 멈춘다": "Tap again to stop", "멈추라고 했다": "Told it to stop", "변경 보기": "Changes", "변경": "Changes", "파일 {0}": "{0} files", "길어서 앞부분만": "truncated", "… {0}줄 더": "… {0} more lines", "바뀐 것이 없다": "No changes", "변경을 읽지 못했다": "Could not read the changes", "잠든 세션": "Sleeping", "깨우기": "Wake", "깨우는 중. 열리면 바로 보여 준다": "Waking it. It opens here when ready", "깨우지 못했다": "Could not wake it", "모델: Opus": "Model: Opus", "모델: Sonnet": "Model: Sonnet", "모드 바꾸기": "Switch mode", "모드를 바꿨다": "Mode switched", "접기": "Less", "더 ⋯": "More ⋯", "그림을 올리는 중": "Uploading the picture", "그림: {0}": "Picture: {0}", "그림을 붙였다": "Picture attached", "그림을 올리지 못했다": "Could not upload the picture", "진행 중 · {0}": "Working · {0}", "보냈다. 시작을 기다리는 중": "Sent. Waiting for it to start", "생각하는 중": "Thinking", "읽음": "Read", "실행": "Run", "고침": "Edit", "씀": "Write", "찾음": "Search", "맡김": "Agent", "웹": "Web",
+  "진행 과정 {0}": "Steps {0}", "골랐다: {0}": "Chose: {0}", "물음이 바뀌었다. 다시 본다": "The question changed. Refreshing", "멈추기": "Stop", "한 번 더 누르면 멈춘다": "Tap again to stop", "멈추라고 했다": "Told it to stop", "변경 보기": "Changes", "변경": "Changes", "파일 {0}": "{0} files", "아래 {0}개는 내용이 길어 맥에서 본다": "The {0} below are too long to show here; see them on the Mac", "길어서 앞부분만": "truncated", "… {0}줄 더": "… {0} more lines", "바뀐 것이 없다": "No changes", "변경을 읽지 못했다": "Could not read the changes", "잠든 세션": "Sleeping", "깨우기": "Wake", "깨우는 중. 열리면 바로 보여 준다": "Waking it. It opens here when ready", "깨우지 못했다": "Could not wake it", "모델: Opus": "Model: Opus", "모델: Sonnet": "Model: Sonnet", "모드 바꾸기": "Switch mode", "모드를 바꿨다": "Mode switched", "접기": "Less", "더 ⋯": "More ⋯", "그림을 올리는 중": "Uploading the picture", "그림: {0}": "Picture: {0}", "그림을 붙였다": "Picture attached", "그림을 올리지 못했다": "Could not upload the picture", "진행 중 · {0}": "Working · {0}", "보냈다. 시작을 기다리는 중": "Sent. Waiting for it to start", "생각하는 중": "Thinking", "읽음": "Read", "실행": "Run", "고침": "Edit", "씀": "Write", "찾음": "Search", "맡김": "Agent", "웹": "Web",
   "마지막 답을 읽지 못했다.": "Could not read the last reply.", "읽지 못했다.": "Could not read it.",
   "맥에 {0}초째 닿지 않는다.": "Can't reach the Mac for {0}s.",
   "맥의 Julgi가 {0}초째 새 상태를 안 넘긴다.": "Julgi on the Mac hasn't sent an update for {0}s.",
@@ -843,7 +845,8 @@ function openDiff(s, pr) {
   $("diff").hidden = $("veil").hidden = false;
   api((pr ? "/api/prdiff?key=" : "/api/diff?key=") + encodeURIComponent(s.key)).then((c) => {
     const files = c.diff.split(/^(?=diff --git )/m).filter((f) => f.startsWith("diff --git"));
-    const nodes = [el("div", "meta", [c.branch, T("파일 {0}", files.length), c.cut ? T("길어서 앞부분만") : ""].filter(Boolean).join(" · "))];
+    const rest = c.rest || [];
+    const nodes = [el("div", "meta", [c.branch, T("파일 {0}", files.length + rest.length), c.cut ? T("길어서 앞부분만") : ""].filter(Boolean).join(" · "))];
     if (pr && s.pr.url) { const a = el("a", "", T("웹에서 열기")); a.href = s.pr.url; a.target = "_blank"; a.rel = "noopener noreferrer"; nodes[0].append(document.createTextNode(" · "), a); }
     for (const f of files) {
       const lines = f.split("\n");
@@ -862,6 +865,14 @@ function openDiff(s, pr) {
         d.append(pre);
       });
       nodes.push(d);
+    }
+    // 길어서 내용이 잘린 파일도 이름과 줄 수는 보여 준다. 무엇이 더 바뀌었는지는 알아야 한다
+    if (rest.length) nodes.push(el("div", "meta", T("아래 {0}개는 내용이 길어 맥에서 본다", rest.length)));
+    for (const line of rest) {
+      const [adds, dels, ...name] = line.split("\t"); const row = el("div", "rest"), tally = el("span");
+      // 그림 같은 이진 파일은 줄 수가 없다("-")
+      if (adds !== "-") tally.append(el("b", "add", "+" + adds), document.createTextNode(" "), el("b", "del", "−" + dels));
+      row.append(el("span", "", name.join("\t")), tally); nodes.push(row);
     }
     if (!files.length) nodes.push(el("div", "meta", T("바뀐 것이 없다")));
     $("diff-body").replaceChildren(...nodes);
