@@ -113,7 +113,7 @@ const ledgerSig = (l: Ledger) => l.sessions.map((x) => `${x.id}:${x.mtime}:${x.s
 /** 주의를 끄는 표시를 앱을 다시 켜도 남긴다: 켤 때 파일에서 읽어 합치고, 바뀔 때마다 적는다 */
 function useKept<T extends Record<string, unknown>>(name: string, value: T, set: (merge: (old: T) => T) => void) {
   const read = useRef(false);
-  useEffect(() => void invoke<string | null>("data_read", { name }).then((t) => t && set((old) => ({ ...(JSON.parse(t) as T), ...old }))).catch(() => {}).finally(() => (read.current = true)), []);
+  useEffect(() => void invoke<string | null>("data_read", { name }).then((t) => { const kept = t ? (JSON.parse(t) as T) : null; if (kept) set((old) => ({ ...kept, ...old })); }).catch(() => {}).finally(() => (read.current = true)), []);
   useEffect(() => void (read.current && invoke("data_write", { name, text: JSON.stringify(value) })), [value]);
 }
 
@@ -723,7 +723,7 @@ export default function App() {
   const [looked, setLooked] = useState<Record<string, number>>({});
   const sawReply = (key: string, since: number) => setLooked((old) => (old[key] === since ? old : { ...old, [key]: since }));
   // 읽음 표시는 앱을 다시 켜도 남는다. 남기지 않으면 다시 켤 때마다 이미 읽은 답이 전부 "내 차례"로 돌아온다. 최근 300개만 둔다
-  useEffect(() => void invoke<string | null>("data_read", { name: "looked.json" }).then((t) => t && setLooked((old) => ({ ...(JSON.parse(t) as Record<string, number>), ...old })), () => {}), []);
+  useEffect(() => void invoke<string | null>("data_read", { name: "looked.json" }).then((t) => { const kept = t ? (JSON.parse(t) as Record<string, number>) : null; if (kept) setLooked((old) => ({ ...kept, ...old })); }).catch(() => {}), []);
   useEffect(() => {
     const kept = Object.entries(looked).sort((a, b) => b[1] - a[1]).slice(0, 300);
     if (kept.length) void invoke("data_write", { name: "looked.json", text: JSON.stringify(Object.fromEntries(kept)) });
