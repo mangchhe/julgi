@@ -89,8 +89,9 @@ h2.mine { color: var(--wait); }
 .need + .need { border-top: 1px solid var(--line); }
 .need:active, .row:active { background: var(--sunk); }
 .need .name { display: flex; align-items: flex-start; gap: 10px; }
-.need .name b { flex: 1; min-width: 0; font-size: 16.5px; font-weight: 700; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.need .meta { font-size: 13px; color: var(--muted); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.need .name > div { flex: 1; min-width: 0; }
+.need .name b { font-size: 16.5px; font-weight: 700; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.need .meta { font-size: 13px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .need .why { margin-top: 10px; background: var(--wait-soft); border-radius: 12px; padding: 9px 12px; font-size: 14.5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .pill { flex: none; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 3px 9px; background: var(--sunk); color: var(--muted); white-space: nowrap; }
 .pill.mine { background: var(--wait-soft); color: var(--wait); }
@@ -875,8 +876,11 @@ function paintHome() {
   }
   nodes.push(...section(T("내 차례"), "mine", waiting, (s) => {
     const b = el("div", "need"); b.setAttribute("role", "button"); b.tabIndex = 0;
-    const name = el("div", "name"); name.append(el("b", "", s.name)); name.insertAdjacentHTML("beforeend", CHEV);
-    b.append(name, el("div", "meta", [s.state === "ask" ? T("확인이 필요함") : T("답을 기다림"), metaOf(s), s.unsure ? T("판정 못 함") : ""].filter(Boolean).join(" · ")));
+    // 얼굴 옆에 이름과 한 줄 정보. 목록의 줄과 같은 얼굴이라 어느 세션인지 바로 안다
+    const name = el("div", "name"), words = el("div");
+    words.append(el("b", "", s.name), el("div", "meta", [s.state === "ask" ? T("확인이 필요함") : T("답을 기다림"), metaOf(s), s.unsure ? T("판정 못 함") : ""].filter(Boolean).join(" · ")));
+    name.append(faceOf(s.id || s.key, s.name, ""), words); name.insertAdjacentHTML("beforeend", CHEV);
+    b.append(name);
     if (s.why && !s.unsure) b.append(el("div", "why", s.why));
     // 세션이 마지막에 한 말 두 줄. 열지 않고도 무엇을 묻는지 안다
     else { const said = el("div", "said"); fillSaid(s, said); b.append(said); }
