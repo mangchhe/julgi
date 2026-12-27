@@ -358,6 +358,9 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
       return ["dev-box", "build-1", "stage"];
     case "file_move":
       return `${args.root}/${args.to}`;
+    case "repo_act":
+      if (args?.act === "pick") throw "error: could not apply 2222222b… 환불액이 음수면 예외를 던지게";
+      return "";
     case "file_trash":
       return `/Users/me/.Trash/${String(args.rel).split("/").pop()}`;
     case "file_read":

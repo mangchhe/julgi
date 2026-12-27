@@ -7,4 +7,12 @@ export default {
   "견줄 앞 커밋이 없다": "No earlier commit to compare with",
   "바뀐 파일이 없다": "No files changed",
   "머지 · {0}": "Merge · {0}",
+  "했다": "Done",
+  "한 번 더 누르면 한다": "Press again to do it",
+  "{0}(으)로 옮기기": "Switch to {0}",
+  "이 커밋으로 옮기기": "Switch to this commit",
+  "여기서 브랜치 따기": "Branch from here",
+  "새 브랜치 이름 · Enter": "New branch name · Enter",
+  "지금 브랜치에 가져오기": "Cherry-pick onto current",
+  "되돌리는 커밋 만들기": "Create a revert commit",
 } as Record<string, string>;

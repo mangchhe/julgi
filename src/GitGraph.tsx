@@ -16,7 +16,8 @@ function names(refs: string): { name: string; kind: "head" | "tag" | "branch" }[
 
 /**
  * 깃 그래프: 레포 하나의 모든 브랜치와 태그의 이력을 갈라지고 합쳐진 모양 그대로 그린다(최근 200개).
- * 읽기만 한다. 줄을 누르면 그 커밋이 바꾼 것(첫 부모와의 차이)이 옆에 나온다
+ * 줄을 누르면 그 커밋이 바꾼 것(첫 부모와의 차이)이 옆에 나오고, 그 커밋으로 옮기기·브랜치 따기·가져오기·되돌리기를 한다.
+ * 레포를 바꾸는 일은 두 번 눌러야 한다
  */
 export default function GitGraph({ cwd }: { cwd: string }) {
   const [commits, setCommits] = useState<Commit[]>();
@@ -25,6 +26,9 @@ export default function GitGraph({ cwd }: { cwd: string }) {
   const [picked, setPicked] = useState("");
   const [diff, setDiff] = useState<FileDiff[] | null>();
   const show = (sha: string, parents: string) => {
+    setSure("");
+    setNaming(undefined);
+    setSaid("");
     if (picked === sha) return setPicked("");
     setPicked(sha);
     setDiff(undefined);
@@ -32,13 +36,29 @@ export default function GitGraph({ cwd }: { cwd: string }) {
     if (!parent) return setDiff(null);
     void invoke<string | null>("repo_diff", { path: cwd, from: parent, to: sha, file: null }).then((text) => setDiff(text ? parse(text) : []), () => setDiff(null));
   };
-  useEffect(() => {
-    void invoke<Commit[] | null>("repo_commits", { path: cwd, all: true }).then((list) => setCommits(list ?? []), () => setCommits([]));
-  }, [cwd]);
+  const load = () => void invoke<Commit[] | null>("repo_commits", { path: cwd, all: true }).then((list) => setCommits(list ?? []), () => setCommits([]));
+  useEffect(load, [cwd]);
+  // 한 번 누른 일(3초 안에 다시 누르면 한다), 새 브랜치 이름(undefined면 안 묻는 중), 한 일의 결과
+  const [sure, setSure] = useState("");
+  const [naming, setNaming] = useState<string>();
+  const [said, setSaid] = useState("");
+  const act = (what: string, sha: string, name?: string) => {
+    if (what !== "branch" && sure !== what) return setSaid(""), setSure(what), void setTimeout(() => setSure((now) => (now === what ? "" : now)), 3000);
+    setSure("");
+    setNaming(undefined);
+    void invoke<string>("repo_act", { path: cwd, act: what, sha, name: name || null }).then(
+      () => (setSaid(tr`했다`), load()),
+      (why) => setSaid(String(why).split("\n").slice(0, 3).join("\n")),
+    );
+  };
   const rows = useMemo(() => lanes(commits ?? []), [commits]);
   if (!commits) return <div className="gt-dim">{tr`이력을 읽는 중`}</div>;
   if (!commits.length) return <div className="gt-dim">{tr`커밋이 없다`}</div>;
   const chosen = rows.find((r) => r.commit[0] === picked)?.commit;
+  const labels = chosen ? names(chosen[4]) : [];
+  const here = labels.some((l) => l.kind === "head");
+  const branch = labels.find((l) => l.kind === "branch")?.name;
+  const again = (what: string, label: string) => (sure === what ? tr`한 번 더 누르면 한다` : label);
   return (
     <div className={"gg" + (picked ? " split" : "")}>
       <div className="gg-list">
@@ -73,6 +93,43 @@ export default function GitGraph({ cwd }: { cwd: string }) {
             <button type="button" tabIndex={-1} onClick={() => void navigator.clipboard.writeText(chosen[0]).then(() => (setCopied(chosen[0]), setTimeout(() => setCopied(""), 1200)), () => {})}>
               {copied === chosen[0] ? tr`복사했다` : chosen[0].slice(0, 8)}
             </button>
+          </div>
+          <div className="gg-acts">
+            {!here && (
+              <button type="button" tabIndex={-1} className={sure === "go" ? "go" : ""} title={branch ? `git switch ${branch}` : `git switch --detach ${chosen[0].slice(0, 8)}`} onClick={() => act("go", chosen[0], branch)}>
+                {again("go", branch ? tr`${branch}(으)로 옮기기` : tr`이 커밋으로 옮기기`)}
+              </button>
+            )}
+            {naming === undefined ? (
+              <button type="button" tabIndex={-1} title="git switch -c" onClick={() => (setSure(""), setSaid(""), setNaming(""))}>
+                {tr`여기서 브랜치 따기`}
+              </button>
+            ) : (
+              <input
+                autoFocus
+                className="gg-name"
+                value={naming}
+                placeholder={tr`새 브랜치 이름 · Enter`}
+                spellCheck={false}
+                onChange={(e) => setNaming(e.target.value)}
+                onBlur={() => setNaming(undefined)}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.nativeEvent.isComposing) return;
+                  if (e.key === "Escape") setNaming(undefined);
+                  if (e.key === "Enter" && naming.trim()) act("branch", chosen[0], naming.trim());
+                }}
+              />
+            )}
+            {!here && (
+              <button type="button" tabIndex={-1} className={sure === "pick" ? "go" : ""} title="git cherry-pick" onClick={() => act("pick", chosen[0])}>
+                {again("pick", tr`지금 브랜치에 가져오기`)}
+              </button>
+            )}
+            <button type="button" tabIndex={-1} className={sure === "revert" ? "go" : ""} title="git revert" onClick={() => act("revert", chosen[0])}>
+              {again("revert", tr`되돌리는 커밋 만들기`)}
+            </button>
+            {said && <small>{said}</small>}
           </div>
           {diff === undefined && <div className="gt-dim">{tr`변경을 읽는 중`}</div>}
           {diff === null && <div className="gt-dim">{tr`견줄 앞 커밋이 없다`}</div>}

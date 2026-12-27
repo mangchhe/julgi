@@ -452,6 +452,88 @@ pub fn repo_commits(path: String, all: Option<bool>) -> Vec<(String, String, Str
         .collect()
 }
 
+/// 깃 그래프에서 고른 커밋으로 하는 일. 실패하면 git이 한 말을 그대로 돌려주고, 하다 만 체리픽·되돌리기는 걷어 낸다.
+/// act: `go`(그 브랜치로, 이름이 없으면 그 커밋으로 떨어져서 옮긴다) · `branch`(그 커밋에서 새 브랜치를 따서 옮긴다) ·
+/// `pick`(지금 브랜치에 그 커밋을 가져온다) · `revert`(그 커밋을 되돌리는 커밋을 만든다).
+/// 작업 폴더의 변경을 덮어쓰는 일은 git이 거절한다
+#[tauri::command(async)]
+pub fn repo_act(path: String, act: String, sha: String, name: Option<String>) -> Result<String, String> {
+    if sha.len() < 7 || !sha.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(say("커밋을 알 수 없다", "Unknown commit"));
+    }
+    let name = name.unwrap_or_default();
+    if !name.is_empty() && (name.starts_with('-') || git(&path, &["check-ref-format", "--branch", &name]).is_none()) {
+        return Err(say(&format!("쓸 수 없는 브랜치 이름: {name}"), &format!("Branch name not allowed: {name}")));
+    }
+    let run = |args: &[&str]| -> Result<String, String> {
+        let out = Command::new("git").arg("-C").arg(&path).args(args).output().map_err(|e| e.to_string())?;
+        let said = |b: &[u8]| String::from_utf8_lossy(b).trim().to_owned();
+        if out.status.success() { Ok(said(&out.stdout)) } else { Err(said(&out.stderr)) }
+    };
+    match act.as_str() {
+        "go" if name.is_empty() => run(&["switch", "--detach", &sha]),
+        "go" => run(&["switch", &name]),
+        "branch" if !name.is_empty() => run(&["switch", "-c", &name, &sha]),
+        "pick" => run(&["cherry-pick", &sha]).inspect_err(|_| drop(run(&["cherry-pick", "--abort"]))),
+        "revert" => run(&["revert", "--no-edit", &sha]).inspect_err(|_| drop(run(&["revert", "--abort"]))),
+        _ => Err(say("모르는 일이다", "Unknown action")),
+    }
+}
+
+#[cfg(test)]
+mod act_tests {
+    use super::*;
+
+    #[test]
+    fn graph_actions_move_pick_and_clean_up_after_a_conflict() {
+        let dir = std::env::temp_dir().join(format!("julgi-act-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.to_string_lossy().into_owned();
+        let sh = |args: &[&str]| {
+            let out = Command::new("git").current_dir(&dir).args(["-c", "user.name=t", "-c", "user.email=t@t"]).args(args).output().unwrap();
+            assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+            String::from_utf8_lossy(&out.stdout).trim().to_owned()
+        };
+        sh(&["init", "-q", "-b", "main"]);
+        sh(&["config", "user.name", "t"]);
+        sh(&["config", "user.email", "t@t"]);
+        std::fs::write(dir.join("a"), "one\n").unwrap();
+        sh(&["add", "."]);
+        sh(&["commit", "-qm", "one"]);
+        let one = sh(&["rev-parse", "HEAD"]);
+        // 그 커밋에서 브랜치를 따서 옮긴다
+        repo_act(path.clone(), "branch".into(), one.clone(), Some("side".into())).unwrap();
+        assert_eq!(sh(&["branch", "--show-current"]), "side");
+        std::fs::write(dir.join("b"), "side\n").unwrap();
+        sh(&["add", "."]);
+        sh(&["commit", "-qm", "side"]);
+        let side = sh(&["rev-parse", "HEAD"]);
+        std::fs::write(dir.join("a"), "side a\n").unwrap();
+        sh(&["commit", "-qam", "clash"]);
+        let clash = sh(&["rev-parse", "HEAD"]);
+        // 이름으로 돌아가고, 다른 브랜치의 커밋을 가져온다
+        repo_act(path.clone(), "go".into(), one.clone(), Some("main".into())).unwrap();
+        repo_act(path.clone(), "pick".into(), side.clone(), None).unwrap();
+        assert!(dir.join("b").exists());
+        // 부딪히는 커밋은 오류를 내고, 하다 만 체리픽을 남기지 않는다
+        std::fs::write(dir.join("a"), "main a\n").unwrap();
+        sh(&["commit", "-qam", "main a"]);
+        assert!(repo_act(path.clone(), "pick".into(), clash, None).is_err());
+        assert_eq!(sh(&["status", "--porcelain"]), "");
+        assert!(!dir.join(".git/CHERRY_PICK_HEAD").exists());
+        // 되돌리는 커밋을 만든다
+        repo_act(path.clone(), "revert".into(), side, None).unwrap();
+        assert!(!dir.join("b").exists());
+        // 이름 없이 가면 그 커밋으로 떨어져서 옮긴다. 이상한 이름과 커밋은 받지 않는다
+        repo_act(path.clone(), "go".into(), one.clone(), None).unwrap();
+        assert_eq!(sh(&["branch", "--show-current"]), "");
+        assert!(repo_act(path.clone(), "branch".into(), one.clone(), Some("--force".into())).is_err());
+        assert!(repo_act(path.clone(), "go".into(), "HEAD; rm".into(), None).is_err());
+        assert!(repo_act(path, "branch".into(), one, None).is_err());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}
+
 #[cfg(test)]
 mod moved_tests {
     use super::*;

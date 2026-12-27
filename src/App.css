@@ -1984,6 +1984,14 @@ html.cards .row-grip { top: -9px; height: 9px; }
 .gg-diff-head { display: flex; align-items: center; gap: 10px; padding: 4px 0 8px; }
 .gg-diff-head b { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gg-diff-head button { flex: none; font: 11.5px ui-monospace, Menlo, monospace; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; cursor: copy; }
+/* 고른 커밋으로 하는 일. 좁으면 다음 줄로 넘긴다 */
+.gg-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 0 10px; }
+.gg-acts button, .gg-name { flex: none; font-size: 11.5px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; }
+.gg-acts button { cursor: pointer; }
+.gg-acts button:hover { border-color: var(--muted); }
+.gg-acts button.go { color: var(--bg); background: var(--ink); border-color: var(--ink); }
+.gg-name { width: 180px; outline: none; }
+.gg-acts small { flex-basis: 100%; color: var(--muted); font-size: 11.5px; white-space: pre-wrap; }
 .gg-file { margin-bottom: 12px; overflow-x: auto; }
 .fv-graph { padding: 8px 10px 14px; }
 
