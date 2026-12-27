@@ -922,7 +922,8 @@ function paintQuick(open) {
   const s = () => state && state.sessions.find((x) => x.key === picked);
   $("quick").replaceChildren(
     ...QUICK.map((q) => chip(q, () => send(q))),
-    ...(open ? MORE.map(([label, what]) => chip(label, () => (what === "mode" ? s() && api("/api/press", { pty: s().pty, of: s().key, key: "mode" }).then(() => toast(T("모드를 바꿨다")), () => toast(T("보내지 못했다"))) : send(what)))) : []),
+    // 모드 바꾸기는 켜진 터미널에 키를 넣는 것이라 꺼진 세션에서는 뺀다. 나머지는 말로 보내니 맥이 켜서 전한다
+    ...(open ? MORE.filter(([, what]) => what !== "mode" || (s() && s().on !== false)).map(([label, what]) => chip(label, () => (what === "mode" ? s() && api("/api/press", { pty: s().pty, of: s().key, key: "mode" }).then(() => toast(T("모드를 바꿨다")), () => toast(T("보내지 못했다"))) : send(what)))) : []),
     chip(open ? T("접기") : T("더 ⋯"), () => paintQuick(!open), "more"),
   );
 }
