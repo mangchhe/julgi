@@ -110,6 +110,13 @@ const fill = (sizes: number[]) => {
 /** 세션 목록이 달라졌는지 가리는 표시: 세션마다 바뀌면 달라지는 값들과 일감 목록 */
 const ledgerSig = (l: Ledger) => l.sessions.map((x) => `${x.id}:${x.mtime}:${x.size}:${x.tokens}:${x.model}:${x.title}:${x.branch}`).join("|") + "#" + JSON.stringify(l.works);
 
+/** 주의를 끄는 표시를 앱을 다시 켜도 남긴다: 켤 때 파일에서 읽어 합치고, 바뀔 때마다 적는다 */
+function useKept<T extends Record<string, unknown>>(name: string, value: T, set: (merge: (old: T) => T) => void) {
+  const read = useRef(false);
+  useEffect(() => void invoke<string | null>("data_read", { name }).then((t) => t && set((old) => ({ ...(JSON.parse(t) as T), ...old }))).catch(() => {}).finally(() => (read.current = true)), []);
+  useEffect(() => void (read.current && invoke("data_write", { name, text: JSON.stringify(value) })), [value]);
+}
+
 export default function App() {
   const [ledger, setLedger] = useState<Ledger | null>(null);
   const [open, setOpen] = useState<Open[]>([]);
@@ -206,9 +213,7 @@ export default function App() {
   // PR에 봐야 할 일이 생긴 세션: 터미널 키 → 까닭. 그 세션을 보면 풀린다
   const [prNews, setPrNews] = useState<Record<string, string>>({});
   // PR 소식 표시도 앱을 다시 켜도 남는다. 남기지 않으면 보기 전에 다시 켠 소식(리뷰가 달림 따위)을 놓친다
-  const prNewsRead = useRef(false);
-  useEffect(() => void invoke<string | null>("data_read", { name: "pr-news.json" }).then((t) => t && setPrNews((old) => ({ ...(JSON.parse(t) as Record<string, string>), ...old })), () => {}).finally(() => (prNewsRead.current = true)), []);
-  useEffect(() => void (prNewsRead.current && invoke("data_write", { name: "pr-news.json", text: JSON.stringify(prNews) })), [prNews]);
+  useKept("pr-news.json", prNews, setPrNews);
   // 지난번에 본 PR 형편. 견줘서 새로 생긴 일만 알린다. Julgi를 다시 켜도 이어지게 파일에 둔다
   const prSeen = useRef<Record<string, PrStatus>>({});
   // 작업 페이지의 "새로 읽기": 주기를 기다리지 않고 PR과 리뷰 요청을 바로 다시 읽는다
@@ -481,6 +486,9 @@ export default function App() {
   const [mineNews, setMineNews] = useState<Record<string, ReviewAsk & { news: string }>>({});
   // 잠든 세션의 PR에 일이 생긴 것: 세션 ID → { 까닭, PR }. ⌘J의 내 차례에 올라오고, 고르면 깨운다
   const [sleepNews, setSleepNews] = useState<Record<string, { news: string; pr: PrTarget }>>({});
+  // 내 PR의 소식과 잠든 세션의 PR 소식도 보기 전에 다시 켜면 사라지지 않게 남긴다
+  useKept("mine-news.json", mineNews, setMineNews);
+  useKept("sleep-news.json", sleepNews, setSleepNews);
   const [reviews, setReviews] = useState<Review[]>([]); // 점검 기록. 판마다 값과 한 일이 남는다
   const [skillUses, setSkillUses] = useState<SkillUse[]>([]);
   const [skills, setSkills] = useState<SkillInfo[]>([]);
