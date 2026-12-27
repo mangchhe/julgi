@@ -205,6 +205,7 @@ h2.mine { color: var(--wait); }
 @keyframes blink { 50% { opacity: 0.2; } }
 .steps { margin-top: 10px; font-size: 13.5px; color: var(--muted); }
 .steps summary { padding: 9px 4px; font-weight: 700; }
+.steps summary small { margin-left: 8px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
 .steps ol { list-style: none; margin: 0; padding: 0 4px; }
 .steps li { display: flex; gap: 8px; padding: 3px 0; line-height: 1.45; overflow-wrap: anywhere; }
 .steps li b { flex: none; min-width: 34px; color: var(--accent); font-weight: 700; }
@@ -709,7 +710,10 @@ function paintTurn(s, me, steps, fresh) {
   if (working) rows[rows.length - 1].classList.add("cur");
   box.hidden = !rows.length;
   box.querySelector("ol").replaceChildren(...rows);
-  box.querySelector("summary").textContent = working ? T("진행 중 · {0}", steps.length) : T("진행 과정 {0}", steps.length);
+  // 접힌 채로도 무엇을 얼마나 했는지 보이게, 갈래별 횟수를 옆에 적는다(읽음 5 · 고침 3 · 실행 2)
+  const kinds = {}; for (const [tool] of steps) if (tool !== "say" && TOOL[tool]) kinds[TOOL[tool]] = (kinds[TOOL[tool]] || 0) + 1;
+  const sum = box.querySelector("summary"); sum.textContent = working ? T("진행 중 · {0}", steps.length) : T("진행 과정 {0}", steps.length);
+  const tally = Object.entries(kinds).map(([k, n]) => T(k) + " " + n).join(" · "); if (tally) sum.append(el("small", "", tally));
   if (fresh || working) box.open = working;
   if (working && (near || fresh)) requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
 }
