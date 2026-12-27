@@ -1387,7 +1387,17 @@ function send(text) {
   $("answer").dataset.busy = "1"; $("answer-send").disabled = true;
   const key = picked;
   if (live) live.up = 0; // 말을 보내면 세션이 맨 아래로 내려간다
-  api("/api/answer", { target: key, text, id: once("answer", key, text) }).then(() => { once(); store.set("draft:" + key, ""); if (picked === key && $("answer-text").value.trim() === text) { $("answer-text").value = ""; grow($("answer-text")); } sent = { key, text, at: Date.now(), since: (state && state.sessions.find((x) => x.key === key) || {}).since }; shownFor = ""; const s = state && state.sessions.find((x) => x.key === key); if (s) { loadReply(s); paintTurn(s, "", [], true); } pull(); }, () => { toast(T("보내지 못했다")); $("answer-send").disabled = !$("answer-text").value.trim(); }).finally(() => delete $("answer").dataset.busy);
+  api("/api/answer", { target: key, text, id: once("answer", key, text) }).then(() => {
+    once();
+    // 보낸 글이 그대로 있을 때만 비운다. 빠른 답을 보냈거나 보내는 사이 이어 쓴 글은 초안으로 남긴다
+    if (store.get("draft:" + key).trim() === text) store.set("draft:" + key, "");
+    if (picked === key && $("answer-text").value.trim() === text) { $("answer-text").value = ""; grow($("answer-text")); }
+    const s = state && state.sessions.find((x) => x.key === key);
+    sent = { key, text, at: Date.now(), since: (s || {}).since };
+    // 보내는 사이 다른 세션으로 옮겼으면 그 화면에는 그리지 않는다
+    if (s && picked === key) { shownFor = ""; loadReply(s); paintTurn(s, "", [], true); }
+    pull();
+  }, () => toast(T("보내지 못했다"))).finally(() => { delete $("answer").dataset.busy; $("answer-send").disabled = !$("answer-text").value.trim(); });
 }
 $("answer-text").addEventListener("input", (e) => { if (picked) store.set("draft:" + picked, e.target.value); grow(e.target); $("answer-send").disabled = !e.target.value.trim(); });
 $("answer").addEventListener("submit", (e) => { e.preventDefault(); send($("answer-text").value.trim()); });
