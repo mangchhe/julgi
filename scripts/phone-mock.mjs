@@ -66,6 +66,7 @@ http.createServer((req, res) => {
     return res.end(body);
   }
   if (url.pathname === "/api/reply") return json({ text: LONG });
+  if (url.pathname === "/api/now") return json({ now: "⏺ Bash(./gradlew test)\n  ⎿ Running… (" + (Math.floor(Date.now() / 3000) % 60) + "s)" });
   if (url.pathname === "/api/steps") return json({ steps: [["me", "알림 종류를 표로 정리해 줘"], ["Read", "src/notify/spec.md"], ["Grep", "NotificationType"], ["Read", "docs/notify.md"], ["say", "표로 옮기는 중입니다"], ["Edit", "docs/notify.md"], ["Bash", "npm test -- notify"]] });
   if (url.pathname === "/api/turns") return json({ turns: turns(6) });
   if (url.pathname === "/api/digest") return json({ turns: turns(5).map((t, i) => ({ ...t, id: "id-a", key: "a", name: "쿠폰 중복 환불 수정", repo: i % 2 ? "acme-api" : "acme-admin" })) });

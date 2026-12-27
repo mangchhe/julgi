@@ -575,16 +575,21 @@ fn serve(server: &Server, token: &str) {
         let job = move |request: tiny_http::Request, body: String| {
             let path = url.split('?').next().unwrap_or("");
             let reply = match (request.method(), path) {
+                // 세션 하나가 지금 그리는 화면 글. 맥이 폰에 보여 준 세션의 것만
+                (Method::Get, "/api/now") => {
+                    let key = serde_json::Value::String(param(&url, "key").map(|k| k.replace("%3A", ":").replace("%3a", ":")).unwrap_or_default());
+                    let now = shown_session("key", &key).and_then(|s| s["now"].as_str().map(str::to_owned)).unwrap_or_default();
+                    zjson(&request, serde_json::json!({ "now": now }).to_string(), 200)
+                }
                 (Method::Get, "/api/state") => {
                     // 폰에 집 맥, 회사 맥처럼 여럿을 걸어 두면 화면만으로는 어느 맥인지 모른다. 맥 이름을 같이 준다
                     let mut state: serde_json::Value = STATE.lock().ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| serde_json::json!({}));
                     let age = PUBLISHED.lock().ok().and_then(|at| at.map(|t| t.elapsed().as_millis() as u64)).unwrap_or(0);
                     let mut tag = String::new();
-                    // 세션이 지금 그리는 화면 글(now)은 폰이 보고 있는 세션 하나의 것만 쓴다. 나머지 것은 비운다.
-                    // 일하는 세션의 화면 글은 매초 바뀌어서, 그대로 두면 아무도 안 보는데도 상태 전체를 매번 다시 보내게 된다
-                    let watch = param(&url, "watch").map(|k| k.replace("%3A", ":").replace("%3a", ":")).unwrap_or_default();
+                    // 세션이 지금 그리는 화면 글(now)은 상태에 싣지 않는다. 폰이 보고 있는 세션의 것만 /api/now 로 따로 받는다.
+                    // 일하는 세션의 화면 글은 매초 바뀌어서, 상태에 실으면 달라진 것이 없는데도 상태 전체를 매번 다시 보내게 된다
                     for one in state["sessions"].as_array_mut().into_iter().flatten() {
-                        if one["key"].as_str() != Some(watch.as_str()) && one["now"].as_str().is_some_and(|now| !now.is_empty()) {
+                        if one["now"].as_str().is_some_and(|now| !now.is_empty()) {
                             one["now"] = "".into();
                         }
                     }

@@ -707,6 +707,17 @@ document.addEventListener("visibilitychange", () => { const s = live && state &&
 const TOOL = { Read: "읽음", Bash: "실행", Edit: "고침", NotebookEdit: "고침", Write: "씀", Grep: "찾음", Glob: "찾음", Agent: "맡김", Task: "맡김", WebFetch: "웹", WebSearch: "웹" };
 /** 이번 차례: 내 말 → 세션이 한 일(일하는 동안 1초마다 다시 읽어 아래로 쌓는다) → 답. 일이 끝나면 한 일은 접는다 */
 let stepping = false;
+/** 보고 있는 세션의 화면 글. 한 번에 하나만 묻고, 그새 다른 세션으로 옮겼으면 버린다 */
+let nowOf = { key: "", text: "" }, nowing = false;
+function loadNow(s) {
+  if (nowing) return;
+  nowing = true;
+  api("/api/now?key=" + encodeURIComponent(s.key), undefined, 0, "now").finally(() => (nowing = false)).then(({ now }) => {
+    if (picked !== s.key || (nowOf.key === s.key && nowOf.text === now)) return;
+    nowOf = { key: s.key, text: now || "" };
+    $("one-now").hidden = !nowOf.text; $("one-now").textContent = nowOf.text;
+  }, () => {});
+}
 function loadSteps(s) {
   const box = $("one-steps"), stamp = `${s.key}|${s.state}|${s.since}`;
   if (!s.id || stepping || (!busy(s) && !sentTo(s) && box.dataset.stamp === stamp)) return;
@@ -1254,7 +1265,10 @@ function paint() {
     // 빠른 답은 세션이 내 말을 기다릴 때만. 일하는 중이면 자리만 차지한다(멈추기는 위에 있다)
     $("quick").hidden = !!csig || !!(s && busy(s));
     // 일하는 중이면 맥의 화면 끝 몇 줄을 그대로 보여 준다. 대화 기록에 적히기 전의 진행이 여기 보인다
-    $("one-now").hidden = !(s && busy(s) && s.now); $("one-now").dataset.label = T("지금 화면"); $("one-now").textContent = (s && s.now) || "";
+    // 일하는 세션이 지금 그리는 화면 글. 매초 바뀌는 것이라 상태와 따로 받는다 (loadNow)
+    const shown = s && busy(s) && nowOf.key === s.key ? nowOf.text : "";
+    $("one-now").hidden = !shown; $("one-now").dataset.label = T("지금 화면"); $("one-now").textContent = shown;
+    if (s && busy(s) && !live) loadNow(s);
     $("past").hidden = $("past").hidden || !s; $("stem").hidden = $("stem").hidden || !s;
     if (s) { paintStem(s); loadPast(s); paintPast(s); loadReply(s); loadSteps(s); }
     // 답이 눈앞에 그려졌으면 읽은 것이다. 폰을 덮어 둔 동안 온 답은 다시 볼 때 친다
@@ -1302,9 +1316,7 @@ const pull = () => pulling || (pulling = pullOnce().finally(() => (pulling = nul
 let stateTag = "";
 const getState = () => {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 6000);
-  // 세션의 화면 글은 요약으로 보고 있는 세션 하나의 것만 받는다. 나머지는 맥이 비워서, 다른 세션이 일하는 동안에도 상태가 "그대로"일 수 있다
-  const watch = view === "one" && picked && !live ? "?watch=" + encodeURIComponent(picked) : "";
-  return fetch("/api/state" + watch, { headers: { "x-julgi-token": token, ...(stateTag && state ? { "If-None-Match": stateTag } : {}) }, signal: ctl.signal }).then((r) => {
+  return fetch("/api/state", { headers: { "x-julgi-token": token, ...(stateTag && state ? { "If-None-Match": stateTag } : {}) }, signal: ctl.signal }).then((r) => {
     if (r.status === 304 && state) { state.age = Number(r.headers.get("x-age")) || 0; return state; }
     if (!r.ok) return Promise.reject(r.status);
     // 표는 본문을 다 받은 뒤에 기억한다. 먼저 기억하면 본문이 끊겼을 때 옛 상태를 든 채 "그대로"만 계속 받게 된다
