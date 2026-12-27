@@ -1307,8 +1307,9 @@ const getState = () => {
   return fetch("/api/state" + watch, { headers: { "x-julgi-token": token, ...(stateTag && state ? { "If-None-Match": stateTag } : {}) }, signal: ctl.signal }).then((r) => {
     if (r.status === 304 && state) { state.age = Number(r.headers.get("x-age")) || 0; return state; }
     if (!r.ok) return Promise.reject(r.status);
-    stateTag = r.headers.get("etag") || "";
-    return r.json();
+    // 표는 본문을 다 받은 뒤에 기억한다. 먼저 기억하면 본문이 끊겼을 때 옛 상태를 든 채 "그대로"만 계속 받게 된다
+    const tag = r.headers.get("etag") || "";
+    return r.json().then((s) => { stateTag = tag; return s; });
   }).finally(() => clearTimeout(timer));
 };
 const pullOnce = () => getState().then((s) => {

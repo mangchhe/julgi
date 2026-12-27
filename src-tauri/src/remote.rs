@@ -681,7 +681,7 @@ fn serve(server: &Server, token: &str) {
             });
         };
         if post {
-            // 본문은 요청마다 따로 읽는다. 일꾼은 온 차례대로 그 본문을 기다리되 10초까지만 기다린다.
+            // 본문은 요청마다 따로 읽는다. 일꾼은 온 차례대로 그 본문을 기다리되 20초까지만 기다린다(폰이 보내기를 포기하는 시간과 같다).
             // 망이 끊긴 폰의 본문은 끝내 오지 않을 수 있고, 그것을 마냥 기다리면 그 뒤의 답과 키 입력이 전부 멈춘다
             let (read, body) = std::sync::mpsc::sync_channel(1);
             std::thread::spawn(move || {
@@ -690,7 +690,7 @@ fn serve(server: &Server, token: &str) {
                 let _ = read.send((request, text));
             });
             let _ = posts.send(Box::new(move || {
-                if let Ok((request, text)) = body.recv_timeout(Duration::from_secs(10)) {
+                if let Ok((request, text)) = body.recv_timeout(Duration::from_secs(20)) {
                     job(request, text)
                 }
             }));

@@ -156,9 +156,19 @@ pub(crate) fn plain_names(diff: &str) -> String {
     let mut out = String::with_capacity(diff.len());
     for line in diff.split_inclusive('\n') {
         let body = line.trim_end_matches(['\n', '\r']);
-        match body.strip_prefix("diff --git \"").and_then(|x| x.strip_suffix('"')).and_then(|x| x.split_once("\" \"")) {
+        // 두 이름 가운데 따옴표로 싼 쪽만 푼다. 한쪽만 싸인 것은 영문 이름을 한글 이름으로 바꾼 파일이다
+        let names = body.strip_prefix("diff --git ").and_then(|rest| {
+            if let Some(both) = rest.strip_prefix('"').and_then(|x| x.strip_suffix('"')).and_then(|x| x.split_once("\" \"")) {
+                Some((unquote(both.0), unquote(both.1)))
+            } else if let Some((a, b)) = rest.strip_prefix('"').and_then(|x| x.split_once("\" b/")) {
+                Some((unquote(a), format!("b/{b}")))
+            } else {
+                rest.strip_suffix('"').and_then(|x| x.split_once(" \"b/")).map(|(a, b)| (a.to_owned(), unquote(&format!("b/{b}"))))
+            }
+        });
+        match names {
             Some((a, b)) => {
-                out.push_str(&format!("diff --git {} {}", unquote(a), unquote(b)));
+                out.push_str(&format!("diff --git {a} {b}"));
                 out.push_str(&line[body.len()..]);
             }
             None => out.push_str(line),
@@ -196,6 +206,9 @@ mod cut_tests {
         assert_eq!(super::unquote(r#"a/\355\225\234\352\270\200 \"x\"\\y"#), "a/한글 \"x\"\\y");
         let diff = "diff --git \"a/\\355\\225\\234.md\" \"b/\\355\\225\\234.md\"\n+\"그대로\"\ndiff --git a/x b/x\n";
         assert_eq!(super::plain_names(diff), "diff --git a/한.md b/한.md\n+\"그대로\"\ndiff --git a/x b/x\n");
+        // 한쪽 이름만 싸여 있어도 푼다
+        assert_eq!(super::plain_names("diff --git a/old.md \"b/\\355\\225\\234.md\"\n"), "diff --git a/old.md b/한.md\n");
+        assert_eq!(super::plain_names("diff --git \"a/\\355\\225\\234.md\" b/new.md\n"), "diff --git a/한.md b/new.md\n");
     }
 
     #[test]
