@@ -337,6 +337,8 @@ h2.mine { color: var(--wait); }
 #diff-body .add { color: var(--ok, #2f9e44); } #diff-body .del { color: var(--wait); }
 #diff-body pre { margin: 0 -18px 10px; padding: 8px 18px; background: var(--sunk); font: 11.5px/1.45 ui-monospace, "SF Mono", Menlo, monospace; overflow-x: auto; white-space: pre; }
 #diff-body pre i { display: block; font-style: normal; }
+/* 줄마다 폭을 가장 긴 줄에 맞춘다. 화면 폭에 맞추면 옆으로 밀었을 때 바탕색 없는 글자만 남는다 */
+#diff-body pre { display: grid; grid-template-columns: minmax(max-content, 100%); }
 #diff-body pre i.a { background: color-mix(in srgb, #2f9e44 16%, transparent); }
 #diff-body pre i.d { background: color-mix(in srgb, var(--wait) 16%, transparent); }
 #diff-body pre i.h { color: var(--accent); }
