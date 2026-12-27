@@ -37,7 +37,12 @@ let polls = 0, terms = 0;
 http.createServer((req, res) => {
   const url = new URL(req.url, "http://x");
   const empty = (req.headers.referer || "").includes("empty");
-  const json = (body) => { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify(body)); };
+  // 실제 서버처럼 답마다 표를 달고, 폰이 같은 표를 보내면 본문 없이 304로 답한다
+  const json = (body) => {
+    const text = JSON.stringify(body), tag = `"${createHash("md5").update(text).digest("hex")}"`;
+    if (req.headers["if-none-match"] === tag) { res.writeHead(304, { ETag: tag }); return res.end(); }
+    res.writeHead(200, { "Content-Type": "application/json", ETag: tag }); res.end(text);
+  };
   if (url.pathname === "/") { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); return res.end(url.searchParams.has("dark") ? readFileSync(page, "utf8").replaceAll("(prefers-color-scheme: dark)", "all") : readFileSync(page)); }
   // /frame: 넓은 브라우저에서 폰 폭 둘(390, 320)과 빈 상태를 나란히 본다
   if (url.pathname === "/frame") { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); return res.end(`<body style="margin:0;display:flex;gap:16px;padding:12px;background:#888">${[[390, ""], [320, ""], [390, "&empty"]].map(([w, q]) => `<iframe src="/?t=x${q}${url.searchParams.has("dark") ? "&dark" : ""}" style="width:${w}px;height:690px;border:0;border-radius:18px"></iframe>`).join("")}</body>`); }

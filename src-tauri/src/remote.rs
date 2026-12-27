@@ -257,7 +257,7 @@ fn packed(request: &tiny_http::Request, body: &'static str, kind: &str) -> Respo
 }
 
 /// 큰 JSON 답은 폰이 받을 수 있으면 압축해서 보낸다. 상태는 1초마다 가는 것이라 그대로 보내면 폰의 데이터를 시간당 백 메가 넘게 쓴다
-fn zjson(request: &tiny_http::Request, body: String, code: u16) -> Response<std::io::Cursor<Vec<u8>>> {
+fn zipped(request: &tiny_http::Request, body: String, code: u16) -> Response<std::io::Cursor<Vec<u8>>> {
     use std::io::Write;
     let gzip = body.len() > 1024 && request.headers().iter().any(|h| h.field.equiv("Accept-Encoding") && h.value.as_str().contains("gzip"));
     if !gzip {
@@ -271,6 +271,14 @@ fn zjson(request: &tiny_http::Request, body: String, code: u16) -> Response<std:
         .with_header(Header::from_bytes("Content-Type", "application/json; charset=utf-8").unwrap())
         .with_header(Header::from_bytes("Cache-Control", "no-store").unwrap())
         .with_header(Header::from_bytes("Content-Encoding", "gzip").unwrap())
+}
+
+/// 압축에 더해, 폰이 가진 답과 같으면 본문 없이 "그대로"(304)라고만 한다. 폰이 표를 보낼 때만이다 (진행 과정처럼 1초마다 묻는 것에 쓴다)
+fn zjson(request: &tiny_http::Request, body: String, code: u16) -> Response<std::io::Cursor<Vec<u8>>> {
+    let tag = same_tag(&body);
+    let same = code == 200 && request.headers().iter().any(|h| h.field.equiv("If-None-Match") && h.value.as_str() == tag);
+    let reply = if same { Response::from_data(Vec::new()).with_status_code(304) } else { zipped(request, body, code) };
+    reply.with_header(Header::from_bytes("ETag", tag.as_str()).unwrap())
 }
 
 /// 글이 같으면 같은 표. 폰이 가진 상태와 지금 상태가 같은지 가리는 데 쓴다
@@ -597,9 +605,9 @@ fn serve(server: &Server, token: &str) {
                     if !tag.is_empty() && request.headers().iter().any(|h| h.field.equiv("If-None-Match") && h.value.as_str() == tag) {
                         extra(Response::from_data(Vec::new()).with_status_code(304))
                     } else if tag.is_empty() {
-                        zjson(&request, state.to_string(), 200)
+                        zipped(&request, state.to_string(), 200)
                     } else {
-                        extra(zjson(&request, state.to_string(), 200))
+                        extra(zipped(&request, state.to_string(), 200))
                     }
                 }
                 // 폰에서 누른 키. 지금 폰이 보고 있는 터미널에만 넣는다

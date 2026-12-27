@@ -459,9 +459,18 @@ $("throw-hint").textContent = T("고른 폴더에서 새 세션이 열리고, �
 let token = new URLSearchParams(location.search).get("t") || "";
 try { if (token) localStorage.setItem("julgi-token", token); else token = localStorage.getItem("julgi-token") || ""; } catch (e) {}
 // 폰의 망은 말없이 멈출 때가 있다. 읽기는 6초, 보내기는 20초 안에 답이 없으면 끊고 실패로 친다. 오래 걸리는 읽기는 wait로 따로 준다
-const api = (path, body, wait) => {
+// same을 주면 지난번에 받은 답의 표를 같이 보낸다. 맥이 "그대로"(304)라고 하면 가지고 있던 답을 그대로 돌려준다. 부른 쪽은 차이를 모른다
+const tags = {};
+const api = (path, body, wait, same) => {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), wait || (body ? 20000 : 6000));
-  return fetch(path, { method: body ? "POST" : "GET", headers: { "x-julgi-token": token, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal }).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).finally(() => clearTimeout(timer));
+  return fetch(path, { method: body ? "POST" : "GET", headers: { "x-julgi-token": token, ...(body ? { "Content-Type": "application/json" } : {}), ...(same && tags[same] && tags[same][0] === path && tags[same][1] ? { "If-None-Match": tags[same][1] } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal })
+    .then((r) => {
+      if (same && r.status === 304 && tags[same] && tags[same][0] === path) return JSON.parse(tags[same][2]);
+      if (!r.ok) return Promise.reject(r.status);
+      if (!same) return r.json();
+      return r.text().then((text) => { tags[same] = [path, r.headers.get("etag") || "", text]; return JSON.parse(text); });
+    })
+    .finally(() => clearTimeout(timer));
 };
 const ago = (ms) => { const s = Math.max(0, (Date.now() - ms) / 1000); return s < 60 ? T("방금") : s < 3600 ? T("{0}분 전", Math.floor(s / 60)) : s < 86400 ? T("{0}시간 전", Math.floor(s / 3600)) : T("{0}일 전", Math.floor(s / 86400)); };
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
@@ -702,7 +711,7 @@ function loadSteps(s) {
   const box = $("one-steps"), stamp = `${s.key}|${s.state}|${s.since}`;
   if (!s.id || stepping || (!busy(s) && !sentTo(s) && box.dataset.stamp === stamp)) return;
   stepping = true;
-  api("/api/steps?id=" + encodeURIComponent(s.id)).finally(() => (stepping = false)).then(({ steps }) => {
+  api("/api/steps?id=" + encodeURIComponent(s.id), undefined, 0, "steps").finally(() => (stepping = false)).then(({ steps }) => {
     if (picked !== s.key) return;
     const fresh = box.dataset.stamp !== stamp;
     box.dataset.stamp = stamp;
