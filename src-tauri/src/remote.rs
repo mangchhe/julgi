@@ -387,7 +387,9 @@ fn serve(server: &Server, token: &str) {
                 continue;
             }
             let page = packed(&request, include_str!("../assets/remote.html"), "text/html; charset=utf-8").with_header(Header::from_bytes("Cache-Control", "no-cache").unwrap()).with_header(Header::from_bytes("ETag", tag).unwrap());
-            let _ = request.respond(page);
+            std::thread::spawn(move || {
+                let _ = request.respond(page);
+            });
             continue;
         }
         // 앱 아이콘과 빈 화면의 그림. 정보가 없어 토큰 없이 준다 (홈 화면에 추가할 때 폰이 토큰 없이 받아 간다)
@@ -559,7 +561,10 @@ fn serve(server: &Server, token: &str) {
             }
             _ => json("{\"error\":\"not found\"}".into(), 404),
         };
-        let _ = request.respond(reply);
+        // 답을 쓰는 일은 따로 돌린다. 망이 멈춘 폰 하나가 받는 동안 다른 요청이 기다리지 않게. 명령을 다루는 순서는 위에서 이미 정해졌다
+        std::thread::spawn(move || {
+            let _ = request.respond(reply);
+        });
     }
 }
 
