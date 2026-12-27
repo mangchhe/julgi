@@ -455,9 +455,9 @@ $("throw-hint").textContent = T("고른 폴더에서 새 세션이 열리고, �
 // 저장 공간이 따로라서, 주소에 토큰이 남아 있어야 그 아이콘으로 다시 들어올 수 있다
 let token = new URLSearchParams(location.search).get("t") || "";
 try { if (token) localStorage.setItem("julgi-token", token); else token = localStorage.getItem("julgi-token") || ""; } catch (e) {}
-// 폰의 망은 말없이 멈출 때가 있다. 읽기는 6초, 보내기는 20초 안에 답이 없으면 끊고 실패로 친다
-const api = (path, body) => {
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), body ? 20000 : 6000);
+// 폰의 망은 말없이 멈출 때가 있다. 읽기는 6초, 보내기는 20초 안에 답이 없으면 끊고 실패로 친다. 오래 걸리는 읽기는 wait로 따로 준다
+const api = (path, body, wait) => {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), wait || (body ? 20000 : 6000));
   return fetch(path, { method: body ? "POST" : "GET", headers: { "x-julgi-token": token, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal }).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).finally(() => clearTimeout(timer));
 };
 const ago = (ms) => { const s = Math.max(0, (Date.now() - ms) / 1000); return s < 60 ? T("방금") : s < 3600 ? T("{0}분 전", Math.floor(s / 60)) : s < 86400 ? T("{0}시간 전", Math.floor(s / 3600)) : T("{0}일 전", Math.floor(s / 86400)); };
@@ -843,7 +843,8 @@ function openDiff(s, pr) {
   $("diff-title").textContent = pr ? "PR #" + s.pr.number : T("변경"); $("diff-close").textContent = T("닫기");
   $("diff-body").replaceChildren(el("div", "meta", T("읽는 중")));
   $("diff").hidden = $("veil").hidden = false;
-  api((pr ? "/api/prdiff?key=" : "/api/diff?key=") + encodeURIComponent(s.key)).then((c) => {
+  // 변경은 크고, PR의 것은 맥이 GitHub에서 받아 오느라 몇 초 걸린다
+  api((pr ? "/api/prdiff?key=" : "/api/diff?key=") + encodeURIComponent(s.key), undefined, 20000).then((c) => {
     const files = c.diff.split(/^(?=diff --git )/m).filter((f) => f.startsWith("diff --git"));
     const rest = c.rest || [];
     const nodes = [el("div", "meta", [c.branch, T("파일 {0}", files.length + rest.length), c.cut ? T("길어서 앞부분만") : ""].filter(Boolean).join(" · "))];

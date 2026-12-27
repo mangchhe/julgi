@@ -370,6 +370,42 @@ mod once_tests {
     }
 }
 
+/// 폰에는 변경의 앞 12만 자만 보낸다. 잘려 나간 파일은 이름과 줄 수만 남긴다: "더한 줄\t뺀 줄\t경로" (작업 폴더의 변경과 같은 꼴)
+fn trimmed(full: &str) -> (&str, Vec<String>) {
+    const MAX: usize = 120_000;
+    if full.len() <= MAX {
+        return (full, Vec::new());
+    }
+    let at = (0..=MAX).rev().find(|&i| full.is_char_boundary(i)).unwrap_or(0);
+    let mut rest: Vec<(u32, u32, &str)> = Vec::new();
+    // 잘린 곳이 줄 가운데일 수 있으니 다음 줄부터 센다. 첫 파일 머리가 나오기 전의 줄은 반쯤 보낸 파일의 것이다
+    for line in full[at..].lines().skip(1) {
+        if let Some(names) = line.strip_prefix("diff --git ") {
+            rest.push((0, 0, names.rsplit_once(" b/").map_or(names, |(_, name)| name)));
+        } else if let Some(last) = rest.last_mut() {
+            if line.starts_with('+') && !line.starts_with("+++") {
+                last.0 += 1;
+            } else if line.starts_with('-') && !line.starts_with("---") {
+                last.1 += 1;
+            }
+        }
+    }
+    (&full[..at], rest.into_iter().map(|(a, d, name)| format!("{a}\t{d}\t{name}")).collect())
+}
+
+#[cfg(test)]
+mod trim_tests {
+    #[test]
+    fn a_long_diff_keeps_the_names_of_what_it_drops() {
+        let short = "diff --git a/x b/x\n+1\n";
+        assert_eq!(super::trimmed(short), (short, vec![]));
+        let long = format!("diff --git a/big b/big\n{}diff --git a/한 글 b/한 글\n--- a/한 글\n+++ b/한 글\n+a\n+b\n-c\ndiff --git a/z b/z\n-q\n", "+가나다\n".repeat(20_000));
+        let (head, rest) = super::trimmed(&long);
+        assert!(head.len() <= 120_000 && long.starts_with(head));
+        assert_eq!(rest, ["2\t1\t한 글", "0\t1\tz"]);
+    }
+}
+
 fn serve(server: &Server, token: &str) {
     let (posts, line) = std::sync::mpsc::channel::<Box<dyn FnOnce() + Send>>();
     std::thread::spawn(move || line.into_iter().for_each(|job| job()));
@@ -421,7 +457,10 @@ fn serve(server: &Server, token: &str) {
             drop(std::thread::spawn(move || {
                 let reply = match pr.and_then(|pr| Some((pr["repo"].as_str()?.to_owned(), pr["number"].as_u64()?))) {
                     Some((repo, number)) => match crate::github::pr_diff(repo.clone(), number) {
-                        Ok(diff) => json(serde_json::json!({ "diff": diff, "branch": format!("{repo} #{number}") }).to_string(), 200),
+                        Ok(full) => {
+                            let (diff, rest) = trimmed(&full);
+                            json(serde_json::json!({ "diff": diff, "cut": diff.len() < full.len(), "rest": rest, "branch": format!("{repo} #{number}") }).to_string(), 200)
+                        }
                         Err(e) => json(serde_json::json!({ "error": e }).to_string(), 502),
                     },
                     None => json("{\"error\":\"no pr\"}".into(), 404),
