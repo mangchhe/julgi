@@ -301,4 +301,5 @@ export default {
   "지금 끄면 하던 일이 멈춘다. 30분 안에 다시 켜면 멈춘 곳부터 이어 간다.": "Quitting now stops the work. Open Julgi again within 30 minutes and it continues from where it stopped.",
   "이 PR을 올린 세션이 열려 있지 않다. ⌘K로 그 세션을 열거나 ⌘L로 새로 시킨다": "The session that opened this PR is not open. Open it with ⌘K or send new work with ⌘L",
   "\"{0}\"에 넘겼다": "Handed to \"{0}\"",
+  "레포는 집, 세션은 주민. 누가 나를 기다리고 누가 일하는지 한눈에": "Repos are houses, sessions are villagers. See who waits for me and who is working",
 } as Record<string, string>;

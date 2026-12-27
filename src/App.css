@@ -1986,6 +1986,39 @@ html.cards .row-grip { top: -9px; height: 9px; }
 .info-dir { font-size: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
 .info-dir:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 
+/* 마을(⌘G → 마을): 레포는 집, 세션은 주민. 그림이라 빛깔은 테마를 따르지 않고 정해 둔다 */
+.vil { min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px 18px 16px; overflow-y: auto; }
+.vil svg { flex: none; display: block; width: 100%; height: auto; max-height: 74vh; }
+.vil-none { padding: 40px; text-align: center; }
+.vil-grass { fill: #b9d99b; }
+.vil-water { fill: #9fd3ea; }
+.vil-leaf { fill: #6fae5c; }
+.vil-trunk { fill: #8a6a48; }
+.vil-road { stroke: #ecdfb8; stroke-width: 20; stroke-linecap: round; }
+.vil-plaza { fill: #f3e8c6; stroke: #e2d3a4; stroke-width: 3; }
+.vil-shade { fill: rgb(0 0 0 / 0.14); }
+.vil-wall { fill: #fbf6ea; }
+.vil-glass { fill: #bfe0f2; }
+.vil-sign { font-size: 13px; font-weight: 700; fill: #8a6d2a; }
+.vil-repo { font-size: 13px; font-weight: 700; fill: #2c3a22; paint-order: stroke; stroke: #b9d99b; stroke-width: 4px; }
+.vil-name { font-size: 10.5px; font-weight: 600; fill: #2c3a22; paint-order: stroke; stroke: rgb(255 255 255 / 0.75); stroke-width: 3px; }
+.vil-initial { font-size: 11px; font-weight: 800; }
+.vil-p { cursor: pointer; }
+.vil-p:hover .vil-body { transform: translateY(-2px); }
+.vil-p.rest { opacity: 0.72; }
+.vil-p.work .vil-body { animation: vil-bob 0.9s ease-in-out infinite; }
+.vil-tool { fill: none; stroke: #5b4630; stroke-width: 3; stroke-linecap: round; transform-origin: 9px 6px; animation: vil-swing 0.9s ease-in-out infinite; }
+.vil-call rect { fill: #e8590c; }
+.vil-call text { font-size: 13px; font-weight: 800; fill: #fff; }
+.vil-call { animation: vil-hop 1.2s ease-in-out infinite; }
+@keyframes vil-bob { 50% { transform: translateY(-2.5px); } }
+@keyframes vil-swing { 50% { transform: rotate(-28deg); } }
+@keyframes vil-hop { 50% { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .vil-p.work .vil-body, .vil-tool, .vil-call { animation: none; } }
+.vil-key { flex: none; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: var(--muted); }
+.vil-key .plaza { color: var(--wait); }
+.vil-key .work { color: var(--accent); }
+
 /* 깃 그래프(⌘G → 깃, 레포를 펴면): 높이를 묶고 그 안에서 민다 */
 .gt-graph { order: 9; margin-top: 8px; max-height: 420px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 4px 6px; }
 .gg .rv-commit { cursor: pointer; }

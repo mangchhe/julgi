@@ -9,7 +9,8 @@ function names(refs: string): { name: string; kind: "head" | "tag" | "branch" }[
   const out: { name: string; kind: "head" | "tag" | "branch" }[] = [];
   for (const raw of refs.split(", ").filter((r) => r && !r.includes("refs/julgi") && !r.endsWith("/HEAD"))) {
     const name = raw.replace(/^HEAD -> |^tag: /, "").replace(/^origin\//, "");
-    if (!out.some((o) => o.name === name)) out.push({ name, kind: raw.startsWith("HEAD -> ") ? "head" : raw.startsWith("tag: ") ? "tag" : "branch" });
+    // 브랜치 없이 커밋에 떨어져 있으면 이름이 그냥 HEAD다. 그것도 "지금 여기"다
+    if (!out.some((o) => o.name === name)) out.push({ name, kind: raw.startsWith("HEAD -> ") || raw === "HEAD" ? "head" : raw.startsWith("tag: ") ? "tag" : "branch" });
   }
   return out.slice(0, 3);
 }
@@ -19,7 +20,7 @@ function names(refs: string): { name: string; kind: "head" | "tag" | "branch" }[
  * 줄을 누르면 그 커밋이 바꾼 것(첫 부모와의 차이)이 옆에 나오고, 그 커밋으로 옮기기·브랜치 따기·가져오기·되돌리기를 한다.
  * 레포를 바꾸는 일은 두 번 눌러야 한다
  */
-export default function GitGraph({ cwd }: { cwd: string }) {
+export default function GitGraph({ cwd, onDone }: { cwd: string; onDone?: () => void }) {
   const [commits, setCommits] = useState<Commit[]>();
   const [copied, setCopied] = useState("");
   // 고른 커밋과 그 변경. diff가 undefined면 읽는 중, null이면 못 읽었다(맨 처음 커밋은 견줄 부모가 없다)
@@ -47,7 +48,7 @@ export default function GitGraph({ cwd }: { cwd: string }) {
     setSure("");
     setNaming(undefined);
     void invoke<string>("repo_act", { path: cwd, act: what, sha, name: name || null }).then(
-      () => (setSaid(tr`했다`), load()),
+      () => (setSaid(tr`했다`), load(), onDone?.()),
       (why) => setSaid(String(why).split("\n").slice(0, 3).join("\n")),
     );
   };
@@ -56,7 +57,9 @@ export default function GitGraph({ cwd }: { cwd: string }) {
   if (!commits.length) return <div className="gt-dim">{tr`커밋이 없다`}</div>;
   const chosen = rows.find((r) => r.commit[0] === picked)?.commit;
   const labels = chosen ? names(chosen[4]) : [];
+  // 지금 이 커밋에 있다(브랜치로든 떨어져서든). 브랜치 없이 떨어져 있으면 여기 있는 브랜치로는 옮길 수 있다
   const here = labels.some((l) => l.kind === "head");
+  const attached = /(^|, )HEAD -> /.test(chosen?.[4] ?? "");
   const branch = labels.find((l) => l.kind === "branch")?.name;
   const again = (what: string, label: string) => (sure === what ? tr`한 번 더 누르면 한다` : label);
   return (
@@ -95,9 +98,9 @@ export default function GitGraph({ cwd }: { cwd: string }) {
             </button>
           </div>
           <div className="gg-acts">
-            {!here && (
-              <button type="button" tabIndex={-1} className={sure === "go" ? "go" : ""} title={branch ? `git switch ${branch}` : `git switch --detach ${chosen[0].slice(0, 8)}`} onClick={() => act("go", chosen[0], branch)}>
-                {again("go", branch ? tr`${branch}(으)로 옮기기` : tr`이 커밋으로 옮기기`)}
+            {!attached && (!here || branch) && (
+              <button type="button" tabIndex={-1} className={sure === "go" ? "go" : ""} title={tr`이 커밋에 내 브랜치가 있으면 그 브랜치로, 없으면 커밋으로 옮긴다`} onClick={() => act("go", chosen[0], branch)}>
+                {again("go", tr`이 커밋으로 옮기기`)}
               </button>
             )}
             {naming === undefined ? (

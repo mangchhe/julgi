@@ -4964,6 +4964,7 @@ export default function App() {
             { id: "nums", section: "julgi", title: tr("통계"), hint: tr("매일과 매주 점검하고 판마다 기록을 남긴다") },
             { id: "map", section: "julgi", title: tr("지도"), hint: tr("레포끼리 어떻게 이어져 있나. 세션이 다른 레포를 찾을 때 본다") },
             { id: "git", section: "julgi", title: tr("깃"), hint: tr("레포마다 어느 브랜치에 있고 무엇이 안 올라갔나") },
+            { id: "village", section: "julgi", title: tr("마을"), hint: tr("레포는 집, 세션은 주민. 누가 나를 기다리고 누가 일하는지 한눈에") },
           ]}
           page={workTab === "list" ? null : workTab}
           onPage={(id) => (id === "sql" && workTab !== "sql" ? void openSql(sqlRepo || undefined, sqlRepo ? sqlFilter : undefined) : setWorkTab((id ?? "list") as typeof workTab))}

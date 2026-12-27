@@ -460,11 +460,12 @@ pub fn repo_grep(root: String, word: String) -> Vec<(String, u32, String)> {
         return Vec::new();
     }
     // 못 찾으면 git이 실패로 끝나니 git()을 쓰지 않고 나온 것만 읽는다
-    let out = Command::new("git").args(["-C", &root, "-c", "core.quotepath=false", "grep", "-n", "-I", "-i", "-F", "--untracked", "-e", word.trim()]).output().map(|o| o.stdout).unwrap_or_default();
+    let out = Command::new("git").args(["-C", &root, "-c", "core.quotepath=false", "grep", "-z", "-n", "-I", "-i", "-F", "--untracked", "-e", word.trim()]).output().map(|o| o.stdout).unwrap_or_default();
+    // -z: 파일 이름과 줄 번호 뒤에 NUL이 온다. 이름에 :나 따옴표가 있어도 그대로 읽는다
     String::from_utf8_lossy(&out)
         .lines()
         .filter_map(|l| {
-            let mut cols = l.splitn(3, ':');
+            let mut cols = l.splitn(3, '\0');
             let (file, no, text) = (cols.next()?, cols.next()?.parse().ok()?, cols.next()?);
             Some((file.to_owned(), no, text.trim().chars().take(200).collect()))
         })
@@ -490,8 +491,14 @@ pub fn repo_act(path: String, act: String, sha: String, name: Option<String>) ->
         let said = |b: &[u8]| String::from_utf8_lossy(b).trim().to_owned();
         if out.status.success() { Ok(said(&out.stdout)) } else { Err(said(&out.stderr)) }
     };
+    // 하던 체리픽·되돌리기가 있으면 손대지 않는다. 여기서 실패해 걷어 내면 그 하던 일까지 날아간다
+    if matches!(act.as_str(), "pick" | "revert") && ["CHERRY_PICK_HEAD", "REVERT_HEAD"].iter().any(|head| git(&path, &["rev-parse", "-q", "--verify", head]).is_some()) {
+        return Err(say("하던 체리픽이나 되돌리기가 있다. 그것부터 끝낸다", "A cherry-pick or revert is already in progress. Finish it first"));
+    }
+    // 이름이 그 커밋을 가리키는 내 브랜치일 때만 브랜치로 옮긴다. 원격에만 있거나 다른 커밋에 있는 이름이면 그 커밋으로 떨어져서 옮긴다
+    let local = !name.is_empty() && git(&path, &["rev-parse", "-q", "--verify", &format!("refs/heads/{name}")]).is_some_and(|at| at.starts_with(&sha));
     match act.as_str() {
-        "go" if name.is_empty() => run(&["switch", "--detach", &sha]),
+        "go" if !local => run(&["switch", "--detach", &sha]),
         "go" => run(&["switch", &name]),
         "branch" if !name.is_empty() => run(&["switch", "-c", &name, &sha]),
         "pick" => run(&["cherry-pick", &sha]).inspect_err(|_| drop(run(&["cherry-pick", "--abort"]))),
@@ -531,16 +538,26 @@ mod act_tests {
         std::fs::write(dir.join("a"), "side a\n").unwrap();
         sh(&["commit", "-qam", "clash"]);
         let clash = sh(&["rev-parse", "HEAD"]);
+        // 그 커밋에 있지 않은 이름으로는 브랜치를 옮기지 않고 커밋으로 간다
+        repo_act(path.clone(), "go".into(), one.clone(), Some("side".into())).unwrap();
+        assert_eq!(sh(&["branch", "--show-current"]), "");
         // 이름으로 돌아가고, 다른 브랜치의 커밋을 가져온다
         repo_act(path.clone(), "go".into(), one.clone(), Some("main".into())).unwrap();
+        assert_eq!(sh(&["branch", "--show-current"]), "main");
         repo_act(path.clone(), "pick".into(), side.clone(), None).unwrap();
         assert!(dir.join("b").exists());
         // 부딪히는 커밋은 오류를 내고, 하다 만 체리픽을 남기지 않는다
         std::fs::write(dir.join("a"), "main a\n").unwrap();
         sh(&["commit", "-qam", "main a"]);
-        assert!(repo_act(path.clone(), "pick".into(), clash, None).is_err());
+        assert!(repo_act(path.clone(), "pick".into(), clash.clone(), None).is_err());
         assert_eq!(sh(&["status", "--porcelain"]), "");
         assert!(!dir.join(".git/CHERRY_PICK_HEAD").exists());
+        // 손으로 하던 체리픽이 있으면 새 일을 거절하고 그 하던 것을 그대로 둔다
+        let _ = Command::new("git").current_dir(&dir).args(["cherry-pick", &clash]).output();
+        assert!(dir.join(".git/CHERRY_PICK_HEAD").exists());
+        assert!(repo_act(path.clone(), "revert".into(), side.clone(), None).is_err());
+        assert!(dir.join(".git/CHERRY_PICK_HEAD").exists());
+        sh(&["cherry-pick", "--abort"]);
         // 되돌리는 커밋을 만든다
         repo_act(path.clone(), "revert".into(), side, None).unwrap();
         assert!(!dir.join("b").exists());
@@ -761,6 +778,10 @@ mod files_tests {
         std::fs::write(dir.join("node_modules/x/index.js"), "x").unwrap();
         // 내용에서 찾는다: 대소문자를 안 가리고, 무시하는 폴더는 빼고, 커밋 안 한 파일도 본다
         assert_eq!(repo_grep(path.clone(), "ONE".into()), vec![("src/a.ts".to_owned(), 1, "one".to_owned())]);
+        // 이름에 :가 있는 파일도 제 이름과 줄로 나온다
+        std::fs::write(dir.join("b:2.txt"), "zzcolon\n").unwrap();
+        assert_eq!(repo_grep(path.clone(), "zzcolon".into()), vec![("b:2.txt".to_owned(), 1, "zzcolon".to_owned())]);
+        std::fs::remove_file(dir.join("b:2.txt")).unwrap();
         assert!(repo_grep(path.clone(), "x".into()).is_empty());
         // 레포 안의 파일에서 불러도 레포 맨 위부터, 무시하는 것은 빼고 준다
         let (top, files) = dir_tree(dir.join("src/a.ts").to_string_lossy().into_owned()).unwrap();

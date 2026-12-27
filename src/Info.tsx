@@ -32,7 +32,10 @@ export default function Info({ session, cwd, thread, memory, members, ops, chang
   const [tools, setTools] = useState<[string, Record<string, unknown>][]>([]);
   useEffect(() => {
     if (!session?.id) return setTools([]);
-    void invoke<[string, Record<string, unknown>][] | null>("turn_tools", { sessionId: session.id }).then((list) => setTools(list ?? []), () => setTools([]));
+    // 그새 다른 세션으로 바뀌었으면 늦게 온 답은 버린다
+    let live = true;
+    void invoke<[string, Record<string, unknown>][] | null>("turn_tools", { sessionId: session.id }).then((list) => live && setTools(list ?? []), () => live && setTools([]));
+    return () => void (live = false);
   }, [session?.id, session?.mtime]);
   const short = (path: string) => path.replace(/^\/Users\/[^/]+/, "~");
   if (!session)

@@ -119,7 +119,7 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
   const paintRef = useRef<HTMLPreElement>(null);
   // 고치는 중에 치던 낱말로 시작하는, 이 파일에 이미 있는 낱말들. Tab으로 넣는다
   // ponytail: 이 파일의 낱말만 본다(언어를 모른다). 자리는 글자 수로 셈해서 한글·탭이 섞인 줄에서는 조금 어긋난다. 제대로 하려면 언어 서버를 붙인다
-  const [hint, setHint] = useState<{ words: string[]; at: number; len: number; top: number; left: string }>();
+  const [hint, setHint] = useState<{ words: string[]; pos: number; len: number; top: number; left: string }>();
   const suggest = (el: HTMLTextAreaElement) => {
     const pos = el.selectionStart;
     const before = el.value.slice(0, pos);
@@ -130,7 +130,12 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
     if (!words.length) return setHint(undefined);
     const row = before.split("\n");
     const col = row[row.length - 1].length - part.length;
-    setHint({ words, at: 0, len: part.length, top: 12 + row.length * 12.5 * 1.55 - el.scrollTop, left: `calc(${col}ch - ${el.scrollLeft}px)` });
+    setHint({ words, pos, len: part.length, top: 12 + row.length * 12.5 * 1.55 - el.scrollTop, left: `calc(${col}ch - ${el.scrollLeft}px)` });
+  };
+  /** 깃 그래프에서 브랜치를 옮기거나 커밋을 가져오면 폴더가 달라진다. 목록과 보던 파일을 다시 읽는다(고치던 글은 건드리지 않는다) */
+  const reread = () => {
+    void invoke<[string, string[]] | null>("dir_tree", { path: root || target.path }).then((got) => got && (setRoot(got[0]), setFiles(got[1])), () => {});
+    if (path && draft === undefined && !isImage) void invoke<string>("file_read", { path }).then(setText, () => setNote(tr`이 파일은 지금 브랜치에 없다`));
   };
   const take = (el: HTMLTextAreaElement, word: string) => {
     el.setRangeText(word, el.selectionStart - hint!.len, el.selectionStart, "end");
@@ -227,8 +232,10 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
   useEffect(() => {
     const word = query.trim();
     if (word.length < 2 || !root) return setInside([]);
-    const wait = setTimeout(() => void invoke<[string, number, string][]>("repo_grep", { root, word }).then(setInside, () => setInside([])), 250);
-    return () => clearTimeout(wait);
+    // 치는 사이 늦게 온 옛 결과는 버린다
+    let live = true;
+    const wait = setTimeout(() => void invoke<[string, number, string][]>("repo_grep", { root, word }).then((got) => live && setInside(got), () => live && setInside([])), 250);
+    return () => (clearTimeout(wait), void (live = false));
   }, [query, root]);
   // 글에서 ⌘ 클릭한 낱말을 레포에서 찾는다
   const lookUp = (e: React.MouseEvent) => {
@@ -271,10 +278,11 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
     if (e.metaKey && e.key === "s") return e.preventDefault(), save();
     if (e.metaKey && e.key === "f" && (text !== undefined || draft !== undefined) && !graph) return e.preventDefault(), e.stopPropagation(), setFind(find ?? ""), setFindAt(-1), void setTimeout(() => box.current?.querySelector<HTMLInputElement>(".fv-q")?.select(), 0);
     if (hint && e.target instanceof HTMLTextAreaElement && !e.nativeEvent.isComposing) {
-      if (e.key === "Tab") return e.preventDefault(), take(e.target, hint.words[hint.at]);
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") return e.preventDefault(), setHint({ ...hint, at: (hint.at + (e.key === "ArrowDown" ? 1 : hint.words.length - 1)) % hint.words.length });
+      // 후보를 띄운 뒤 커서가 딴 데로 갔으면(Ctrl+A, ⌘A 따위) 그 후보는 낡았다. Tab은 맨 위 후보를 넣는다. 방향키는 가로채지 않는다
+      const fresh = e.target.selectionStart === hint.pos && e.target.selectionEnd === hint.pos;
+      if (e.key === "Tab" && fresh) return e.preventDefault(), take(e.target, hint.words[0]);
       if (e.key === "Escape") return e.preventDefault(), e.stopPropagation(), setHint(undefined);
-      if (e.key.startsWith("Arrow") || e.key === "Enter") setHint(undefined);
+      if (!["Shift", "Alt", "Control", "Meta"].includes(e.key) && (e.key.length > 1 || e.metaKey || e.ctrlKey || !fresh)) setHint(undefined);
     }
     if (e.key === "Escape" && typing) {
       e.preventDefault();
@@ -454,7 +462,7 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
           <div className="fv-body">
             {graph ? (
               <div className="fv-graph">
-                <GitGraph cwd={root} />
+                <GitGraph cwd={root} onDone={reread} />
               </div>
             ) : !path ? (
               <small className="fv-wait">{tr`왼쪽에서 파일을 고른다`}</small>
@@ -490,7 +498,7 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
                   {hint && (
                     <div className="fv-hint" style={{ top: hint.top, left: hint.left }}>
                       {hint.words.map((w, i) => (
-                        <div key={w} className={i === hint.at ? "on" : ""}>
+                        <div key={w} className={i === 0 ? "on" : ""}>
                           {w}
                         </div>
                       ))}

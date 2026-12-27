@@ -6,6 +6,7 @@ import { Act } from "./History";
 import { Review } from "./review";
 import MapGraph from "./MapGraph";
 import Repos from "./Repos";
+import Village from "./Village";
 import { Candidate, mapDomains, mapEdges, mapItems, Note, stale, statOf, Stats, usedCount } from "./brain";
 import { Job, Progress, ago, elsewhere, SkillInfo, SkillUse, kilo, Open, Session, STATE_LABEL, TermState, Thread, waiting } from "./model";
 import { tr } from "./i18n";
@@ -85,7 +86,7 @@ export function ProgressLines({ p }: { p: Progress }) {
   );
 }
 
-export type ThreadsTab = "stems" | "brain" | "skills" | "nums" | "map" | "git";
+export type ThreadsTab = "stems" | "brain" | "skills" | "nums" | "map" | "git" | "village";
 export default function Threads({ repos, nameOf, onShow, map, drawing, onRedraw, notes, stats, skills, skillUses, candidates, acts, tasks, reviews, sessions, named, onForget, threads, byId, progress, memories, open, states, onPick, onClose, embedded, tab: shownTab }: Props) {
   const [ownTab, setTab] = useState<ThreadsTab>("stems");
   const tab = embedded && shownTab ? shownTab : ownTab;
@@ -178,16 +179,16 @@ export default function Threads({ repos, nameOf, onShow, map, drawing, onRedraw,
   const onKey = (e: React.KeyboardEvent) => {
     // 작업 페이지 안에서는 탭을 바꾸는 키(Tab, ⌘1–6)를 작업 페이지에 넘긴다
     if (embedded && (e.key === "Tab" || (e.metaKey && /^Digit\d$/.test(e.code)))) return;
-    const TABS = ["stems", "brain", "skills", "nums", "map", "git"] as const;
-    if (e.metaKey && /^Digit[1-6]$/.test(e.code)) {
+    const TABS = ["stems", "brain", "skills", "nums", "map", "git", "village"] as const;
+    if (e.metaKey && /^Digit[1-7]$/.test(e.code)) {
       setTab(TABS[Number(e.code.slice(5)) - 1]);
       e.preventDefault();
       e.stopPropagation();
       return;
     }
     if (e.key === "Escape") onClose();
-    else if (e.key === "Tab") setTab(tab === "stems" ? "brain" : tab === "brain" ? "skills" : tab === "skills" ? "nums" : tab === "nums" ? "map" : tab === "map" ? "git" : "stems");
-    else if (tab === "skills" || tab === "nums" || tab === "map" || tab === "git") return;
+    else if (e.key === "Tab") setTab(tab === "stems" ? "brain" : tab === "brain" ? "skills" : tab === "skills" ? "nums" : tab === "nums" ? "map" : tab === "map" ? "git" : tab === "git" ? "village" : "stems");
+    else if (tab === "skills" || tab === "nums" || tab === "map" || tab === "git" || tab === "village") return;
     else if (tab === "brain") {
       if (e.key === "ArrowDown") setNoteAt(Math.min(noteAt + 1, notes.length - 1));
       else if (e.key === "ArrowUp") setNoteAt(Math.max(noteAt - 1, 0));
@@ -229,6 +230,9 @@ export default function Threads({ repos, nameOf, onShow, map, drawing, onRedraw,
           </button>
           <button type="button" tabIndex={-1} className={"th-tab" + (tab === "git" ? " on" : "")} onClick={() => setTab("git")}>
             <kbd>⌘6</kbd> {tr("깃")}
+          </button>
+          <button type="button" tabIndex={-1} className={"th-tab" + (tab === "village" ? " on" : "")} onClick={() => setTab("village")}>
+            <kbd>⌘7</kbd> {tr("마을")}
           </button>
           {mine > 0 && <span className="waitcount">{tr`내 차례 ${mine}`}</span>}
           {busy > 0 && <span className="th-run">{tr`일하는 중 ${busy}`}</span>}
@@ -279,6 +283,7 @@ export default function Threads({ repos, nameOf, onShow, map, drawing, onRedraw,
           </div>
         )}
         {tab === "git" && <Repos repos={repos} open={open} nameOf={nameOf} onShow={onShow} />}
+        {tab === "village" && <Village open={open} states={states} byId={byId} nameOf={nameOf} onShow={onShow} />}
         {tab === "map" && (
           <div className="mp">
             <div className="mp-bar">

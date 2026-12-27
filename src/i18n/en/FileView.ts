@@ -30,4 +30,5 @@ export default {
   "이 파일의 것을 모두 바꾼다 (바꿀 말 칸에서 ⌘Enter)": "Replace all in this file (⌘Enter in the box)",
   "바꾸기": "Replace",
   "모두": "All",
+  "이 파일은 지금 브랜치에 없다": "This file is not on the current branch",
 };

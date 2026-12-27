@@ -9,7 +9,7 @@ export default {
   "머지 · {0}": "Merge · {0}",
   "했다": "Done",
   "한 번 더 누르면 한다": "Press again to do it",
-  "{0}(으)로 옮기기": "Switch to {0}",
+  "이 커밋에 내 브랜치가 있으면 그 브랜치로, 없으면 커밋으로 옮긴다": "Switches to a local branch at this commit if there is one, otherwise to the commit itself",
   "이 커밋으로 옮기기": "Switch to this commit",
   "여기서 브랜치 따기": "Branch from here",
   "새 브랜치 이름 · Enter": "New branch name · Enter",
