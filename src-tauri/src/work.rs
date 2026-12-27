@@ -20,9 +20,11 @@ pub fn repo_key(path: String) -> Option<String> {
 }
 
 fn git(dir: &str, args: &[&str]) -> Option<String> {
+    // 한글 같은 글자가 든 경로를 "\355\225…"로 바꿔 적지 않게 한다. 바꿔 적힌 이름은 화면에서 읽을 수도, 파일 이름으로 가를 수도 없다
     Command::new("git")
         .arg("-C")
         .arg(dir)
+        .args(["-c", "core.quotepath=false"])
         .args(args)
         .output()
         .ok()
@@ -124,6 +126,23 @@ fn left_out(diff: &str, numstat: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod cut_tests {
+    #[test]
+    fn a_korean_file_name_is_shown_as_it_is() {
+        let dir = std::env::temp_dir().join(format!("julgi-kr-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let sh = |args: &[&str]| assert!(std::process::Command::new("git").current_dir(&dir).args(["-c", "user.name=t", "-c", "user.email=t@t"]).args(args).status().unwrap().success());
+        sh(&["init", "-q", "-b", "main"]);
+        std::fs::write(dir.join("한글 파일.md"), "one\n").unwrap();
+        sh(&["add", "."]);
+        sh(&["commit", "-qm", "one"]);
+        std::fs::write(dir.join("한글 파일.md"), "one\ntwo\n").unwrap();
+        let changes = super::repo_changes(dir.to_string_lossy().into_owned()).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(changes.diff.starts_with("diff --git a/한글 파일.md b/한글 파일.md"), "{}", changes.diff);
+        // 빈칸이 든 이름은 git이 따옴표로 싼다. 글자는 그대로다
+        assert_eq!(changes.files, [" M \"한글 파일.md\""]);
+    }
+
     #[test]
     fn files_past_the_cut_are_still_named() {
         let diff = "diff --git a/a b/a\n@@\n+x\ndiff --git a/b b/b\n@@\n+y";
