@@ -69,7 +69,7 @@ const handle = (req, res) => {
   if (lib) { res.writeHead(200, { "Content-Type": lib[1] }); return res.end(readFileSync(fileURLToPath(new URL("../node_modules/" + lib[0], import.meta.url)))); }
   // ?reborn: 맥의 Julgi가 방금 다시 켜진 것처럼 처음 세 번은 터미널이 없다고 답한다
   if (url.pathname === "/api/term" && (req.headers.referer || "").includes("reborn") && ++terms <= 3) { res.writeHead(404); return res.end("{}"); }
-  if (url.pathname === "/api/term") { res.writeHead(200, { "Content-Type": "application/octet-stream" }); return void res.write("\x1b[2m$ claude --resume 7f3c…\x1b[0m\r\n\r\n\x1b[1m>\x1b[0m 쿠폰 두 개 겹칠 때 재현해봐\r\n\r\n⏺ RefundCalculator.kt:88 에서 쿠폰별로 따로 반올림합니다.\r\n  \x1b[2m테스트 추가: RefundCalculatorTest.kt\x1b[0m\r\n\r\n⏺ \x1b[32mBash\x1b[0m(./gradlew test --tests RefundCalculatorTest)\r\n  ⎿ BUILD SUCCESSFUL in 12s\r\n\r\n\x1b[1m>\x1b[0m "); }
+  if (url.pathname === "/api/term") { res.writeHead(200, { "Content-Type": "application/octet-stream" }); /* ?long: 밀어 볼 수 있게 지난 줄 200개 */ if ((req.headers.referer || "").includes("long")) res.write(Array.from({ length: 200 }, (_, i) => `지난 줄 ${i + 1}\r\n`).join("")); return void res.write("\x1b[2m$ claude --resume 7f3c…\x1b[0m\r\n\r\n\x1b[1m>\x1b[0m 쿠폰 두 개 겹칠 때 재현해봐\r\n\r\n⏺ RefundCalculator.kt:88 에서 쿠폰별로 따로 반올림합니다.\r\n  \x1b[2m테스트 추가: RefundCalculatorTest.kt\x1b[0m\r\n\r\n⏺ \x1b[32mBash\x1b[0m(./gradlew test --tests RefundCalculatorTest)\r\n  ⎿ BUILD SUCCESSFUL in 12s\r\n\r\n\x1b[1m>\x1b[0m "); }
   // ?fail: 폰이 보낸 명령을 맥이 받지 못한다
   if (req.method === "POST" && (req.headers.referer || "").includes("fail")) { res.writeHead(500); return res.end("{}"); }
   // 답하지 않는 주소. 말없이 멈춘 망을 흉내 낼 때 쓴다
