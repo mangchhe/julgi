@@ -664,7 +664,7 @@ async function startLive(s, asked) {
   const box = $("one-term");
   $("one").classList.add("live"); box.replaceChildren(); halt(T("터미널을 여는 중"));
   if (s.on === false && !asked) { me.off = true; halt(T("이 세션의 터미널은 꺼져 있다."), () => startLive(s, true), T("켜기")); return; }
-  if (s.on === false) { halt(T("터미널을 켜는 중")); try { await api("/api/start", { of: s.key }); } catch (e) { if (live === me) halt(T("터미널을 열지 못했다."), () => startLive(s, true)); return; } if (live !== me) return; }
+  if (s.on === false) { halt(T("터미널을 켜는 중")); me.started = true; try { await api("/api/start", { of: s.key }); } catch (e) { if (live === me) halt(T("터미널을 열지 못했다."), () => startLive(s, true)); return; } if (live !== me) return; }
   try { await (termReady ||= Promise.all([need("/xterm.css"), need("/xterm.js").then(() => need("/unicode11.js"))])); } catch (e) { termReady = null; if (live === me) halt(T("터미널을 열지 못했다."), () => startLive(s)); return; }
   if (live !== me) return;
   const look = (state && state.theme) || {};
@@ -718,9 +718,9 @@ async function startLive(s, asked) {
       const r = await fetch(`/api/term?pty=${me.pty}&of=${encodeURIComponent(me.key)}&cols=${cols}&rows=${rows}`, { headers: { "x-julgi-token": token }, signal: me.ctl.signal }).finally(() => clearTimeout(quiet));
       if (!r.ok) {
         // 맥의 Julgi가 방금 다시 켜졌으면 터미널이 다시 붙는 몇 초 동안은 "없다"고 답한다. 세션이 목록에 남아 있는 한 조금 더 기다린다.
-        // 그새 터미널 번호가 바뀌었으면 새 번호로 다시 연다
+        // 그새 터미널 번호가 바뀌었으면 새 번호로 다시 연다. 꺼진 것을 이제 알았으면 처음부터 다시 연다(켜거나, 꺼져 있다고 알린다)
         const cur = state && state.sessions.find((x) => x.key === me.key);
-        if (cur && cur.pty != null && (me.tries = (me.tries || 0) + 1) <= 15) { if (cur.pty !== me.pty) return void startLive(cur); await sleep(1500); continue; }
+        if (cur && cur.pty != null && (me.tries = (me.tries || 0) + 1) <= 15) { if (cur.pty !== me.pty) return void startLive(cur, asked); if (cur.on === false && !me.started) return void startLive(cur, asked); await sleep(1500); continue; }
         me.why = "gone"; break;
       }
       me.tries = 0;
@@ -1383,11 +1383,13 @@ let lastOk = Date.now();
 let pulling = null;
 let firstPage = "", toldNewer = false;
 $("newer").addEventListener("click", () => location.reload());
-const pull = () => pulling || (pulling = pullOnce().finally(() => (pulling = null)));
+const pull = () => { if (pulling) return pulling; const mine = (pulling = pullOnce().finally(() => { if (pulling === mine) pulling = null; })); return mine; };
+/** 폰을 다시 켰거나 망이 돌아왔다. 덮는 순간 받던 것은 멈춘 채 남아 있을 수 있으니 버리고 새로 묻는다 */
+const pullNow = () => { if (pullCtl) pullCtl.abort(); pulling = null; return pull(); };
 // 상태는 1초마다 묻는다. 가진 것과 같으면 맥이 본문 없이 나이만 알려 준다(304)
-let stateTag = "";
+let stateTag = "", pullCtl = null;
 const getState = () => {
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 6000);
+  const ctl = (pullCtl = new AbortController()), timer = setTimeout(() => ctl.abort(), 6000);
   return fetch("/api/state", { headers: { "x-julgi-token": token, ...(stateTag && state ? { "If-None-Match": stateTag } : {}) }, signal: ctl.signal }).then((r) => {
     if (r.status === 304 && state) { state.age = Number(r.headers.get("x-age")) || 0; return state; }
     if (!r.ok) return Promise.reject(r.status);
@@ -1519,9 +1521,9 @@ pull().then(route, route);
 let beat = 0;
 // 화면이 꺼져 있으면 읽지 않는다. 다시 켜면 아래에서 바로 읽는다
 setInterval(() => { if (!document.hidden && (view === "one" || beat++ % 3 === 0)) pull(); }, 1000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { lastOk = Math.max(lastOk, Date.now() - 5000); pull(); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { lastOk = Math.max(lastOk, Date.now() - 5000); pullNow(); } });
 // 망이 돌아오면 다음 차례를 기다리지 않고 바로 읽는다
-window.addEventListener("online", () => pull());
+window.addEventListener("online", () => pullNow());
 </script>
 </body>
 </html>
