@@ -535,6 +535,8 @@ fn serve(server: &Server, token: &str) {
                         map.insert("mac".into(), mac_name().into());
                         let age = PUBLISHED.lock().ok().and_then(|at| at.map(|t| t.elapsed().as_millis() as u64)).unwrap_or(0);
                         map.insert("age".into(), age.into());
+                        // 폰이 띄워 둔 화면이 지금 빌드의 것인지 알게 한다. 다르면 폰이 새로 고치라고 알린다
+                        map.insert("page".into(), page_tag().into());
                     }
                     json(state.to_string(), 200)
                 }

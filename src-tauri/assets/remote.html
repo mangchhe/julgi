@@ -57,6 +57,8 @@ body.has-spaces .hop { top: calc(55px + var(--sp)); }
 .conn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .conn i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
 .conn.off i { background: var(--bad); box-shadow: none; }
+.banner.newer { display: block; width: 100%; text-align: left; border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.banner.newer[hidden] { display: none; }
 .banner { background: var(--surface); border: 1px solid var(--bad); color: var(--bad); border-radius: 14px; padding: 11px 14px; font-size: 14px; margin: 2px 0 12px; }
 
 .view { padding-bottom: calc(var(--bar) + 24px + env(safe-area-inset-bottom, 0px)); animation: in 0.18s ease-out; }
@@ -349,6 +351,7 @@ details.slept[open] > summary::after { content: "▾"; }
     <div class="side"><div class="seg" id="top-seg" hidden></div><span class="conn" id="conn"><i></i></span></div>
   </header>
   <div id="banner" class="banner" hidden></div>
+  <button id="newer" class="banner newer" type="button" hidden></button>
   <main id="home" class="view"></main>
   <main id="all" class="view" hidden></main>
   <main id="acts" class="view" hidden></main>
@@ -421,7 +424,7 @@ const EN = {
   "맥에서 쓰는 중이라 멈췄다.": "Paused: in use on the Mac.", "이 터미널은 끝났다.": "This terminal has ended.", "터미널을 열지 못했다.": "Could not open the terminal.",
   "진행 과정 {0}": "Steps {0}", "골랐다: {0}": "Chose: {0}", "물음이 바뀌었다. 다시 본다": "The question changed. Refreshing", "멈추기": "Stop", "한 번 더 누르면 멈춘다": "Tap again to stop", "멈추라고 했다": "Told it to stop", "변경 보기": "Changes", "변경": "Changes", "파일 {0}": "{0} files", "아래 {0}개는 내용이 길어 맥에서 본다": "The {0} below are too long to show here; see them on the Mac", "길어서 앞부분만": "truncated", "… {0}줄 더": "… {0} more lines", "바뀐 것이 없다": "No changes", "변경을 읽지 못했다": "Could not read the changes", "잠든 세션": "Sleeping", "깨우기": "Wake", "깨우는 중. 열리면 바로 보여 준다": "Waking it. It opens here when ready", "깨우지 못했다": "Could not wake it", "모델: Opus": "Model: Opus", "모델: Sonnet": "Model: Sonnet", "모드 바꾸기": "Switch mode", "모드를 바꿨다": "Mode switched", "접기": "Less", "더 ⋯": "More ⋯", "그림을 올리는 중": "Uploading the picture", "그림: {0}": "Picture: {0}", "그림을 붙였다": "Picture attached", "그림을 올리지 못했다": "Could not upload the picture", "진행 중 · {0}": "Working · {0}", "보냈다. 시작을 기다리는 중": "Sent. Waiting for it to start", "생각하는 중": "Thinking", "읽음": "Read", "실행": "Run", "고침": "Edit", "씀": "Write", "찾음": "Search", "맡김": "Agent", "웹": "Web",
   "마지막 답을 읽지 못했다.": "Could not read the last reply.", "읽지 못했다.": "Could not read it.",
-  "맥에 {0}초째 닿지 않는다.": "Can't reach the Mac for {0}s.",
+  "맥의 Julgi가 새 버전이 됐다. 눌러서 새로 고침": "Julgi on the Mac was updated. Tap to reload", "맥에 {0}초째 닿지 않는다.": "Can't reach the Mac for {0}s.",
   "맥의 Julgi가 {0}초째 새 상태를 안 넘긴다.": "Julgi on the Mac hasn't sent an update for {0}s.",
   "나를 기다리는 세션": "sessions waiting on me", "나를 기다리는 것이 없다": "Nothing is waiting on me",
   "일하는 중 {0}": "{0} working", "열려 있음 {0}": "{0} open", "오늘 {0}번 대신 답함": "answered {0} times today for me",
@@ -1182,6 +1185,9 @@ function paint() {
   $("conn").classList.toggle("off", !state || away || stuck);
   $("conn").setAttribute("aria-label", away || stuck ? T("연결 끊김") : T("연결됨"));
   if (!$("banner").dataset.auth) { $("banner").hidden = !away && !stuck; if (away) $("banner").textContent = T("맥에 {0}초째 닿지 않는다.", Math.round((Date.now() - lastOk) / 1000)); else if (stuck) $("banner").textContent = T("맥의 Julgi가 {0}초째 새 상태를 안 넘긴다.", Math.round(state.age / 1000)); }
+  // 맥의 Julgi가 새 빌드로 바뀌었는데 폰은 예전 화면을 띄워 두고 있다. 저절로 바꾸지 않고(쓰던 글이 있을 수 있다) 알리기만 한다
+  $("newer").hidden = !(state && state.page && firstPage && state.page !== firstPage);
+  $("newer").textContent = T("맥의 Julgi가 새 버전이 됐다. 눌러서 새로 고침");
   $("title").textContent = view === "home" ? state?.mac || "Julgi" : view === "all" ? T("세션") : view === "acts" ? T("한 일") : "";
   if (!state) { if (view !== "one") $(view).replaceChildren(el("div", "skel"), el("div", "skel"), el("div", "skel")); return; }
   const waiting = state.sessions.filter(mine).length;
@@ -1270,6 +1276,8 @@ let calledBefore = null;
 let lastOk = Date.now();
 /** 읽는 중이면 또 읽지 않는다. 느린 망에서 요청이 쌓이거나, 늦게 온 옛 상태가 새 상태를 덮지 않게 한다 */
 let pulling = null;
+let firstPage = "";
+$("newer").addEventListener("click", () => location.reload());
 const pull = () => pulling || (pulling = pullOnce().finally(() => (pulling = null)));
 const pullOnce = () => api("/api/state").then((s) => {
   delete $("banner").dataset.auth;
@@ -1277,6 +1285,7 @@ const pullOnce = () => api("/api/state").then((s) => {
   // 맥의 터미널이 다른 세션으로 옮겨 가면(/branch 등) 열쇠가 바뀐다. 보던 터미널을 따라간다
   const was = view === "one" && state && state.sessions.find((x) => x.key === picked);
   if (s && s.sessions) state = s;
+  if (s && s.page) firstPage = firstPage || s.page;
   const now = was && was.pty != null && !state.sessions.some((x) => x.key === picked) && state.sessions.find((x) => x.pty === was.pty);
   if (now) { store.set("draft:" + now.key, $("answer-text").value); hop(now.key); }
   paintSpaces();

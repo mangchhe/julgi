@@ -32,6 +32,7 @@ const state = (empty) => {
 };
 const turns = (n) => Array.from({ length: n }, (_, i) => ({ said: i % 2 ? "테스트도 추가해 줘" : "쿠폰 두 개 겹칠 때 재현해봐", text: i === n - 1 ? LONG : `${i + 1}번째 답입니다. 재현했고 원인을 좁혔습니다.`, at: Date.now() - (n - i) * 9 * min }));
 
+let polls = 0;
 http.createServer((req, res) => {
   const url = new URL(req.url, "http://x");
   const empty = (req.headers.referer || "").includes("empty");
@@ -47,7 +48,8 @@ http.createServer((req, res) => {
   // 답하지 않는 주소. 말없이 멈춘 망을 흉내 낼 때 쓴다
   if (url.pathname === "/hang.js") return;
   if (url.pathname === "/api/state" && (req.headers.referer || "").includes("down")) { res.writeHead(503); return res.end(); }
-  if (url.pathname === "/api/state") return json(state(empty));
+  // ?newer: 세 번째 받기부터 맥이 새 빌드가 된 것으로 친다
+  if (url.pathname === "/api/state") return json({ ...state(empty), page: (req.headers.referer || "").includes("newer") && ++polls > 2 ? "b" : "a" });
   if (url.pathname === "/api/reply") return json({ text: LONG });
   if (url.pathname === "/api/steps") return json({ steps: [["me", "알림 종류를 표로 정리해 줘"], ["Read", "src/notify/spec.md"], ["Grep", "NotificationType"], ["Read", "docs/notify.md"], ["say", "표로 옮기는 중입니다"], ["Edit", "docs/notify.md"], ["Bash", "npm test -- notify"]] });
   if (url.pathname === "/api/turns") return json({ turns: turns(6) });
