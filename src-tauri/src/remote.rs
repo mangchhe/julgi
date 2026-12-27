@@ -256,6 +256,23 @@ fn packed(request: &tiny_http::Request, body: &'static str, kind: &str) -> Respo
     typed(Response::from_data(bytes)).with_header(Header::from_bytes("Content-Encoding", "gzip").unwrap())
 }
 
+/// 큰 JSON 답은 폰이 받을 수 있으면 압축해서 보낸다. 상태는 1초마다 가는 것이라 그대로 보내면 폰의 데이터를 시간당 백 메가 넘게 쓴다
+fn zjson(request: &tiny_http::Request, body: String, code: u16) -> Response<std::io::Cursor<Vec<u8>>> {
+    use std::io::Write;
+    let gzip = body.len() > 1024 && request.headers().iter().any(|h| h.field.equiv("Accept-Encoding") && h.value.as_str().contains("gzip"));
+    if !gzip {
+        return json(body, code);
+    }
+    let mut z = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    let _ = z.write_all(body.as_bytes());
+    let Ok(bytes) = z.finish() else { return json(body, code) };
+    Response::from_data(bytes)
+        .with_status_code(code)
+        .with_header(Header::from_bytes("Content-Type", "application/json; charset=utf-8").unwrap())
+        .with_header(Header::from_bytes("Cache-Control", "no-store").unwrap())
+        .with_header(Header::from_bytes("Content-Encoding", "gzip").unwrap())
+}
+
 /// 화면 파일이 바뀌었는지 가리는 표. 빌드마다 화면이 같으면 같다
 fn page_tag() -> String {
     use std::hash::{Hash, Hasher};
@@ -472,7 +489,7 @@ fn serve(server: &Server, token: &str) {
                     Some((repo, number)) => match crate::github::pr_diff(repo.clone(), number) {
                         Ok(full) => {
                             let (diff, rest) = trimmed(&full);
-                            json(serde_json::json!({ "diff": diff, "cut": diff.len() < full.len(), "rest": rest, "branch": format!("{repo} #{number}") }).to_string(), 200)
+                            zjson(&request, serde_json::json!({ "diff": diff, "cut": diff.len() < full.len(), "rest": rest, "branch": format!("{repo} #{number}") }).to_string(), 200)
                         }
                         Err(e) => json(serde_json::json!({ "error": e }).to_string(), 502),
                     },
@@ -489,7 +506,8 @@ fn serve(server: &Server, token: &str) {
             drop(std::thread::spawn(move || {
                 let asked = body_json(&mut request);
                 let turns = if one { serde_json::json!(turns_of_one(&state, &asked["key"])) } else { serde_json::json!(digest(&state, asked["repo"].as_str().unwrap_or(""))) };
-                let _ = request.respond(json(serde_json::json!({ "turns": turns }).to_string(), 200));
+                let reply = zjson(&request, serde_json::json!({ "turns": turns }).to_string(), 200);
+                let _ = request.respond(reply);
             }));
             continue;
         }
@@ -502,11 +520,11 @@ fn serve(server: &Server, token: &str) {
             drop(std::thread::spawn(move || {
                 let reply = match path.as_str() {
                     // 세션 id는 글자와 숫자와 하이픈뿐이다. 경로로 쓰이니 다른 글자는 받지 않는다
-                    "/api/reply" => json(serde_json::json!({ "text": if fine { crate::ledger::last_reply(id).unwrap_or_default() } else { String::new() } }).to_string(), 200),
-                    "/api/steps" => json(serde_json::json!({ "steps": if fine { crate::ledger::steps(&id) } else { Vec::new() } }).to_string(), 200),
+                    "/api/reply" => zjson(&request, serde_json::json!({ "text": if fine { crate::ledger::last_reply(id).unwrap_or_default() } else { String::new() } }).to_string(), 200),
+                    "/api/steps" => zjson(&request, serde_json::json!({ "steps": if fine { crate::ledger::steps(&id) } else { Vec::new() } }).to_string(), 200),
                     // 세션이 고친 것: 커밋하지 않은 것과 기본 브랜치에서 갈라진 뒤 커밋한 것
                     _ => match dir.and_then(crate::work::repo_changes) {
-                        Some(changes) => json(serde_json::to_string(&changes).unwrap_or_default(), 200),
+                        Some(changes) => zjson(&request, serde_json::to_string(&changes).unwrap_or_default(), 200),
                         None => json("{\"error\":\"no repo\"}".into(), 404),
                     },
                 };
@@ -551,7 +569,7 @@ fn serve(server: &Server, token: &str) {
                         // 폰이 띄워 둔 화면이 지금 빌드의 것인지 알게 한다. 다르면 폰이 새로 고치라고 알린다
                         map.insert("page".into(), page_tag().into());
                     }
-                    json(state.to_string(), 200)
+                    zjson(&request, state.to_string(), 200)
                 }
                 // 폰에서 누른 키. 지금 폰이 보고 있는 터미널에만 넣는다
                 (Method::Post, "/api/keys") => {
