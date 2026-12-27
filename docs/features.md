@@ -79,7 +79,7 @@ A rule is this: **in this situation, send this message.** When a session finishe
 
 Typing `ssh` in `⌘K` lists the hosts in `~/.ssh/config` (or type `ssh user@host`) and opens a terminal pane connected to that machine. It is a terminal only: Julgi does not track the state of a Claude session running on the remote machine. `G` shows the git graph of every branch and tag instead of the file; click a commit to see what it changed and, from there, switch to that branch (or commit), branch from it, cherry-pick it onto the current branch, or create a revert commit. Anything that changes the repo takes two presses; on a conflict Julgi shows what git said and cleans up the half-done operation. The same graph is in `⌘G` → Git when a repo is opened.
 
-`⌘G` → **Village** shows the same thing as a picture: a house per repo, a villager per open session. Villagers waiting for you stand in the plaza, working ones hammer in front of their house, resting ones just stand there. Click a villager to go to that session.
+`⌘G` → **Village** shows the same thing as a picture: a house per repo, a villager per open session. Villagers waiting for you stand in the plaza, working ones hammer in front of their house, resting ones just stand there. Click a villager to go to that session. On the phone the same picture is under Sessions → Village.
 - **Resizing keeps the prompt at the bottom.** When a pane grows, earlier lines are pulled down instead of leaving empty rows under the input.
 - **Fewer permission prompts.** Optionally let read-only commands, or tests and builds too, through without asking. The install script signs the app so macOS remembers folder access across updates.
 

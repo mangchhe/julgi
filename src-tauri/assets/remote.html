@@ -104,6 +104,26 @@ h2.mine { color: var(--wait); }
 .dot.mine { background: var(--wait); }
 .dot.run { background: var(--accent); }
 .pulse { animation: pulse 1.6s ease-in-out infinite; }
+/* 마을(세션 탭): 그림이라 빛깔은 테마를 따르지 않고 정해 둔다 */
+.village svg { display: block; width: 100%; height: auto; margin-top: 8px; border-radius: 16px; }
+.village p { margin: 8px 4px 0; font-size: 12.5px; color: var(--muted); }
+.vgrass { fill: #b9d99b; } .vwater { fill: #9fd3ea; } .vleaf { fill: #6fae5c; } .vtrunk { fill: #8a6a48; }
+.vroad { stroke: #ecdfb8; stroke-width: 14; stroke-linecap: round; }
+.vplaza { fill: #f3e8c6; stroke: #e2d3a4; stroke-width: 2.5; }
+.vshade { fill: rgb(0 0 0 / 0.14); } .vwall { fill: #fbf6ea; } .vglass { fill: #bfe0f2; }
+.vsign { font-size: 11px; font-weight: 700; fill: #8a6d2a; }
+.vrepo { font-size: 11.5px; font-weight: 700; fill: #2c3a22; paint-order: stroke; stroke: #b9d99b; stroke-width: 3.5px; }
+.vname { font-size: 9.5px; font-weight: 600; fill: #2c3a22; paint-order: stroke; stroke: rgb(255 255 255 / 0.75); stroke-width: 2.5px; }
+.vini { font-size: 10.5px; font-weight: 800; }
+.vp.rest { opacity: 0.72; }
+.vp.work .vbody { animation: vbob 0.9s ease-in-out infinite; }
+.vtool { fill: none; stroke: #5b4630; stroke-width: 2.6; stroke-linecap: round; transform-origin: 8px 6px; animation: vswing 0.9s ease-in-out infinite; }
+.vcall rect { fill: #e8590c; } .vcall text { font-size: 12px; font-weight: 800; fill: #fff; }
+.vcall { animation: vhop 1.2s ease-in-out infinite; }
+@keyframes vbob { 50% { transform: translateY(-2.5px); } }
+@keyframes vswing { 50% { transform: rotate(-28deg); } }
+@keyframes vhop { 50% { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .vp.work .vbody, .vtool, .vcall { animation: none; } }
 /* 홈의 얼굴 줄 */
 .crowd { display: flex; gap: 12px; overflow-x: auto; margin: 4px -18px 2px; padding: 8px 20px 8px; scrollbar-width: none; }
 .crowd::-webkit-scrollbar { display: none; }
@@ -376,7 +396,7 @@ const $ = (id) => document.getElementById(id);
 // 글의 언어: 폰의 언어가 한국어면 한국어, 아니면 영어. 한국어 글이 원문이고 사전의 열쇠다. 값의 자리는 {0}
 const KO = /^ko/i.test(navigator.language || "");
 const EN = {
-  "답함": "Replied", "판정 못 함": "Could not judge", "지난 답함 {0}": "Older replies {0}", "모두 읽음": "Mark all read",
+  "답함": "Replied", "판정 못 함": "Could not judge", "지난 답함 {0}": "Older replies {0}", "마을": "Village", "마을이 비어 있다": "The village is empty", "그 밖": "Other", "광장": "Plaza", "광장 · 내 차례 {0}": "Plaza · my turn {0}", "광장에 나와 있으면 내 차례 · 망치질하면 일하는 중 · 누르면 그 세션으로": "In the plaza: waiting for me · hammering: working · tap to open", "모두 읽음": "Mark all read",
   "뒤로": "Back", "이 맥": "This Mac", "연결됨": "Connected", "연결 끊김": "Offline",
   "홈": "Home", "세션": "Sessions", "한 일": "Activity", "새 일": "New task", "닫기": "Close",
   "답 쓰기": "Write a reply", "이 세션에 보낼 답": "Reply to send to this session", "보내기": "Send",
@@ -841,9 +861,44 @@ function paintPlaces() {
 }
 
 /** 세션의 얼굴: 이름 첫 글자를 세션마다 다른 빛깔의 타일에 담는다. 빛깔은 세션 id에서 나와 이름을 바꿔도 그대로다. 구석의 점이 상태다 */
+const hueOf = (text) => [...String(text || "")].reduce((h, c) => Math.imul(h ^ c.codePointAt(0), 2654435761) >>> 0, 7) % 360;
+const firstOf = (name) => ([...String(name || "").replace(/^[^\p{L}\p{N}]+/u, "")][0] || "·").toUpperCase();
+const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+/**
+ * 마을: 레포마다 집 한 채, 세션마다 주민 한 명. 서 있는 곳이 상태다.
+ * 나를 기다리면 가운데 광장에, 일하면 자기 집 앞에서 망치질하고, 쉬면 집 앞에 서 있기만 한다. 주민을 누르면 그 세션으로 간다
+ */
+function village(list) {
+  if (!list.length) return el("div", "empty", T("마을이 비어 있다"));
+  const CX = 200, CY = 285, names = [...new Set(list.map((x) => x.repo || T("기타")))];
+  const repos = names.length > 8 ? [...names.slice(0, 7), T("그 밖")] : names;
+  const houseOf = (x) => { const i = repos.indexOf(x.repo || T("기타")); return i < 0 ? repos.length - 1 : i; };
+  const spot = (i) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / repos.length + (repos.length === 2 ? Math.PI / 2 : 0); return [CX + 138 * Math.cos(a), CY - 12 + 210 * Math.sin(a)]; };
+  const person = (x, px, py, named) => {
+    const at = mine(x) ? "plaza" : busy(x) ? "work" : "rest", h = hueOf(x.id || x.key);
+    return `<g class="vp ${at}" data-k="${esc(x.key)}" transform="translate(${px} ${py})"><rect x="-18" y="-22" width="36" height="52" fill="transparent"/><ellipse cx="0" cy="17" rx="10" ry="3.2" class="vshade"/><g class="vbody"><rect x="-7.5" y="0" width="15" height="15" rx="5" fill="hsl(${hueOf(x.repo)} 55% 52%)"/><circle cx="0" cy="-8" r="10.5" fill="hsl(${h} 70% 88%)" stroke="hsl(${h} 45% 40%)" stroke-width="1.5"/><text x="0" y="-4" text-anchor="middle" class="vini" fill="hsl(${h} 50% 28%)">${esc(firstOf(x.name))}</text>${at === "work" ? '<path class="vtool" d="M8 6 L17 -5 M13.5 -8 L20 -2.5"/>' : ""}</g>${at === "plaza" ? '<g class="vcall"><rect x="6" y="-30" width="14" height="16" rx="5"/><text x="13" y="-18" text-anchor="middle">!</text></g>' : ""}${named ? `<text x="0" y="29" text-anchor="middle" class="vname">${esc([...x.name].length > 7 ? [...x.name].slice(0, 6).join("") + "…" : x.name)}</text>` : ""}</g>`;
+  };
+  // 셋까지는 이름표를 달고 넉넉히, 그보다 많으면 이름표를 떼고 촘촘히 선다
+  const line = (group, cx, y) => { const dense = group.length > 3, per = dense ? 5 : 3, gap = dense ? 27 : 44; return group.map((x, n) => { const row = Math.floor(n / per), inRow = Math.min(per, group.length - row * per); return person(x, cx + ((n % per) - (inRow - 1) / 2) * gap, y + row * (dense ? 38 : 46), !dense); }).join(""); };
+  const plaza = list.filter(mine);
+  let art = `<rect width="400" height="570" rx="16" class="vgrass"/><ellipse cx="352" cy="532" rx="34" ry="16" class="vwater"/>` + [[26, 30], [374, 34], [28, 540]].map(([x, y]) => `<rect x="${x - 2}" y="${y + 5}" width="4" height="10" rx="1.5" class="vtrunk"/><circle cx="${x}" cy="${y}" r="12" class="vleaf"/>`).join("");
+  art += repos.map((_, i) => { const [x, y] = spot(i); return `<line x1="${CX}" y1="${CY}" x2="${x}" y2="${y}" class="vroad"/>`; }).join("");
+  art += `<ellipse cx="${CX}" cy="${CY}" rx="92" ry="64" class="vplaza"/><text x="${CX}" y="${CY - 42}" text-anchor="middle" class="vsign">${esc(plaza.length ? T("광장 · 내 차례 {0}", plaza.length) : T("광장"))}</text>`;
+  repos.forEach((repo, i) => {
+    const [x, y] = spot(i), h = hueOf(repo), here = list.filter((s) => houseOf(s) === i && !mine(s));
+    art += `<g transform="translate(${x} ${y})"><ellipse cx="0" cy="20" rx="46" ry="9" class="vshade"/><rect x="-27" y="-10" width="54" height="30" rx="3" class="vwall"/><polygon points="-35,-9 0,-35 35,-9" fill="hsl(${h} 55% 52%)"/><rect x="-6" y="3" width="12" height="17" rx="2" fill="hsl(${h} 40% 34%)"/><rect x="11" y="-3" width="10" height="9" rx="1.5" class="vglass"/><rect x="-21" y="-3" width="10" height="9" rx="1.5" class="vglass"/><text x="0" y="-41" text-anchor="middle" class="vrepo">${esc(repo.length > 16 ? repo.slice(0, 15) + "…" : repo)}</text></g>`;
+    art += line([...here.filter(busy), ...here.filter((s) => !busy(s))], x, y + 44);
+  });
+  art += line(plaza, CX, CY - 8);
+  const box = el("div", "village");
+  box.innerHTML = `<svg viewBox="0 0 400 570" role="img" aria-label="${esc(T("마을"))}">${art}</svg>`;
+  box.addEventListener("click", (e) => { const g = e.target.closest("[data-k]"); if (g) show("one", g.dataset.k); });
+  box.append(el("p", "", T("광장에 나와 있으면 내 차례 · 망치질하면 일하는 중 · 누르면 그 세션으로")));
+  return box;
+}
 const faceOf = (seed, name, state) => {
-  const f = el("span", "face", ([...String(name || "").replace(/^[^\p{L}\p{N}]+/u, "")][0] || "·").toUpperCase());
-  f.style.setProperty("--h", String([...String(seed || name || "")].reduce((h, c) => Math.imul(h ^ c.codePointAt(0), 2654435761) >>> 0, 7) % 360));
+  const f = el("span", "face", firstOf(name));
+  f.style.setProperty("--h", String(hueOf(seed || name)));
   f.setAttribute("aria-hidden", "true");
   if (state) f.append(el("i", "dot " + state));
   return f;
@@ -977,10 +1032,10 @@ function projectBar() {
   return bar;
 }
 /** 세션 탭의 두 보기: 세션 목록과, 고른 프로젝트의 답을 시간순으로 모은 것 */
-let replies = false, gathered = { repo: null, stamp: "", turns: null, open: new Set() };
+let replies = "", gathered = { repo: null, stamp: "", turns: null, open: new Set() };
 function segment() {
   const bar = el("div", "seg");
-  for (const [on, name] of [[false, T("세션")], [true, T("지난 답")]]) {
+  for (const [on, name] of [["", T("세션")], ["village", T("마을")], ["replies", T("지난 답")]]) {
     const b = el("button", replies === on ? "on" : "", name); b.type = "button"; b.setAttribute("aria-pressed", String(replies === on));
     b.addEventListener("click", () => { replies = on; paint(); window.scrollTo(0, 0); });
     bar.append(b);
@@ -1011,7 +1066,8 @@ function paintReplies(only) {
 }
 function paintAll() {
   const only = project();
-  if (replies) return $("all").replaceChildren(...(projects().length > 1 ? [projectBar()] : []), segment(), ...paintReplies(only));
+  if (replies === "replies") return $("all").replaceChildren(...(projects().length > 1 ? [projectBar()] : []), segment(), ...paintReplies(only));
+  if (replies === "village") return $("all").replaceChildren(...(projects().length > 1 ? [projectBar()] : []), segment(), village(state.sessions.filter((x) => !only || x.repo === only)));
   const s = state.sessions.filter((x) => !only || x.repo === only);
   const nodes = projects().length > 1 ? [projectBar(), segment()] : [segment()];
   if (only && !s.length) nodes.push(el("div", "empty", T("이 프로젝트에 열린 세션이 없다")));
