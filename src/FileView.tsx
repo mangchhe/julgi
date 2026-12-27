@@ -117,6 +117,26 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
     return rows.map((l) => paint(l, lang) ?? plain(l)).join("\n") + "\n";
   }, [draft, path]);
   const paintRef = useRef<HTMLPreElement>(null);
+  // 고치는 중에 치던 낱말로 시작하는, 이 파일에 이미 있는 낱말들. Tab으로 넣는다
+  // ponytail: 이 파일의 낱말만 본다(언어를 모른다). 자리는 글자 수로 셈해서 한글·탭이 섞인 줄에서는 조금 어긋난다. 제대로 하려면 언어 서버를 붙인다
+  const [hint, setHint] = useState<{ words: string[]; at: number; len: number; top: number; left: string }>();
+  const suggest = (el: HTMLTextAreaElement) => {
+    const pos = el.selectionStart;
+    const before = el.value.slice(0, pos);
+    const part = el.selectionEnd === pos && !/[\w$]/.test(el.value[pos] ?? "") ? before.match(/[\w$]{2,}$/)?.[0] : undefined;
+    if (!part) return setHint(undefined);
+    const low = part.toLowerCase();
+    const words = [...new Set(el.value.match(/[\w$]{3,}/g) ?? [])].filter((w) => w !== part && w.toLowerCase().startsWith(low)).slice(0, 6);
+    if (!words.length) return setHint(undefined);
+    const row = before.split("\n");
+    const col = row[row.length - 1].length - part.length;
+    setHint({ words, at: 0, len: part.length, top: 12 + row.length * 12.5 * 1.55 - el.scrollTop, left: `calc(${col}ch - ${el.scrollLeft}px)` });
+  };
+  const take = (el: HTMLTextAreaElement, word: string) => {
+    el.setRangeText(word, el.selectionStart - hint!.len, el.selectionStart, "end");
+    setDraft(el.value);
+    setHint(undefined);
+  };
   // 한글처럼 글자를 조합하는 동안에는 색칠본을 감추고 글 칸의 글자를 그대로 보여 준다. 조합 중인 글자와 밑줄은 글 칸만 그릴 수 있다
   const [composing, setComposing] = useState(false);
   // 새 파일 만들기: 칸이 열려 있으면 그 경로(레포 맨 위부터)
@@ -250,6 +270,12 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
     const typing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement;
     if (e.metaKey && e.key === "s") return e.preventDefault(), save();
     if (e.metaKey && e.key === "f" && (text !== undefined || draft !== undefined) && !graph) return e.preventDefault(), e.stopPropagation(), setFind(find ?? ""), setFindAt(-1), void setTimeout(() => box.current?.querySelector<HTMLInputElement>(".fv-q")?.select(), 0);
+    if (hint && e.target instanceof HTMLTextAreaElement && !e.nativeEvent.isComposing) {
+      if (e.key === "Tab") return e.preventDefault(), take(e.target, hint.words[hint.at]);
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") return e.preventDefault(), setHint({ ...hint, at: (hint.at + (e.key === "ArrowDown" ? 1 : hint.words.length - 1)) % hint.words.length });
+      if (e.key === "Escape") return e.preventDefault(), e.stopPropagation(), setHint(undefined);
+      if (e.key.startsWith("Arrow") || e.key === "Enter") setHint(undefined);
+    }
     if (e.key === "Escape" && typing) {
       e.preventDefault();
       e.stopPropagation();
@@ -452,12 +478,25 @@ export default function FileView({ target, onClose }: { target: FileTarget; onCl
                     spellCheck={false}
                     wrap="off"
                     value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
+                    onChange={(e) => (setDraft(e.target.value), (e.nativeEvent as InputEvent).isComposing ? setHint(undefined) : suggest(e.target))}
+                    onMouseDown={() => setHint(undefined)}
+                    onBlur={() => setHint(undefined)}
                     onScroll={(e) => {
+                      setHint(undefined);
                       if (gutter.current) gutter.current.scrollTop = e.currentTarget.scrollTop;
                       if (paintRef.current) (paintRef.current.scrollTop = e.currentTarget.scrollTop), (paintRef.current.scrollLeft = e.currentTarget.scrollLeft);
                     }}
                   />
+                  {hint && (
+                    <div className="fv-hint" style={{ top: hint.top, left: hint.left }}>
+                      {hint.words.map((w, i) => (
+                        <div key={w} className={i === hint.at ? "on" : ""}>
+                          {w}
+                        </div>
+                      ))}
+                      <small>Tab</small>
+                    </div>
+                  )}
                 </div>
               </div>
             ) : raw ? (

@@ -1614,6 +1614,11 @@ body.dragging .pane-body { pointer-events: none; }
 .fv-edit-stack { position: relative; flex: 1; min-width: 0; height: 100%; }
 .fv-edit-paint { position: absolute; inset: 0; margin: 0; padding: 12px 16px 12px 0; box-sizing: border-box; overflow: hidden; pointer-events: none; font-family: ui-monospace, Menlo, "Apple SD Gothic Neo", monospace; font-size: 12.5px; line-height: 1.55; color: var(--ink); white-space: pre; tab-size: 4; }
 .fv-edit-stack .fv-edit { position: relative; width: 100%; background: transparent; }
+/* 치던 낱말의 후보. 글 칸과 같은 글꼴이라 ch로 자리를 잡는다 */
+.fv-hint { position: absolute; z-index: 2; margin-left: -11px; min-width: 120px; max-width: 320px; padding: 3px; font-family: ui-monospace, Menlo, "Apple SD Gothic Neo", monospace; font-size: 12.5px; line-height: 1.55; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 7px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28); pointer-events: none; }
+.fv-hint div { padding: 0 7px; border-radius: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-hint div.on { background: var(--accent-soft); }
+.fv-hint small { position: absolute; right: 7px; top: 3px; font-size: 10.5px; color: var(--muted); }
 .fv-edit.painted { color: transparent; caret-color: var(--ink); }
 /* 기울인 글자는 폭이 달라 글 칸의 글자와 어긋난다. 고치는 칸에서는 바로 세운다 */
 .fv-edit-paint .hljs-comment, .fv-edit-paint .hljs-quote { font-style: normal; }
