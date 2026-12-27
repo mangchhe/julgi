@@ -1286,7 +1286,7 @@ let calledBefore = null;
 let lastOk = Date.now();
 /** 읽는 중이면 또 읽지 않는다. 느린 망에서 요청이 쌓이거나, 늦게 온 옛 상태가 새 상태를 덮지 않게 한다 */
 let pulling = null;
-let firstPage = "";
+let firstPage = "", toldNewer = false;
 $("newer").addEventListener("click", () => location.reload());
 const pull = () => pulling || (pulling = pullOnce().finally(() => (pulling = null)));
 const pullOnce = () => api("/api/state").then((s) => {
@@ -1296,6 +1296,8 @@ const pullOnce = () => api("/api/state").then((s) => {
   const was = view === "one" && state && state.sessions.find((x) => x.key === picked);
   if (s && s.sessions) state = s;
   if (s && s.page) firstPage = firstPage || s.page;
+  // 새 빌드를 처음 알아챈 순간에는 어느 화면에 있든 한 번 알린다. 위쪽 알림은 세션 화면에서는 올려야 보인다
+  if (s && s.page && s.page !== firstPage && !toldNewer) { toldNewer = true; toast(T("맥의 Julgi가 새 버전이 됐다. 눌러서 새로 고침"), "reload"); }
   const now = was && was.pty != null && !state.sessions.some((x) => x.key === picked) && state.sessions.find((x) => x.pty === was.pty);
   if (now) { store.set("draft:" + now.key, $("answer-text").value); hop(now.key); }
   paintSpaces();
@@ -1361,7 +1363,7 @@ $("attach-file").addEventListener("change", async (e) => {
   } catch (err) { toast(T("그림을 올리지 못했다")); }
 });
 $("new").addEventListener("click", () => show("throw"));
-$("toast").addEventListener("click", () => { if (!toastGo) return; const k = toastGo; $("toast").hidden = true; toastGo = ""; view === "one" ? hop(k) : show("one", k); });
+$("toast").addEventListener("click", () => { if (!toastGo) return; const k = toastGo; $("toast").hidden = true; toastGo = ""; if (k === "reload") return location.reload(); view === "one" ? hop(k) : show("one", k); });
 // 새 일 단추도 .tab이지만 탭이 아니다. data-tab이 있는 것만 화면을 바꾼다
 for (const b of document.querySelectorAll(".tab[data-tab]")) b.addEventListener("click", () => show(b.dataset.tab));
 // 폰의 뒤로 가기(스와이프)가 세션 하나와 새 일 판을 닫게, 화면을 주소의 # 뒤에 적는다
