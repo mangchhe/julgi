@@ -104,6 +104,16 @@ h2.mine { color: var(--wait); }
 .dot.mine { background: var(--wait); }
 .dot.run { background: var(--accent); }
 .pulse { animation: pulse 1.6s ease-in-out infinite; }
+/* 홈의 얼굴 줄 */
+.crowd { display: flex; gap: 12px; overflow-x: auto; margin: 4px -18px 2px; padding: 8px 20px 8px; scrollbar-width: none; }
+.crowd::-webkit-scrollbar { display: none; }
+.crowd button { flex: none; width: 60px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.crowd .face { width: 52px; height: 52px; border-radius: 17px; font-size: 22px; }
+.crowd button.mine .face { box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 5px var(--wait); }
+.crowd button.run .face { box-shadow: 0 0 0 2.5px var(--bg), 0 0 0 5px var(--accent); }
+.crowd button > span:last-child { max-width: 64px; font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crowd button.mine > span:last-child { color: var(--wait); font-weight: 700; }
+.crowd button:active .face { transform: scale(0.94); }
 /* 세션의 얼굴. --h 는 세션마다 다른 빛깔(0~359) */
 .face { position: relative; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; font-size: 16px; font-weight: 800; line-height: 1; background: hsl(var(--h) 60% 91%); color: hsl(var(--h) 45% 34%); }
 .face .dot { position: absolute; right: -3px; bottom: -3px; width: 12px; height: 12px; box-shadow: 0 0 0 2px var(--surface); }
@@ -851,7 +861,7 @@ const section = (title, cls, rows, make) => {
   const card = el("div", "card"); card.append(...rows.map(make));
   return [head, card];
 };
-let oldsOpen = false;
+let oldsOpen = false, crowdX = 0;
 function paintHome() {
   const all = state.sessions, waiting = all.filter(mine), running = all.filter(busy);
   // 맨 위 한 줄: 나를 기다리는 수와 일하는 수. 볼 것은 바로 아래 카드들이다
@@ -859,6 +869,20 @@ function paintHome() {
   hero.append(el("b", "", waiting.length ? T("나를 기다리는 세션 {0}", waiting.length) : T("나를 기다리는 것이 없다")));
   hero.append(el("span", "", [running.length ? T("일하는 중 {0}", running.length) : "", state.ruleRuns ? T("오늘 {0}번 대신 답함", state.ruleRuns) : ""].filter(Boolean).join(" · ")));
   const nodes = [hero];
+  // 열린 세션 모두의 얼굴을 한 줄에. 테두리가 상태다(나를 기다리면 주황, 일하면 파랑). 누르면 그 세션으로 간다
+  if (all.length > 1) {
+    const crowd = el("div", "crowd");
+    for (const s of [...waiting, ...running.filter((x) => !mine(x)), ...all.filter((x) => !mine(x) && !busy(x))]) {
+      const b = el("button", kindOf(s)); b.type = "button"; b.setAttribute("aria-label", s.name);
+      b.append(faceOf(s.id || s.key, s.name, ""), el("span", "", s.name));
+      b.addEventListener("click", () => show("one", s.key));
+      crowd.append(b);
+    }
+    // 3초마다 다시 그려도 옆으로 민 자리는 그대로 둔다
+    crowd.addEventListener("scroll", () => { crowdX = crowd.scrollLeft; }, { passive: true });
+    requestAnimationFrame(() => { crowd.scrollLeft = crowdX; });
+    nodes.push(crowd);
+  }
   // 사용량과 SQL 장부는 늘 보는 것이 아니라 맨 아래에 둔다
   const tail = [];
   if (state.usage && state.usage.length) {
