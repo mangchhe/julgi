@@ -747,6 +747,7 @@ const refitSoon = () => { clearTimeout(refit); refit = setTimeout(() => { const 
 if (window.visualViewport) {
   const vv = window.visualViewport;
   const seat = () => {
+    if (vv.scale > 1.05) return; // 두 손가락으로 확대한 것이다. 보이는 높이가 줄지만 자판은 아니다
     const css = document.documentElement.style, kb = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop));
     css.setProperty("--kb", (kb > 80 ? kb : 0) + "px"); document.documentElement.classList.toggle("kb", innerHeight - vv.height > 120); css.setProperty("--vh", Math.round(vv.height) + "px");
   };
