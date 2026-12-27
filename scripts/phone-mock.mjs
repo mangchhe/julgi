@@ -32,7 +32,7 @@ const state = (empty) => {
 };
 const turns = (n) => Array.from({ length: n }, (_, i) => ({ said: i % 2 ? "테스트도 추가해 줘" : "쿠폰 두 개 겹칠 때 재현해봐", text: i === n - 1 ? LONG : `${i + 1}번째 답입니다. 재현했고 원인을 좁혔습니다.`, at: Date.now() - (n - i) * 9 * min }));
 
-let polls = 0;
+let polls = 0, terms = 0;
 http.createServer((req, res) => {
   const url = new URL(req.url, "http://x");
   const empty = (req.headers.referer || "").includes("empty");
@@ -44,6 +44,8 @@ http.createServer((req, res) => {
   // 터미널 보기: 실제 서버처럼 xterm을 내주고, 화면 글을 한 번 흘려보낸 뒤 연결을 열어 둔다
   const lib = { "/xterm.js": ["@xterm/xterm/lib/xterm.js", "text/javascript"], "/unicode11.js": ["@xterm/addon-unicode11/lib/addon-unicode11.js", "text/javascript"], "/xterm.css": ["@xterm/xterm/css/xterm.css", "text/css"] }[url.pathname];
   if (lib) { res.writeHead(200, { "Content-Type": lib[1] }); return res.end(readFileSync(fileURLToPath(new URL("../node_modules/" + lib[0], import.meta.url)))); }
+  // ?reborn: 맥의 Julgi가 방금 다시 켜진 것처럼 처음 세 번은 터미널이 없다고 답한다
+  if (url.pathname === "/api/term" && (req.headers.referer || "").includes("reborn") && ++terms <= 3) { res.writeHead(404); return res.end("{}"); }
   if (url.pathname === "/api/term") { res.writeHead(200, { "Content-Type": "application/octet-stream" }); return void res.write("\x1b[2m$ claude --resume 7f3c…\x1b[0m\r\n\r\n\x1b[1m>\x1b[0m 쿠폰 두 개 겹칠 때 재현해봐\r\n\r\n⏺ RefundCalculator.kt:88 에서 쿠폰별로 따로 반올림합니다.\r\n  \x1b[2m테스트 추가: RefundCalculatorTest.kt\x1b[0m\r\n\r\n⏺ \x1b[32mBash\x1b[0m(./gradlew test --tests RefundCalculatorTest)\r\n  ⎿ BUILD SUCCESSFUL in 12s\r\n\r\n\x1b[1m>\x1b[0m "); }
   // 답하지 않는 주소. 말없이 멈춘 망을 흉내 낼 때 쓴다
   if (url.pathname === "/hang.js") return;

@@ -667,14 +667,21 @@ async function startLive(s) {
       const arm = () => { clearTimeout(quiet); quiet = setTimeout(() => me.ctl.abort(), 12000); };
       arm();
       const r = await fetch(`/api/term?pty=${me.pty}&cols=${cols}&rows=${rows}`, { headers: { "x-julgi-token": token }, signal: me.ctl.signal }).finally(() => clearTimeout(quiet));
-      if (!r.ok) { me.why = "gone"; break; }
+      if (!r.ok) {
+        // 맥의 Julgi가 방금 다시 켜졌으면 터미널이 다시 붙는 몇 초 동안은 "없다"고 답한다. 세션이 목록에 남아 있는 한 조금 더 기다린다.
+        // 그새 터미널 번호가 바뀌었으면 새 번호로 다시 연다
+        const cur = state && state.sessions.find((x) => x.key === me.key);
+        if (cur && cur.pty != null && (me.tries = (me.tries || 0) + 1) <= 15) { if (cur.pty !== me.pty) return void startLive(cur); await sleep(1500); continue; }
+        me.why = "gone"; break;
+      }
+      me.tries = 0;
       term.reset(); box.querySelector(".halt")?.remove();
       try { arm(); for (const reader = r.body.getReader(); ; ) { const { done, value } = await reader.read(); if (done) break; arm(); term.write(value); } } finally { clearTimeout(quiet); }
       await new Promise((r) => term.write("", r));
     } catch (e) { /* 끊기면 아래에서 다시 붙는다 */ }
     if (live === me && !me.why) await sleep(1000);
   }
-  if (live === me && me.why !== "away") halt(me.why === "mac" ? T("맥에서 쓰는 중이라 멈췄다.") : T("이 터미널은 끝났다."), me.why === "mac" ? () => startLive(s) : undefined);
+  if (live === me && me.why !== "away") halt(me.why === "mac" ? T("맥에서 쓰는 중이라 멈췄다.") : T("이 터미널은 끝났다."), () => { const cur = (state && state.sessions.find((x) => x.key === me.key && x.pty != null)) || (me.why === "mac" && s); if (cur) startLive(cur); });
 }
 $("keys").append(...KEYS.map(([name, data]) => { const b = el("button", "", name); b.type = "button"; b.addEventListener("click", () => live && api("/api/keys", { pty: live.pty, data }).catch(() => {})); return b; }));
 // 폰을 덮거나 다른 앱으로 가면 터미널을 놓아 맥 크기로 돌려주고, 돌아오면 다시 붙는다
