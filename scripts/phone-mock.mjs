@@ -43,6 +43,12 @@ const handle = (req, res) => {
     if (req.headers["if-none-match"] === tag) { res.writeHead(304, { ETag: tag }); return res.end(); }
     res.writeHead(200, { "Content-Type": "application/json", ETag: tag }); res.end(text);
   };
+  // ?open=village, term, answer: 손으로 누를 수 없는 곳(시뮬레이터)에서 마을, 터미널, 답 쓰기(자판 올라온 상태)를 바로 펴 놓고 본다
+  if (url.pathname === "/" && ["village", "term", "answer"].includes(url.searchParams.get("open"))) {
+    const go = url.searchParams.get("open") === "answer" ? 'show("one", "a"); setTimeout(() => $("answer-text").focus(), 1500);' : url.searchParams.get("open") === "term" ? 'show("one", "a"); startLive(state.sessions[0]); paint();' : 'show("all"); replies = "village"; paint();';
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    return res.end(readFileSync(page, "utf8").replace(/<\/script>\s*(?=<\/body>|<\/html>|$)/, `;setTimeout(() => { ${go} }, 1500);</script>`));
+  }
   if (url.pathname === "/") { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); return res.end(url.searchParams.has("dark") ? readFileSync(page, "utf8").replaceAll("(prefers-color-scheme: dark)", "all") : readFileSync(page)); }
   // /frame: 넓은 브라우저에서 폰 폭 둘(390, 320)과 빈 상태를 나란히 본다
   if (url.pathname === "/frame") { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); return res.end(`<body style="margin:0;display:flex;gap:16px;padding:12px;background:#888">${[[390, ""], [320, ""], [390, "&empty"]].map(([w, q]) => `<iframe src="/?t=x${q}${url.searchParams.has("dark") ? "&dark" : ""}" style="width:${w}px;height:690px;border:0;border-radius:18px"></iframe>`).join("")}</body>`); }

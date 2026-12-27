@@ -268,6 +268,13 @@ h2.mine { color: var(--wait); }
 @keyframes fade { from { opacity: 0; } }
 .sheet { position: fixed; z-index: 9; left: 0; right: 0; bottom: 0; max-width: 640px; margin: 0 auto; background: var(--bg); border-radius: 22px 22px 0 0; padding: 10px 18px calc(18px + env(safe-area-inset-bottom, 0px)); box-shadow: 0 -10px 40px rgb(0 0 0 / 0.25); animation: up 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); max-height: 92dvh; overflow-y: auto; }
 @keyframes up { from { transform: translateY(100%); } }
+/* 아이폰은 자판이 올라와도 화면 높이를 줄이지 않고 판을 통째로 밀어 올린다. 자판에 가린 높이(--kb)만큼 올려 앉히고, 보이는 높이(--vh)를 넘으면 판 안에서 민다 */
+.sheet { bottom: var(--kb, 0px); max-height: calc(var(--vh, 100dvh) - env(safe-area-inset-top, 0px) - 8px); overflow-y: auto; overscroll-behavior: contain; }
+/* 자판이 올라와 있으면 단추까지 한눈에 들게 줄이고, 자판의 둥근 모서리 옆으로 뒤 화면이 비치지 않게 감춘다 */
+.kb .sheet { padding-bottom: 12px; animation: none; }
+.kb:has(#throw:not([hidden])) .view { visibility: hidden; }
+.kb .sheet textarea { min-height: 76px; }
+.kb .sheet .grip, .kb .sheet .go + * { display: none; }
 .sheet .grip { width: 38px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 12px; }
 .sheet .head { display: flex; align-items: center; margin-bottom: 14px; }
 .sheet .head b { flex: 1; font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
@@ -620,6 +627,8 @@ function paintReply(text) {
 // 맥이 터미널에 찍히는 글자를 그대로 흘려보내고, 여기서 같은 터미널 부품(xterm)으로 그린다.
 // 보는 동안 터미널 크기를 폰 폭에 맞추므로 Claude Code가 폰 폭으로 다시 그린다. 맥에서 Julgi를 만지면 맥이 되찾아 간다.
 let live = null;
+// ⏺ ✳ ✔ 같은 기호를 아이폰은 색 있는 그림 글자로 그려 옆 칸을 덮는다. 뒤에 U+FE0E를 붙여 글자 모양으로 그리게 한다. 원래 그림인 것(✅ 따위)은 둔다
+const asText = (text) => text.replace(/(?!\p{Emoji_Presentation})(?![0-9#*])\p{Emoji}(?!\uFE0F)/gu, "$&\uFE0E");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const need = (src) => new Promise((ok, fail) => { const n = src.endsWith(".css") ? Object.assign(document.createElement("link"), { rel: "stylesheet", href: src + "?t=" + token }) : Object.assign(document.createElement("script"), { src: src + "?t=" + token }); const late = setTimeout(() => { n.remove(); fail(); }, 15000); n.onload = () => { clearTimeout(late); ok(); }; n.onerror = () => { clearTimeout(late); n.remove(); fail(); }; document.head.append(n); });
 let termReady;
@@ -699,8 +708,8 @@ async function startLive(s) {
         me.why = "gone"; break;
       }
       me.tries = 0;
-      term.reset(); box.querySelector(".halt")?.remove();
-      try { arm(); for (const reader = r.body.getReader(); ; ) { const { done, value } = await reader.read(); if (done) break; arm(); term.write(value); } } finally { clearTimeout(quiet); }
+      term.reset(); box.querySelector(".halt")?.remove(); const read = new TextDecoder();
+      try { arm(); for (const reader = r.body.getReader(); ; ) { const { done, value } = await reader.read(); if (done) break; arm(); term.write(asText(read.decode(value, { stream: true }))); } } finally { clearTimeout(quiet); }
       await new Promise((r) => term.write("", r));
     } catch (e) { /* 끊기면 아래에서 다시 붙는다 */ }
     if (live === me && !me.why) await sleep(1000);
@@ -716,6 +725,16 @@ $("keys").append(...KEYS.map(([name, data]) => { const b = el("button", "", name
 let refit = 0;
 const refitSoon = () => { clearTimeout(refit); refit = setTimeout(() => { const s = live && live.fit && state && state.sessions.find((x) => x.key === live.key); if (s && live.fit() !== live.size) startLive(s); }, 400); };
 (window.visualViewport || window).addEventListener("resize", refitSoon);
+// 자판에 가린 높이와 보이는 높이. 안드로이드는 화면 자체를 줄이고, 사파리는 대개 화면을 자판 높이만큼 밀어서 가린 높이가 0이다.
+// 그래서 자판이 올라왔는지는 보이는 높이가 줄었는지로 가린다
+if (window.visualViewport) {
+  const vv = window.visualViewport;
+  const seat = () => {
+    const css = document.documentElement.style, kb = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop));
+    css.setProperty("--kb", (kb > 80 ? kb : 0) + "px"); document.documentElement.classList.toggle("kb", innerHeight - vv.height > 120); css.setProperty("--vh", Math.round(vv.height) + "px");
+  };
+  vv.addEventListener("resize", seat); vv.addEventListener("scroll", seat); seat();
+}
 if (window.ResizeObserver) new ResizeObserver(refitSoon).observe($("one-term"));
 document.addEventListener("visibilitychange", () => { const s = live && state && state.sessions.find((x) => x.key === live.key); if (document.hidden) { if (live) { live.away = true; live.why = "away"; live.ctl && live.ctl.abort(); } } else if (live && live.away && s) startLive(s); });
 
@@ -729,7 +748,7 @@ function loadNow(s) {
   nowing = true;
   api("/api/now?key=" + encodeURIComponent(s.key), undefined, 0, "now").finally(() => (nowing = false)).then(({ now }) => {
     // 터미널이 오른쪽에 붙여 그린 줄(상태 표시 따위)은 앞에 빈칸이 수십 개다. 폰의 좁은 칸에서는 빈 줄로 접히니 들여쓰기 정도로 줄인다
-    now = (now || "").replace(/^ {9,}/gm, "  ");
+    now = asText((now || "").replace(/^ {9,}/gm, "  "));
     if (picked !== s.key || (nowOf.key === s.key && nowOf.text === now)) return;
     nowOf = { key: s.key, text: now };
     $("one-now").hidden = !nowOf.text; $("one-now").textContent = nowOf.text;
