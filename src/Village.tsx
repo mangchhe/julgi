@@ -30,7 +30,15 @@ export default function Village({ open, states, byId, nameOf, onShow }: Props) {
   const plaza = folk.filter((f) => f.at === "plaza");
   if (!folk.length) return <div className="gt-dim vil-none">{tr`마을이 비어 있다. 세션을 열면 주민이 나타난다`}</div>;
 
-  const person = (f: (typeof folk)[number], x: number, y: number) => (
+  // 한 무리를 가운데 맞춰 줄 세운다. 넷까지는 이름표를 달고 넉넉히, 그보다 많으면 이름표를 떼고 촘촘히 선다(이름은 올리면 보인다)
+  const line = (group: typeof folk, cx: number, y: number, wide: number) => {
+    const dense = group.length > 4, per = dense ? 7 : 4, gap = dense ? 36 : wide;
+    return group.map((f, n) => {
+      const row = Math.floor(n / per), inRow = Math.min(per, group.length - row * per);
+      return person(f, cx + ((n % per) - (inRow - 1) / 2) * gap, y + row * (dense ? 40 : 50), !dense);
+    });
+  };
+  const person = (f: (typeof folk)[number], x: number, y: number, named = true) => (
     <g key={f.key} className={"vil-p " + f.at} transform={`translate(${x} ${y})`} onClick={() => onShow(f.key)}>
       <title>{`${f.name}\n${f.repo} · ${f.at === "plaza" ? tr`내 차례` : f.at === "work" ? tr`일하는 중` : tr`쉬는 중`}`}</title>
       <ellipse cx="0" cy="17" rx="11" ry="3.5" className="vil-shade" />
@@ -50,9 +58,11 @@ export default function Village({ open, states, byId, nameOf, onShow }: Props) {
           </text>
         </g>
       )}
-      <text x="0" y="31" textAnchor="middle" className="vil-name">
-        {f.name.length > 9 ? f.name.slice(0, 8) + "…" : f.name}
-      </text>
+      {named && (
+        <text x="0" y="31" textAnchor="middle" className="vil-name">
+          {f.name.length > 9 ? f.name.slice(0, 8) + "…" : f.name}
+        </text>
+      )}
     </g>
   );
 
@@ -94,19 +104,13 @@ export default function Village({ open, states, byId, nameOf, onShow }: Props) {
                   {repo.length > 18 ? repo.slice(0, 17) + "…" : repo}
                 </text>
               </g>
-              {/* 그 집 주민은 집 앞마당에 한 줄로 선다. 일하는 주민이 앞, 쉬는 주민이 뒤. 넷씩 한 줄 */}
-              {[...here.filter((f) => f.at === "work"), ...here.filter((f) => f.at === "rest")].map((f, n, all) => {
-                const row = Math.floor(n / 4), inRow = Math.min(4, all.length - row * 4);
-                return person(f, x + ((n % 4) - (inRow - 1) / 2) * 62, y + 54 + row * 50);
-              })}
+              {/* 그 집 주민은 집 앞마당에 선다. 일하는 주민이 앞, 쉬는 주민이 뒤 */}
+              {line([...here.filter((f) => f.at === "work"), ...here.filter((f) => f.at === "rest")], x, y + 54, 62)}
             </g>
           );
         })}
-        {/* 나를 기다리는 주민은 광장에 나와 있다. 넷씩 한 줄 */}
-        {plaza.map((f, n) => {
-          const row = Math.floor(n / 4), inRow = Math.min(4, plaza.length - row * 4);
-          return person(f, CX + ((n % 4) - (inRow - 1) / 2) * 70, CY - 18 + row * 52);
-        })}
+        {/* 나를 기다리는 주민은 광장에 나와 있다 */}
+        {line(plaza, CX, CY - 18, 70)}
       </svg>
       <div className="vil-key">
         <span className="plaza">{tr`광장에 나와 있으면 내 차례`}</span>

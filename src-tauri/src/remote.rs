@@ -324,7 +324,9 @@ fn upload(request: &mut tiny_http::Request, url: &str) -> Response<std::io::Curs
     let _ = request.as_reader().take(15_000_001).read_to_end(&mut bytes);
     let dir = root().join("uploads");
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
-    let path = dir.join(format!("phone-{stamp}.{ext}"));
+    // 같은 밀리초에 올라온 그림이 서로 덮지 않게 차례 번호를 붙인다
+    static NTH: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let path = dir.join(format!("phone-{stamp}-{}.{ext}", NTH.fetch_add(1, Ordering::Relaxed)));
     if ext.is_empty() || bytes.is_empty() || bytes.len() > 15_000_000 || fs::create_dir_all(&dir).and_then(|_| fs::write(&path, &bytes)).is_err() {
         json("{\"error\":\"upload\"}".into(), 400)
     } else {
