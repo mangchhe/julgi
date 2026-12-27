@@ -254,6 +254,11 @@ h2.mine { color: var(--wait); }
 #answer[data-busy] .send::after { content: ""; width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid var(--accent); border-right-color: transparent; animation: going 0.7s linear infinite; }
 #answer[data-busy] textarea { opacity: 0.55; }
 @keyframes going { to { transform: rotate(360deg); } }
+/* 누른 고르기와 던지기 단추도 답이 올 때까지 일하는 중으로 보인다 */
+.choices button.going, .need .opts button.going { border-color: var(--accent); background: var(--accent-soft); }
+.choices button.going::after, .need .opts button.going::after, .go.going::after { content: ""; flex: none; align-self: center; margin-left: auto; width: 14px; height: 14px; border-radius: 50%; border: 2.5px solid var(--accent); border-right-color: transparent; animation: going 0.7s linear infinite; }
+.go.going { opacity: 0.75; }
+.go.going::after { display: inline-block; vertical-align: -2px; margin-left: 10px; border-color: var(--on-accent); border-right-color: transparent; }
 
 /* 새 일: 아래에서 올라오는 판 */
 .veil { position: fixed; inset: 0; z-index: 8; background: rgb(0 0 0 / 0.42); animation: fade 0.18s ease-out; }
@@ -521,7 +526,8 @@ const optsOf = (s, cls) => {
   for (const c of s.choices || []) {
     const b = el("button", c.on ? "on" : ""); b.type = "button";
     b.append(el("b", "", String(c.n)), el("span", "", c.label));
-    b.addEventListener("click", (e) => { e.stopPropagation(); choose(s, c); });
+    // 누른 고르기는 답이 올 때까지 표시해 둔다. 느린 망에서는 몇 초 동안 눌렸는지 알 길이 없다
+    b.addEventListener("click", (e) => { e.stopPropagation(); const going = choose(s, c); if (going && going.finally) { b.classList.add("going"); going.finally(() => b.classList.remove("going")); } });
     box.append(b);
   }
   return box;
@@ -1376,8 +1382,8 @@ $("throw").addEventListener("submit", (e) => {
   e.preventDefault();
   const text = $("throw-text").value.trim();
   if (!text || !where) return;
-  $("throw-send").disabled = true; store.set("where", where);
-  api("/api/new", { target: where, text, id: once("new", where, text) }).then(() => { once(); $("throw-text").value = ""; store.set("draft-new", ""); toast(T("던졌다. 곧 세션이 열린다")); history.back(); }, () => { toast(T("던지지 못했다")); $("throw-send").disabled = false; });
+  $("throw-send").disabled = true; $("throw-send").classList.add("going"); store.set("where", where);
+  api("/api/new", { target: where, text, id: once("new", where, text) }).finally(() => $("throw-send").classList.remove("going")).then(() => { once(); $("throw-text").value = ""; store.set("draft-new", ""); toast(T("던졌다. 곧 세션이 열린다")); history.back(); }, () => { toast(T("던지지 못했다")); $("throw-send").disabled = false; });
 });
 // 이 화면이 쌓은 기록이 있을 때만 뒤로 간다. 세션 주소로 바로 열었으면 갈 곳이 없으니 홈을 그 자리에 놓는다
 const goBack = () => { if (history.state === "julgi") return history.back(); history.replaceState(null, "", location.pathname + location.search); route(); };
