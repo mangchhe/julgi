@@ -24,4 +24,12 @@ export default {
   "이 일 끝내기": "Finish this work",
   "닫기 (⌘I)": "Close (⌘I)",
   "이 폴더의 파일을 보고 고친다": "See and edit the files in this folder",
+  "이번 차례에 한 일 {0}": "This turn · {0} steps",
+  "읽음": "Read",
+  "돌림": "Ran",
+  "바꿈": "Edited",
+  "찾음": "Searched",
+  "맡김": "Delegated",
+  "웹": "Web",
+  "그 밖": "Other",
 } as Record<string, string>;

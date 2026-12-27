@@ -1,5 +1,6 @@
 import { openFile } from "./FileView";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ago, Change, hot, kilo, linkLabel, Session, Thread } from "./model";
 import { tr } from "./i18n";
@@ -8,6 +9,15 @@ import { tr } from "./i18n";
 export type Member = { id: string; title: string; here: boolean };
 export type ThreadOps = { name: (name: string) => void; leave: (sessionId: string) => void; drop: () => void; finish: () => void; changes: () => void };
 type Props = { session?: Session; cwd: string; thread?: Thread; memory: string; members: Member[]; ops: ThreadOps; change?: Change; onClose?: () => void };
+
+/** 도구 이름을 한 일의 갈래로 묶는다 */
+const KIND: Record<string, string> = { Read: "읽음", Bash: "돌림", Edit: "바꿈", Write: "바꿈", NotebookEdit: "바꿈", Grep: "찾음", Glob: "찾음", Agent: "맡김", Task: "맡김", WebFetch: "웹", WebSearch: "웹" }; // i18n-ok
+const OTHER = "그 밖"; // i18n-ok
+/** 도구에 준 것 가운데 무엇을 했는지 알려 주는 한 마디: 파일 이름, 명령, 찾는 말 */
+const about = (input: Record<string, unknown>) => {
+  const text = [input.file_path, input.command, input.pattern, input.description, input.url, input.query].find((v) => typeof v === "string") as string | undefined;
+  return !text ? "" : text === input.file_path ? text.split("/").slice(-2).join("/") : text.split("\n")[0].slice(0, 80);
+};
 
 /** 인계 글의 마크다운을 읽기 좋게 줄 단위로 푼다. 제목 줄은 굵게, 나머지는 기호만 걷는다 */
 const lines = (text: string) =>
@@ -18,6 +28,12 @@ const lines = (text: string) =>
 
 export default function Info({ session, cwd, thread, memory, members, ops, change, onClose }: Props) {
   const [full, setFull] = useState(false);
+  // 이번 차례에 세션이 쓴 도구들. 패널을 열 때와 기록이 늘 때 다시 읽는다
+  const [tools, setTools] = useState<[string, Record<string, unknown>][]>([]);
+  useEffect(() => {
+    if (!session?.id) return setTools([]);
+    void invoke<[string, Record<string, unknown>][] | null>("turn_tools", { sessionId: session.id }).then((list) => setTools(list ?? []), () => setTools([]));
+  }, [session?.id, session?.mtime]);
   const short = (path: string) => path.replace(/^\/Users\/[^/]+/, "~");
   if (!session)
     return (
@@ -63,6 +79,24 @@ export default function Info({ session, cwd, thread, memory, members, ops, chang
       {session.topic && <div className="info-v"><b>{session.topic}</b></div>}
       <div className="info-v">{session.recap || (!thread && memory.trim()) || tr("요약이 아직 없다. 세션이 쉬면 Julgi가 만든다")}</div>
 
+      {tools.length > 0 && (
+        <>
+          <div className="info-h">
+            {tr`이번 차례에 한 일 ${tools.length}`}
+            <span className="info-kinds">
+              {Object.entries(tools.reduce<Record<string, number>>((n, [name]) => ((n[KIND[name] ?? OTHER] = (n[KIND[name] ?? OTHER] ?? 0) + 1), n), {}))
+                .map(([kind, n]) => `${tr(kind)} ${n}`)
+                .join(" · ")}
+            </span>
+          </div>
+          {tools.slice(-6).map(([name, input], i) => (
+            <div key={i} className="info-step" title={about(input)}>
+              <b>{tr(KIND[name] ?? OTHER)}</b>
+              <span>{about(input) || name}</span>
+            </div>
+          ))}
+        </>
+      )}
       {change && change.files > 0 && (
         <>
           <div className="info-h">

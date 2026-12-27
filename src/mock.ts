@@ -358,6 +358,8 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
       return ["dev-box", "build-1", "stage"];
     case "file_move":
       return `${args.root}/${args.to}`;
+    case "turn_tools":
+      return [["Read", { file_path: "/Users/me/prj/acme-api/src/refund/RefundCalculator.kt" }], ["Grep", { pattern: "roundToWon" }], ["Edit", { file_path: "/Users/me/prj/acme-api/src/refund/RefundCalculator.kt" }], ["Write", { file_path: "/Users/me/prj/acme-api/src/refund/RefundCalculatorTest.kt" }], ["Bash", { command: "./gradlew test --tests RefundCalculatorTest" }]];
     case "repo_grep":
       return String(args.word).length < 2 ? [] : [["src/refund/RefundCalculator.kt", 86, `val discount = order.coupons.sumOf { it.amount } // ${args.word}`], ["docs/refund.md", 3, `${args.word} 규칙을 적는다`]];
     case "repo_act":
