@@ -462,7 +462,7 @@ const EN = {
   "나를 기다리는 세션": "sessions waiting on me", "나를 기다리는 것이 없다": "Nothing is waiting on me",
   "일하는 중 {0}": "{0} working", "열려 있음 {0}": "{0} open", "오늘 {0}번 대신 답함": "answered {0} times today for me",
   "내 차례": "My turn", "일하는 중": "Working", "열려 있음": "Open", "확인이 필요함": "Needs confirmation", "답을 기다림": "Waiting for my reply",
-  "맥이 이 세션을 재웠다": "The Mac put this session to sleep", "이 세션의 터미널은 꺼져 있다.": "This session's terminal is off.", "켜기": "Turn on", "터미널을 켜는 중": "Starting the terminal", "이 세션은 닫혔다": "This session is closed",
+  "맥이 이 세션을 재웠다": "The Mac put this session to sleep", "이 세션의 터미널은 꺼져 있다.": "This session's terminal is off.", "켜기": "Turn on", "터미널을 켜는 중": "Starting the terminal", "앞의 답을 보내는 중이다": "Still sending the previous answer", "이 세션은 닫혔다": "This session is closed",
   "열려 있는 세션이 없다": "No open sessions", "새 일을 던지면 맥에서 세션이 열린다.": "Send a new task and a session opens on the Mac.",
   "세션이 물음을 남기면 여기에 올라온다.": "When a session leaves a question, it shows up here.",
   "Julgi가 알아서 한 일": "What Julgi did on its own", "아직 한 일이 없다": "Nothing yet",
@@ -684,7 +684,7 @@ async function startLive(s, asked) {
   // 손을 떼도 밀던 속도로 조금 더 미끄러진다. 아래가 아니면 맨 아래로 가는 단추를 띄운다
   let from = 0, rest = 0, speed = 0, at = 0, glide = 0;
   const bottom = el("button", "bottom", "↓"); bottom.type = "button"; bottom.hidden = true; bottom.setAttribute("aria-label", T("맨 아래로"));
-  bottom.addEventListener("click", () => { cancelAnimationFrame(glide); queue = 0; if (wheeled()) api("/api/keys", { pty: me.pty, data: "\x1b[1;5F" }).then(() => { me.up = 0; mark(); }, () => {}); else term.scrollToBottom(); });
+  bottom.addEventListener("click", () => { cancelAnimationFrame(glide); queue = 0; if (wheeled()) api("/api/keys", { pty: me.pty, of: me.key, data: "\x1b[1;5F" }).then(() => { me.up = 0; mark(); }, () => {}); else term.scrollToBottom(); });
   box.append(bottom);
   // Claude Code가 전체 화면으로 그리면 지난 줄이 여기 쌓이지 않는다. 그때는 마우스 휠을 받으니 휠을 보내 세션이 스스로 올리게 한다.
   // 하나를 보내는 동안 민 것은 모았다가 한 번에 보낸다. 요청이 겹쳐 순서가 뒤바뀌지 않게
@@ -696,7 +696,7 @@ async function startLive(s, asked) {
     if (sending || !queue || live !== me) return;
     sending = true;
     const n = Math.max(-12, Math.min(12, queue)); queue -= n;
-    await api("/api/keys", { pty: me.pty, data: `\x1b[<${n < 0 ? 64 : 65};${spot}`.repeat(Math.abs(n)) }).then(() => (me.up = Math.max(0, me.up - n)), () => (queue = 0));
+    await api("/api/keys", { pty: me.pty, of: me.key, data: `\x1b[<${n < 0 ? 64 : 65};${spot}`.repeat(Math.abs(n)) }).then(() => (me.up = Math.max(0, me.up - n)), () => (queue = 0));
     sending = false; mark(); wheel();
   };
   const mark = () => { const b = term.buffer.active; bottom.hidden = wheeled() ? !me.up : b.viewportY >= b.baseY; };
@@ -731,11 +731,12 @@ async function startLive(s, asked) {
     if (live === me && !me.why) await sleep(1000);
   }
   if (live === me && me.why !== "away") {
+    me.over = true;
     const again = () => (state && state.sessions.find((x) => x.key === me.key && x.pty != null)) || (me.why === "mac" && s);
     halt(me.why === "mac" ? T("맥에서 쓰는 중이라 멈췄다.") : T("이 터미널은 끝났다."), again() ? () => { const cur = again(); if (cur) startLive(cur); else halt(T("이 터미널은 끝났다.")); } : undefined);
   }
 }
-$("keys").append(...KEYS.map(([name, data]) => { const b = el("button", "", name); b.type = "button"; b.addEventListener("click", () => live && api("/api/keys", { pty: live.pty, data }).catch(() => {})); return b; }));
+$("keys").append(...KEYS.map(([name, data]) => { const b = el("button", "", name); b.type = "button"; b.addEventListener("click", () => live && api("/api/keys", { pty: live.pty, of: live.key, data }).catch(() => {})); return b; }));
 // 폰을 덮거나 다른 앱으로 가면 터미널을 놓아 맥 크기로 돌려주고, 돌아오면 다시 붙는다
 // 터미널 자리의 크기가 달라지면(화면이 돌거나, 자판이 올라오거나, 위아래 줄이 생기고 없어지면) 칸 수를 다시 맞춘다
 let refit = 0;
@@ -765,7 +766,8 @@ function loadNow(s) {
   api("/api/now?key=" + encodeURIComponent(s.key), undefined, 0, "now").finally(() => (nowing = false)).then(({ now }) => {
     // 터미널이 오른쪽에 붙여 그린 줄(상태 표시 따위)은 앞에 빈칸이 수십 개다. 폰의 좁은 칸에서는 빈 줄로 접히니 들여쓰기 정도로 줄인다
     now = asText((now || "").replace(/^ {9,}/gm, "  "));
-    if (picked !== s.key || (nowOf.key === s.key && nowOf.text === now)) return;
+    const cur = state && state.sessions.find((x) => x.key === s.key);
+    if (picked !== s.key || !cur || !busy(cur) || (nowOf.key === s.key && nowOf.text === now)) return;
     nowOf = { key: s.key, text: now };
     $("one-now").hidden = !nowOf.text; $("one-now").textContent = nowOf.text;
   }, () => {});
@@ -1290,7 +1292,9 @@ function paint() {
     const s = state.sessions.find((x) => x.key === picked);
     // 보는 사이 맥이 재운 세션이면 여기서 바로 깨울 수 있게 한다. 열린 동안의 세션 id를 기억해 잠든 목록에서 찾는다
     // 꺼져 있다고 알린 사이 맥에서 켜졌으면(맥이 다시 켜진 직후, 맥에서 그 세션을 열었을 때) 이어서 연다
-    if (s && live && live.off && live.key === s.key && s.on) startLive(s);
+    if (s && live && live.key === s.key && s.on && (live.off || live.gone)) startLive(s);
+    // 끝났다고 알린 뒤 세션이 목록에서 사라졌다가 다시 나타나면(재웠다 깨움) 그때 이어서 연다
+    if (!s && live && live.over && live.key === picked) live.gone = true;
     if (s) seenOne = { key: s.key, id: s.id, name: s.name };
     const asleep = !s && seenOne.key === picked && (state.sleeping || []).find((z) => z.id === seenOne.id);
     $("title").textContent = s ? s.name : seenOne.key === picked ? seenOne.name : T("세션");
@@ -1324,7 +1328,7 @@ function paint() {
       $("one-status").replaceChildren(...(s ? [pill(s), el("span", "", [metaOf(s), s.model].filter(Boolean).join(" · ")), ...(bar.children.length ? [bar] : [])] : [el("span", "", asleep ? T("맥이 이 세션을 재웠다") : T("이 세션은 닫혔다"))]));
     }
     paintHop();
-    const csig = !s ? "gone" + !!asleep : s ? choiceSig(s) : "";
+    const labels = s ? choiceSig(s) : "", csig = !s ? "gone" + !!asleep : labels && s.pty + "|" + labels; // 터미널 번호가 바뀌어도 단추를 새로 만든다
     if ($("choices").dataset.sig !== csig) {
       $("choices").dataset.sig = csig;
       $("choices").hidden = !csig;
@@ -1385,7 +1389,7 @@ let firstPage = "", toldNewer = false;
 $("newer").addEventListener("click", () => location.reload());
 const pull = () => { if (pulling) return pulling; const mine = (pulling = pullOnce().finally(() => { if (pulling === mine) pulling = null; })); return mine; };
 /** 폰을 다시 켰거나 망이 돌아왔다. 덮는 순간 받던 것은 멈춘 채 남아 있을 수 있으니 버리고 새로 묻는다 */
-const pullNow = () => { if (pullCtl) pullCtl.abort(); pulling = null; return pull(); };
+const pullNow = () => { if (!state) return pull(); /* 처음 받는 중이면 그것을 기다린다 */ if (pullCtl) pullCtl.abort(); pulling = null; return pull(); };
 // 상태는 1초마다 묻는다. 가진 것과 같으면 맥이 본문 없이 나이만 알려 준다(304)
 let stateTag = "", pullCtl = null;
 const getState = () => {
@@ -1402,14 +1406,14 @@ const pullOnce = () => getState().then((s) => {
   delete $("banner").dataset.auth;
   lastOk = Date.now();
   // 맥의 터미널이 다른 세션으로 옮겨 가면(/branch 등) 열쇠가 바뀐다. 보던 터미널을 따라간다.
-  // 전에 없던 열쇠일 때만이다. 맥을 다시 켜면 터미널 번호를 처음부터 다시 매겨서, 보던 세션이 닫혔는데 번호만 같은 다른 세션이 있을 수 있다
+  // 맥이 그사이 다시 켜지지 않았고 전에 없던 열쇠일 때만이다. 맥을 다시 켜면 터미널 번호를 처음부터 다시 매겨서, 보던 세션이 닫혔는데 번호만 같은 다른 세션이 있을 수 있다
   const was = view === "one" && state && state.sessions.find((x) => x.key === picked);
-  const before = new Set(((state && state.sessions) || []).map((x) => x.key));
+  const before = new Set(((state && state.sessions) || []).map((x) => x.key)), boot = state && state.boot;
   if (s && s.sessions) state = s;
   if (s && s.page) firstPage = firstPage || s.page;
   // 새 빌드를 처음 알아챈 순간에는 어느 화면에 있든 한 번 알린다. 위쪽 알림은 세션 화면에서는 올려야 보인다
   if (s && s.page && s.page !== firstPage && !toldNewer) { toldNewer = true; toast(T("맥의 Julgi가 새 버전이 됐다. 눌러서 새로 고침"), "reload"); }
-  const now = was && was.pty != null && !state.sessions.some((x) => x.key === picked) && state.sessions.find((x) => x.pty === was.pty && !before.has(x.key));
+  const now = was && was.pty != null && boot === state.boot && !state.sessions.some((x) => x.key === picked) && state.sessions.find((x) => x.pty === was.pty && !before.has(x.key));
   if (now) { store.set("draft:" + now.key, $("answer-text").value); hop(now.key); }
   paintSpaces();
   // 새로 내 차례가 된 세션을 알린다. 처음 받은 상태는 알리지 않는다. 보고 있는 세션은 이미 눈앞이다
@@ -1436,7 +1440,8 @@ let onceFor = "", onceId = "";
 const once = (...what) => { const k = what.join("\n"); if (!k) return (onceFor = ""); if (onceFor !== k) { onceFor = k; onceId = Date.now().toString(36) + Math.random().toString(36).slice(2, 10); } return onceId; };
 const grow = (t) => { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; };
 function send(text) {
-  if (!text || !picked || $("answer").dataset.busy) return;
+  if (!text || !picked) return;
+  if ($("answer").dataset.busy) return toast(T("앞의 답을 보내는 중이다"));
   $("answer").dataset.busy = "1"; $("answer-send").disabled = true;
   const key = picked;
   if (live) live.up = 0; // 말을 보내면 세션이 맨 아래로 내려간다

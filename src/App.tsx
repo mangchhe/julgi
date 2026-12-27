@@ -2251,7 +2251,7 @@ export default function App() {
       .map((o) => {
         const st = states[o.key];
         const ch = changesRef.current[o.cwd];
-        return { key: o.key, id: o.sessionId, pty: terms.idOf(o.key), on: terms.opened(o.key), now: st?.state === "run" || st?.state === "hold" ? terms.nowOf(o.key) : "", name: nameOf(o.key), repo: repoOfOpen(o), said: (live.current.byId.get(o.sessionId ?? "")?.said_at ?? 0) * 1000, state: st?.state ?? "", label: agentsRef.current[o.sessionId ?? ""]?.length ? tr`에이전트 ${agentsRef.current[o.sessionId ?? ""].length}개 도는 중` : STATE_LABEL[st?.state ?? ""] ?? tr("열려 있음"), since: st?.since ?? 0, seen: st?.state === "wait" && looked[o.key] === st.since, unsure: !!o.sessionId && triaged.current[o.sessionId]?.since === st?.since && !!triaged.current[o.sessionId]?.failed, why: (limits.current[o.key] && tr`한도에 걸림 · ${clock(limits.current[o.key].at)}에 이어 감`) || (o.sessionId && triaged.current[o.sessionId]?.since === st?.since && triaged.current[o.sessionId]?.why) || "", changed: ch && ch.by === o.sessionId && ch.files ? tr`파일 ${ch.files} +${ch.adds} −${ch.dels}` : "", dir: dirOf(o), model: modelName(live.current.byId.get(o.sessionId ?? "")?.model), choices: st?.state === "ask" ? choicesOf(terms.text(o.key, 30)) : [], chain: live.current.threads.find((t) => t.sessions.includes(o.sessionId!))?.sessions.filter((id) => id !== o.sessionId).slice(-3) ?? [], progress: progressRef.current[live.current.threads.find((t) => t.sessions.includes(o.sessionId!))?.id ?? o.sessionId!], pr: (() => { const t = prOfSession(o.sessionId); return t ? { ...t, url: prUrl(t) } : undefined; })() };
+        return { key: o.key, id: o.sessionId, pty: terms.idOf(o.key), on: terms.opened(o.key) && !live.current.dead.includes(o.key), now: st?.state === "run" || st?.state === "hold" ? terms.nowOf(o.key) : "", name: nameOf(o.key), repo: repoOfOpen(o), said: (live.current.byId.get(o.sessionId ?? "")?.said_at ?? 0) * 1000, state: st?.state ?? "", label: agentsRef.current[o.sessionId ?? ""]?.length ? tr`에이전트 ${agentsRef.current[o.sessionId ?? ""].length}개 도는 중` : STATE_LABEL[st?.state ?? ""] ?? tr("열려 있음"), since: st?.since ?? 0, seen: st?.state === "wait" && looked[o.key] === st.since, unsure: !!o.sessionId && triaged.current[o.sessionId]?.since === st?.since && !!triaged.current[o.sessionId]?.failed, why: (limits.current[o.key] && tr`한도에 걸림 · ${clock(limits.current[o.key].at)}에 이어 감`) || (o.sessionId && triaged.current[o.sessionId]?.since === st?.since && triaged.current[o.sessionId]?.why) || "", changed: ch && ch.by === o.sessionId && ch.files ? tr`파일 ${ch.files} +${ch.adds} −${ch.dels}` : "", dir: dirOf(o), model: modelName(live.current.byId.get(o.sessionId ?? "")?.model), choices: st?.state === "ask" ? choicesOf(terms.text(o.key, 30)) : [], chain: live.current.threads.find((t) => t.sessions.includes(o.sessionId!))?.sessions.filter((id) => id !== o.sessionId).slice(-3) ?? [], progress: progressRef.current[live.current.threads.find((t) => t.sessions.includes(o.sessionId!))?.id ?? o.sessionId!], pr: (() => { const t = prOfSession(o.sessionId); return t ? { ...t, url: prUrl(t) } : undefined; })() };
       })
       .sort((a, b) => a.since - b.since);
     // 잠든 최근 세션: 폰에서 깨워 이어 할 수 있게. 폰에서 프로젝트별로 골라 보므로 레포마다 몇 개씩 넘긴다. 한 레포가 자리를 다 차지하지 않게
@@ -4344,7 +4344,17 @@ export default function App() {
     const offHeld = listen<[number, number, number]>("pty-held", (e) => terms.hold(...e.payload));
     const offFreed = listen<number>("pty-freed", (e) => terms.free(e.payload));
     // 폰이 아직 안 켜진 터미널을 열었다. 맥의 칸은 바꾸지 않고 뒤에서 켠다
-    const offStart = listen<string>("term-start", (e) => live.current.open.some((o) => o.key === e.payload) && terms.wake(e.payload));
+    const offStart = listen<string>("term-start", (e) => {
+      const o = live.current.open.find((x) => x.key === e.payload);
+      if (!o) return;
+      // 켜자마자 끝난 터미널은 그대로는 다시 켜지지 않는다. 이어 열기로 새로 만든다
+      if (live.current.dead.includes(o.key) && o.sessionId) {
+        terms.dispose(o.key);
+        terms.create({ key: o.key, cwd: o.cwd, command: resumeCommand(o.sessionId) });
+        setDead((list) => list.filter((k) => k !== o.key));
+      }
+      terms.wake(o.key);
+    });
     // 창 닫기는 끄는 게 아니라 숨기는 것이다. 세션은 뒤에서 계속 돌고 메뉴 막대 아이콘으로 다시 연다.
     const offClose = getCurrentWindow().onCloseRequested((event) => {
       event.preventDefault();

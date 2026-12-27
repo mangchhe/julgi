@@ -281,6 +281,12 @@ fn zjson(request: &tiny_http::Request, body: String, code: u16) -> Response<std:
     reply.with_header(Header::from_bytes("ETag", tag.as_str()).unwrap())
 }
 
+/// 이번에 켜진 Julgi를 가리키는 값
+fn boot() -> String {
+    static BOOT: LazyLock<String> = LazyLock::new(|| format!("{}-{:?}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis()));
+    BOOT.clone()
+}
+
 /// 터미널 번호로 찾은 세션이 폰이 말한 그 세션인가. 맥을 다시 켜면 번호를 처음부터 다시 매긴다.
 /// 폰이 그 전의 화면을 들고 있다가 누르면 번호는 이미 다른 세션의 것일 수 있다. 이름을 안 보내는 옛 화면은 그대로 받는다
 fn same_session(found: &serde_json::Value, of: Option<&str>) -> bool {
@@ -617,6 +623,8 @@ fn serve(server: &Server, token: &str) {
                         map.insert("mac".into(), mac_name().into());
                         // 폰이 띄워 둔 화면이 지금 빌드의 것인지 알게 한다. 다르면 폰이 새로 고치라고 알린다
                         map.insert("page".into(), page_tag().into());
+                        // 맥의 Julgi가 켜질 때마다 다른 값. 터미널 번호는 켤 때마다 다시 매겨서, 이 값이 같을 때만 같은 번호가 같은 터미널이다
+                        map.insert("boot".into(), boot().into());
                         // 내보낸 때(at)와 나이(age)만 다르면 같은 상태다. 폰이 가진 것과 같으면 본문 없이 나이만 알려 준다.
                         // 상태는 1초마다 묻는 것이라, 달라진 것이 없을 때까지 수십 KB를 다시 보내면 폰의 데이터와 배터리를 쓴다
                         let at = map.remove("at");
@@ -646,7 +654,8 @@ fn serve(server: &Server, token: &str) {
                     let value: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
                     let id = value["pty"].as_u64().unwrap_or(0) as u32;
                     let watched = TAPS.lock().ok().is_some_and(|taps| taps.get(&id).is_some_and(|tap| !tap.viewers.is_empty()));
-                    let ok = watched && APP.get().is_some_and(|app| crate::pty_type(app, id, value["data"].as_str().unwrap_or("").as_bytes()));
+                    let mine = value["of"].is_null() || shown_session("pty", &value["pty"]).is_some_and(|s| same_session(&s, value["of"].as_str()));
+                    let ok = watched && mine && APP.get().is_some_and(|app| crate::pty_type(app, id, value["data"].as_str().unwrap_or("").as_bytes()));
                     json(format!("{{\"ok\":{ok}}}"), if ok { 200 } else { 409 })
                 }
                 // 고르기 단추와 멈추기. 터미널을 보고 있지 않아도 되는 대신, 맥이 보여 준 세션에 정해 둔 키만 넣는다
