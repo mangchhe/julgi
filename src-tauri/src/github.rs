@@ -63,11 +63,12 @@ pub fn pr_view(repo: String, number: u64) -> Result<String, String> {
 /// PR의 변경 (git diff 글)
 #[tauri::command(async)]
 pub fn pr_diff(repo: String, number: u64) -> Result<String, String> {
+    // 한글 같은 글자가 든 이름은 따옴표와 숫자로 적혀 온다. 풀어서 준다 (맥의 PR 화면과 폰이 같이 쓴다)
     if let Some(r) = gl(&repo) {
-        return gitlab::diff(r, number);
+        return gitlab::diff(r, number).map(|diff| crate::work::plain_names(&diff));
     }
     check_repo(&repo)?;
-    run(&["pr", "diff", &number.to_string(), "-R", &repo])
+    run(&["pr", "diff", &number.to_string(), "-R", &repo]).map(|diff| crate::work::plain_names(&diff))
 }
 
 /// 코드 줄에 단 리뷰 코멘트들. 100개까지

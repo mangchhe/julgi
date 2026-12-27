@@ -104,7 +104,15 @@ pub struct Changes {
 #[tauri::command(async)]
 pub fn repo_changes(path: String) -> Option<Changes> {
     let branch = git(&path, &["rev-parse", "--abbrev-ref", "HEAD"])?;
-    let files: Vec<String> = git(&path, &["status", "--porcelain"]).unwrap_or_default().lines().map(str::to_owned).collect();
+    // 빈칸이 든 이름은 git이 따옴표로 싼다. 풀어서 준다 ("XY 경로"에서 경로만)
+    let files: Vec<String> = git(&path, &["status", "--porcelain"])
+        .unwrap_or_default()
+        .lines()
+        .map(|line| match line.get(3..).and_then(|p| p.strip_prefix('"')).and_then(|p| p.strip_suffix('"')) {
+            Some(inner) if !inner.contains("\" -> ") => format!("{}{}", &line[..3], unquote(inner)),
+            _ => line.to_owned(),
+        })
+        .collect();
     // 갈라진 곳: 원격의 기본 브랜치와의 공통 조상. 없으면 지금 커밋(커밋하지 않은 것만 보인다)
     let base = git(&path, &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"])
         .and_then(|head| git(&path, &["merge-base", "HEAD", &head]))
@@ -116,6 +124,47 @@ pub fn repo_changes(path: String) -> Option<Changes> {
     let diff: String = if cut { full.chars().take(MAX).collect() } else { full };
     let rest = if cut { left_out(&diff, &git(&path, &["diff", "--numstat", &base]).unwrap_or_default()) } else { Vec::new() };
     Some(Changes { branch, files, commits, diff, cut, rest })
+}
+
+/// git이 따옴표로 싸서 적은 경로를 원래 글자로 되돌린다: "\355\225\234" 같은 8진수 바이트, \", \\, \t, \n
+pub(crate) fn unquote(quoted: &str) -> String {
+    let (bytes, mut out, mut i) = (quoted.as_bytes(), Vec::with_capacity(quoted.len()), 0);
+    while i < bytes.len() {
+        if bytes[i] == b'\\' && i + 1 < bytes.len() {
+            let octal = bytes.get(i + 1..i + 4).filter(|d| d.iter().all(|c| (b'0'..=b'7').contains(c)));
+            if let Some(d) = octal {
+                out.push(((d[0] - b'0') << 6) | ((d[1] - b'0') << 3) | (d[2] - b'0'));
+                i += 4;
+                continue;
+            }
+            out.push(match bytes[i + 1] {
+                b't' => b'\t',
+                b'n' => b'\n',
+                other => other,
+            });
+            i += 2;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// 변경의 파일 머리줄에서 따옴표로 싼 이름을 푼다: `diff --git "a/\355…" "b/\355…"` → `diff --git a/한글 b/한글`
+pub(crate) fn plain_names(diff: &str) -> String {
+    let mut out = String::with_capacity(diff.len());
+    for line in diff.split_inclusive('\n') {
+        let body = line.trim_end_matches(['\n', '\r']);
+        match body.strip_prefix("diff --git \"").and_then(|x| x.strip_suffix('"')).and_then(|x| x.split_once("\" \"")) {
+            Some((a, b)) => {
+                out.push_str(&format!("diff --git {} {}", unquote(a), unquote(b)));
+                out.push_str(&line[body.len()..]);
+            }
+            None => out.push_str(line),
+        }
+    }
+    out
 }
 
 /// 잘린 diff에 들지 못한 파일의 numstat 줄들. 둘 다 같은 차례(경로순)로 나오니 앞에서부터 센다
@@ -139,8 +188,14 @@ mod cut_tests {
         let changes = super::repo_changes(dir.to_string_lossy().into_owned()).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
         assert!(changes.diff.starts_with("diff --git a/한글 파일.md b/한글 파일.md"), "{}", changes.diff);
-        // 빈칸이 든 이름은 git이 따옴표로 싼다. 글자는 그대로다
-        assert_eq!(changes.files, [" M \"한글 파일.md\""]);
+        assert_eq!(changes.files, [" M 한글 파일.md"]);
+    }
+
+    #[test]
+    fn quoted_names_are_put_back() {
+        assert_eq!(super::unquote(r#"a/\355\225\234\352\270\200 \"x\"\\y"#), "a/한글 \"x\"\\y");
+        let diff = "diff --git \"a/\\355\\225\\234.md\" \"b/\\355\\225\\234.md\"\n+\"그대로\"\ndiff --git a/x b/x\n";
+        assert_eq!(super::plain_names(diff), "diff --git a/한.md b/한.md\n+\"그대로\"\ndiff --git a/x b/x\n");
     }
 
     #[test]
