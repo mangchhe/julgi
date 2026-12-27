@@ -34,7 +34,7 @@ const state = (empty) => {
 const turns = (n) => Array.from({ length: n }, (_, i) => ({ said: i % 2 ? "테스트도 추가해 줘" : "쿠폰 두 개 겹칠 때 재현해봐", text: i === n - 1 ? LONG : `${i + 1}번째 답입니다. 재현했고 원인을 좁혔습니다.`, at: Date.now() - (n - i) * 9 * min }));
 
 let polls = 0, terms = 0;
-http.createServer((req, res) => {
+const handle = (req, res) => {
   const url = new URL(req.url, "http://x");
   const empty = (req.headers.referer || "").includes("empty");
   // 실제 서버처럼 답마다 표를 달고, 폰이 같은 표를 보내면 본문 없이 304로 답한다
@@ -72,4 +72,6 @@ http.createServer((req, res) => {
   if (url.pathname === "/api/digest") return json({ turns: turns(5).map((t, i) => ({ ...t, id: "id-a", key: "a", name: "쿠폰 중복 환불 수정", repo: i % 2 ? "acme-api" : "acme-admin" })) });
   if (url.pathname === "/api/diff" || url.pathname === "/api/prdiff") return json({ cut: true, rest: ["83\t0\tdocs/research-journal.md", "-\t-\tassets/chart.png"], diff: "diff --git a/src/Refund.kt b/src/Refund.kt\n--- a/src/Refund.kt\n+++ b/src/Refund.kt\n@@ -86,5 +86,5 @@\n fun total(coupons: List<Coupon>): BigDecimal {\n-    return coupons.sumOf { it.amount.setScale(0, HALF_UP) }\n+    val total = coupons.sumOf { it.amount }\n+    return total.setScale(0, HALF_UP)\n }\n" });
   json({});
-}).listen(port, () => console.log(`http://localhost:${port}/?t=x`));
+};
+// ?slow: 느린 망. 맥에 묻는 것마다 1.5초 늦게 답한다
+http.createServer((req, res) => ((req.headers.referer || "").includes("slow") && req.url.startsWith("/api/") ? setTimeout(() => handle(req, res), 1500) : handle(req, res))).listen(port, () => console.log(`http://localhost:${port}/?t=x`));
