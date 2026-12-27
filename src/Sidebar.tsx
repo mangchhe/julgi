@@ -263,7 +263,10 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
                 <button key={o.key} type="button" className={"given-row " + kind + (o.key === current ? " on" : "")} onClick={() => onShow(o.key)} title={text || tr`눌러서 그 세션으로 간다`}>
                   <span className={"dot " + (kind === "run" ? "run" : (st?.state ?? ""))} />
                   <span>
-                    <b>{threadOf(o.sessionId)?.name ?? byId.get(o.sessionId!)?.title ?? o.label}</b>
+                    <b>
+                      <span className="row-face tile" style={{ "--h": hue(o.sessionId ?? o.key) } as React.CSSProperties}>{initial(threadOf(o.sessionId)?.name ?? byId.get(o.sessionId!)?.title ?? o.label)}</span>
+                      {threadOf(o.sessionId)?.name ?? byId.get(o.sessionId!)?.title ?? o.label}
+                    </b>
                     <small>
                       {label && <em>{label} · </em>}
                       {repoOf(o)} · {ago(at / 1000)}

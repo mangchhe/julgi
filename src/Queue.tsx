@@ -9,6 +9,7 @@ import { tr } from "./i18n";
 import { adfToMd, TicketFull, TicketNewsMeta } from "./jira";
 import { md } from "./md";
 import BotFace from "./BotFace";
+import { hue, initial } from "./Village";
 
 /** news: PR에 생긴 일(CI 실패, 새 코멘트 등). 있으면 답을 기다리는 게 아니라 PR 때문에 올라온 것이다 */
 /** pr: 이 세션이 올린 PR. ⌥Enter로 PR 화면을 연다. state가 sleep이면 잠든 세션이다(고르면 깨운다) */
@@ -203,7 +204,7 @@ export default function Queue({ rows, asks, mine, tickets, loadTicket, runs = []
           {list.map((r, i) => (
             <button key={r.key} type="button" tabIndex={-1} className={"qu-row" + (r.key === row?.key ? " on" : "")} onClick={() => (setAt(i), setText(""))}>
               <b>
-                {r.face && <span className="row-face"><BotFace image={r.face} size={15} /></span>}
+                {r.face ? <span className="row-face"><BotFace image={r.face} size={15} /></span> : <span className="row-face tile" style={{ "--h": hue(r.sessionId ?? r.key) } as React.CSSProperties}>{initial(r.name)}</span>}
                 {r.name}
               </b>
               <small>
