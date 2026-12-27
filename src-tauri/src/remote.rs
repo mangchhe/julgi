@@ -281,6 +281,23 @@ fn zjson(request: &tiny_http::Request, body: String, code: u16) -> Response<std:
     reply.with_header(Header::from_bytes("ETag", tag.as_str()).unwrap())
 }
 
+/// 터미널 번호로 찾은 세션이 폰이 말한 그 세션인가. 맥을 다시 켜면 번호를 처음부터 다시 매긴다.
+/// 폰이 그 전의 화면을 들고 있다가 누르면 번호는 이미 다른 세션의 것일 수 있다. 이름을 안 보내는 옛 화면은 그대로 받는다
+fn same_session(found: &serde_json::Value, of: Option<&str>) -> bool {
+    of.is_none_or(|key| found["key"].as_str() == Some(key))
+}
+
+#[cfg(test)]
+mod same_session_tests {
+    #[test]
+    fn a_reused_terminal_number_does_not_reach_another_session() {
+        let found = serde_json::json!({ "key": "c:b", "pty": 3 });
+        assert!(super::same_session(&found, Some("c:b")));
+        assert!(!super::same_session(&found, Some("c:a")));
+        assert!(super::same_session(&found, None));
+    }
+}
+
 /// 글이 같으면 같은 표. 폰이 가진 상태와 지금 상태가 같은지 가리는 데 쓴다
 fn same_tag(text: &str) -> String {
     use std::hash::{Hash, Hasher};
@@ -490,7 +507,10 @@ fn serve(server: &Server, token: &str) {
         // 터미널 보기는 연결을 붙든 채 계속 보내니 따로 돌린다
         if path == "/api/term" {
             let num = |key: &str| param(&url, key).and_then(|v| v.parse::<u32>().ok());
+            let of = param(&url, "of").map(|k| k.replace("%3A", ":").replace("%3a", ":"));
             match (num("pty"), num("cols"), num("rows")) {
+                // 번호가 다른 세션의 것이 됐다. 없는 터미널이라고 답하면 폰이 새 번호를 찾아 다시 연다
+                (Some(id), Some(_), Some(_)) if of.is_some() && !shown_session("pty", &id.into()).is_some_and(|s| same_session(&s, of.as_deref())) => drop(request.respond(json("{\"error\":\"moved\"}".into(), 404))),
                 (Some(id), Some(cols @ 20..=300), Some(rows @ 5..=200)) => drop(std::thread::spawn(move || stream(request, id, cols as u16, rows as u16))),
                 _ => drop(request.respond(json("{\"error\":\"size\"}".into(), 400))),
             }
@@ -639,7 +659,7 @@ fn serve(server: &Server, token: &str) {
                         value["sig"].is_null() || value["sig"].as_str() == Some(now.join("|").as_str())
                     };
                     let ok = match (bytes, shown_session("pty", &value["pty"])) {
-                        (Some(bytes), Some(s)) if fresh(&s) => APP.get().is_some_and(|app| crate::pty_type(app, value["pty"].as_u64().unwrap_or(0) as u32, bytes)),
+                        (Some(bytes), Some(s)) if fresh(&s) && same_session(&s, value["of"].as_str()) => APP.get().is_some_and(|app| crate::pty_type(app, value["pty"].as_u64().unwrap_or(0) as u32, bytes)),
                         _ => false,
                     };
                     json(format!("{{\"ok\":{ok}}}"), if ok { 200 } else { 409 })

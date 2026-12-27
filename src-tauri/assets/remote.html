@@ -542,7 +542,7 @@ const pill = (s) => (kindOf(s) ? el("span", "pill " + kindOf(s), s.state === "as
 const choiceSig = (s) => (s.choices || []).map((c) => c.label).join("|");
 // 보내는 중에는 또 누르지 못한다. 두 번 눌리면 다음 물음까지 답해 버린다
 let choosing = false;
-const choose = (s, c) => choosing || ((choosing = true), api("/api/press", { pty: s.pty, key: String(c.n), sig: choiceSig(s) }).then(() => toast(T("골랐다: {0}", c.label.slice(0, 24))), (code) => toast(code === 409 ? T("물음이 바뀌었다. 다시 본다") : T("보내지 못했다"))).finally(() => { choosing = false; pull(); }));
+const choose = (s, c) => choosing || ((choosing = true), api("/api/press", { pty: s.pty, of: s.key, key: String(c.n), sig: choiceSig(s) }).then(() => toast(T("골랐다: {0}", c.label.slice(0, 24))), (code) => toast(code === 409 ? T("물음이 바뀌었다. 다시 본다") : T("보내지 못했다"))).finally(() => { choosing = false; pull(); }));
 const optsOf = (s, cls) => {
   const box = el("div", cls);
   for (const c of s.choices || []) {
@@ -712,7 +712,7 @@ async function startLive(s) {
       let quiet = 0;
       const arm = () => { clearTimeout(quiet); quiet = setTimeout(() => me.ctl.abort(), 12000); };
       arm();
-      const r = await fetch(`/api/term?pty=${me.pty}&cols=${cols}&rows=${rows}`, { headers: { "x-julgi-token": token }, signal: me.ctl.signal }).finally(() => clearTimeout(quiet));
+      const r = await fetch(`/api/term?pty=${me.pty}&of=${encodeURIComponent(me.key)}&cols=${cols}&rows=${rows}`, { headers: { "x-julgi-token": token }, signal: me.ctl.signal }).finally(() => clearTimeout(quiet));
       if (!r.ok) {
         // 맥의 Julgi가 방금 다시 켜졌으면 터미널이 다시 붙는 몇 초 동안은 "없다"고 답한다. 세션이 목록에 남아 있는 한 조금 더 기다린다.
         // 그새 터미널 번호가 바뀌었으면 새 번호로 다시 연다
@@ -919,7 +919,7 @@ function paintQuick(open) {
   const s = () => state && state.sessions.find((x) => x.key === picked);
   $("quick").replaceChildren(
     ...QUICK.map((q) => chip(q, () => send(q))),
-    ...(open ? MORE.map(([label, what]) => chip(label, () => (what === "mode" ? s() && api("/api/press", { pty: s().pty, key: "mode" }).then(() => toast(T("모드를 바꿨다")), () => toast(T("보내지 못했다"))) : send(what)))) : []),
+    ...(open ? MORE.map(([label, what]) => chip(label, () => (what === "mode" ? s() && api("/api/press", { pty: s().pty, of: s().key, key: "mode" }).then(() => toast(T("모드를 바꿨다")), () => toast(T("보내지 못했다"))) : send(what)))) : []),
     chip(open ? T("접기") : T("더 ⋯"), () => paintQuick(!open), "more"),
   );
 }
@@ -1304,7 +1304,7 @@ function paint() {
       if (s && busy(s) && s.pty != null) {
         const stop = el("button", "act stop" + (armed > Date.now() ? " armed" : ""), armed > Date.now() ? T("한 번 더 누르면 멈춘다") : T("멈추기")); stop.type = "button";
         stop.addEventListener("click", () => {
-          if (armed > Date.now()) { armed = 0; api("/api/press", { pty: s.pty, key: "esc" }).then(() => toast(T("멈추라고 했다")), () => toast(T("보내지 못했다"))); }
+          if (armed > Date.now()) { armed = 0; api("/api/press", { pty: s.pty, of: s.key, key: "esc" }).then(() => toast(T("멈추라고 했다")), () => toast(T("보내지 못했다"))); }
           else { armed = Date.now() + 3000; setTimeout(paint, 3100); }
           paint();
         });
