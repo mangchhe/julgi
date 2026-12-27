@@ -400,7 +400,11 @@ $("throw-hint").textContent = T("고른 폴더에서 새 세션이 열리고, �
 // 저장 공간이 따로라서, 주소에 토큰이 남아 있어야 그 아이콘으로 다시 들어올 수 있다
 let token = new URLSearchParams(location.search).get("t") || "";
 try { if (token) localStorage.setItem("julgi-token", token); else token = localStorage.getItem("julgi-token") || ""; } catch (e) {}
-const api = (path, body) => fetch(path, { method: body ? "POST" : "GET", headers: { "x-julgi-token": token, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined }).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
+// 폰의 망은 말없이 멈출 때가 있다. 읽기는 6초, 보내기는 20초 안에 답이 없으면 끊고 실패로 친다
+const api = (path, body) => {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), body ? 20000 : 6000);
+  return fetch(path, { method: body ? "POST" : "GET", headers: { "x-julgi-token": token, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal }).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).finally(() => clearTimeout(timer));
+};
 const ago = (ms) => { const s = Math.max(0, (Date.now() - ms) / 1000); return s < 60 ? T("방금") : s < 3600 ? T("{0}분 전", Math.floor(s / 60)) : s < 86400 ? T("{0}시간 전", Math.floor(s / 3600)) : T("{0}일 전", Math.floor(s / 86400)); };
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 // 쓰다 만 글은 폰이 화면을 내렸다 다시 띄워도 남게 localStorage에 둔다
@@ -1009,7 +1013,8 @@ function hop(key) {
 }
 function paint() {
   // 두 가지를 가른다: 폰이 맥에 닿지 않는 것(받기가 15초째 실패)과, 닿는데 맥의 Julgi가 상태를 안 넘기는 것(맥이 잰 나이가 30초 넘음)
-  const away = !!state && Date.now() - lastOk > 15000;
+  // 한 번도 못 받았을 때도 알린다. 뼈대만 계속 보이면 기다려야 하는지 알 수 없다
+  const away = Date.now() - lastOk > 15000;
   const stuck = !!state && !away && (state.age || 0) > 30000;
   $("conn").classList.toggle("off", !state || away || stuck);
   $("conn").setAttribute("aria-label", away || stuck ? T("연결 끊김") : T("연결됨"));
@@ -1093,7 +1098,10 @@ function paintSpaces() {
 let calledBefore = null;
 /** 마지막으로 상태를 받은 때(폰 시계). 폰을 다시 켜면 그때부터 다시 센다: 꺼 둔 사이는 끊긴 것이 아니다 */
 let lastOk = Date.now();
-const pull = () => api("/api/state").then((s) => {
+/** 읽는 중이면 또 읽지 않는다. 느린 망에서 요청이 쌓이거나, 늦게 온 옛 상태가 새 상태를 덮지 않게 한다 */
+let pulling = null;
+const pull = () => pulling || (pulling = pullOnce().finally(() => (pulling = null)));
+const pullOnce = () => api("/api/state").then((s) => {
   delete $("banner").dataset.auth;
   lastOk = Date.now();
   // 맥의 터미널이 다른 세션으로 옮겨 가면(/branch 등) 열쇠가 바뀐다. 보던 터미널을 따라간다
@@ -1175,8 +1183,11 @@ paint();
 pull().then(route, route);
 // 세션 하나를 보는 동안은 1초마다, 그 밖에는 3초마다 읽는다
 let beat = 0;
-setInterval(() => { if (view === "one" || beat++ % 3 === 0) pull(); }, 1000);
+// 화면이 꺼져 있으면 읽지 않는다. 다시 켜면 아래에서 바로 읽는다
+setInterval(() => { if (!document.hidden && (view === "one" || beat++ % 3 === 0)) pull(); }, 1000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { lastOk = Math.max(lastOk, Date.now() - 5000); pull(); } });
+// 망이 돌아오면 다음 차례를 기다리지 않고 바로 읽는다
+window.addEventListener("online", () => pull());
 </script>
 </body>
 </html>
