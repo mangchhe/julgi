@@ -572,6 +572,14 @@ fn serve(server: &Server, token: &str) {
                     let mut state: serde_json::Value = STATE.lock().ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| serde_json::json!({}));
                     let age = PUBLISHED.lock().ok().and_then(|at| at.map(|t| t.elapsed().as_millis() as u64)).unwrap_or(0);
                     let mut tag = String::new();
+                    // 세션이 지금 그리는 화면 글(now)은 폰이 보고 있는 세션 하나의 것만 쓴다. 나머지 것은 비운다.
+                    // 일하는 세션의 화면 글은 매초 바뀌어서, 그대로 두면 아무도 안 보는데도 상태 전체를 매번 다시 보내게 된다
+                    let watch = param(&url, "watch").map(|k| k.replace("%3A", ":").replace("%3a", ":")).unwrap_or_default();
+                    for one in state["sessions"].as_array_mut().into_iter().flatten() {
+                        if one["key"].as_str() != Some(watch.as_str()) && one["now"].as_str().is_some_and(|now| !now.is_empty()) {
+                            one["now"] = "".into();
+                        }
+                    }
                     if let Some(map) = state.as_object_mut().filter(|m| !m.is_empty()) {
                         map.insert("mac".into(), mac_name().into());
                         // 폰이 띄워 둔 화면이 지금 빌드의 것인지 알게 한다. 다르면 폰이 새로 고치라고 알린다

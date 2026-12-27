@@ -1293,7 +1293,9 @@ const pull = () => pulling || (pulling = pullOnce().finally(() => (pulling = nul
 let stateTag = "";
 const getState = () => {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 6000);
-  return fetch("/api/state", { headers: { "x-julgi-token": token, ...(stateTag && state ? { "If-None-Match": stateTag } : {}) }, signal: ctl.signal }).then((r) => {
+  // 세션의 화면 글은 요약으로 보고 있는 세션 하나의 것만 받는다. 나머지는 맥이 비워서, 다른 세션이 일하는 동안에도 상태가 "그대로"일 수 있다
+  const watch = view === "one" && picked && !live ? "?watch=" + encodeURIComponent(picked) : "";
+  return fetch("/api/state" + watch, { headers: { "x-julgi-token": token, ...(stateTag && state ? { "If-None-Match": stateTag } : {}) }, signal: ctl.signal }).then((r) => {
     if (r.status === 304 && state) { state.age = Number(r.headers.get("x-age")) || 0; return state; }
     if (!r.ok) return Promise.reject(r.status);
     stateTag = r.headers.get("etag") || "";
