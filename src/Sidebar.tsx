@@ -188,13 +188,15 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
   const folded = new Set(tops.filter(({ o }) => dormant(o.key) || (numIn(numbered, o.key) > 9 && restful(o.key))).map(({ o }) => o.key));
   // 접는 것은 묶음의 맨 끝에 모은다. 덮어 둔 칸의 세션은 번호가 앞이라 그대로 두면 접는 줄이 가운데에 낀다
   tops.sort((a, b) => repoOrder.indexOf(repoOfTop(a.o)) - repoOrder.indexOf(repoOfTop(b.o)) || +folded.has(a.o.key) - +folded.has(b.o.key));
-  const ranked: { o: Open; i: number; rank: number; job?: Job; head: boolean; repo?: { name: string; n: number; mine: number }; rest?: boolean; fold?: number }[] = [];
+  // 접은 레포라도 내가 보낸 일은 결과를 볼 때까지 줄을 남긴다. 어디로 갔고 어떻게 됐는지 보이게
+  const hidden = (o: Open) => repoOrder.length > 1 && foldedRepos.has(repoOfTop(o)) && !sent[o.sessionId ?? ""];
+  const ranked: { o: Open; i: number; rank: number; job?: Job; head: boolean; repo?: { name: string; n: number; mine: number; run: number }; rest?: boolean; fold?: number }[] = [];
   tops.forEach((top, n) => {
     const name = repoOfTop(top.o);
     const same = tops.filter((t) => repoOfTop(t.o) === name);
     const resting = same.filter((t) => folded.has(t.o.key));
     const rest = resting.includes(top);
-    ranked.push({ ...top, head: n === 0, rest, fold: rest && resting[0] === top ? resting.length : undefined, repo: n === 0 || repoOfTop(tops[n - 1].o) !== name ? { name, n: same.length, mine: same.filter((t) => t.rank === 0).length } : undefined });
+    ranked.push({ ...top, head: n === 0, rest, fold: rest && resting[0] === top ? resting.length : undefined, repo: n === 0 || repoOfTop(tops[n - 1].o) !== name ? { name, n: same.length, mine: same.filter((t) => t.rank === 0).length, run: same.filter((t) => t.rank === 1).length } : undefined });
     open.forEach((o, i) => {
       const job = jobOf.get(o.sessionId ?? "");
       if (job && job.lead === top.o.sessionId) ranked.push({ o, i, rank: top.rank, job, head: false, rest });
@@ -313,6 +315,7 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
                     {keyOf(repo.name) >= 0 && keyOf(repo.name) < 9 && <kbd className="grp-key">⌘{keyOf(repo.name) + 1}</kbd>}
                     {repo.name || tr`기타`}
                     {repo.mine > 0 && <em className="g0"> · {tr`내 차례`} {repo.mine}</em>}
+                    {repo.run > 0 && foldedRepos.has(repo.name) && <em className="g1"> · {tr`일하는 중`} {repo.run}</em>}
                   </span>
                   {(rows.includes(repo.name) ? rows.length > 1 : config.maxRows > 1) && (
                     <button type="button" className="grp-row" tabIndex={-1} onClick={(e) => (e.stopPropagation(), onRow(repo.name))} title={rows.includes(repo.name) ? tr`이 프로젝트의 행을 화면에서 내린다. 세션은 열린 채로 목록에 남는다` : tr`보던 프로젝트는 그대로 두고 아래 행에 같이 띄운다`}>
@@ -329,7 +332,7 @@ export default function Sidebar({ open, items, threads, byId, states, tasks, cha
                   </span>
                 </div>
               )}
-            {(!rest || idleOpen.includes(repoOfTop(o))) && !(repoOrder.length > 1 && foldedRepos.has(repoOfTop(o))) && <div
+            {(!rest || idleOpen.includes(repoOfTop(o))) && !hidden(o) && <div
               data-k={o.key}
               className={"row" + (job ? " child" : "") + (o.key === current ? " on" : pane >= 0 ? " vis" : "") + (pane >= 0 ? " in-pane" : board.includes(o.key) || job || rankOf(o.key) === 0 || sent[o.sessionId ?? ""] ? "" : " idle")}
               title={job ? job.ask.split("\n")[0] : (threadOf(o.sessionId)?.name ?? s?.title ?? o.label)}
