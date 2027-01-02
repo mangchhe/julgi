@@ -287,8 +287,6 @@ export default {
   "{0}를 버림": "Dropped {0}",
   "복사했다 · {0}": "Copied · {0}",
   "터미널 크기를 칸에 다시 맞춤: {0}": "Refit the terminal to its pane: {0}",
-  "칸이 좁아 더 나눌 수 없다.": "The panes are too narrow to split again.",
-  "칸이 좁아 {0}번 칸을 바꿨다. \"{1}\"은 목록에 남아 있다.": "Panes are too narrow, so pane {0} was swapped. \"{1}\" stays in the list.",
   "이 맥": "This Mac",
   "\"{0}\" · {1}일 넘게 안 써서 목록에서 뺌": "\"{0}\" · unused for over {1} days, removed from the list",
   "\"{0}\"에 볼 것이 있다": "\"{0}\" has something for you",

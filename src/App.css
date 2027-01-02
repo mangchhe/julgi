@@ -40,6 +40,8 @@ kbd { font-family: ui-monospace, Menlo, monospace; font-size: 12px; border: 1px 
 /* 한 행이 프로젝트 하나다. 행 안에서 칸이 좌우로 나뉜다 */
 .panes { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
 .pane-row { display: grid; min-width: 0; min-height: 0; position: relative; }
+/* 칸이 최소 너비로도 다 안 들어가면 행을 좌우로 밀어 본다 */
+.pane-cols { display: grid; min-width: 0; min-height: 0; overflow-x: auto; overflow-y: hidden; }
 .pane-row + .pane-row { border-top: 1px solid var(--line); }
 .row-grip { position: absolute; left: 0; right: 0; top: -4px; height: 7px; cursor: row-resize; z-index: 6; }
 .row-grip:hover, body.dragging .row-grip:hover { background: var(--accent); opacity: 0.5; }
@@ -84,7 +86,7 @@ body.dragging .pane-body { pointer-events: none; }
 .side-foot kbd:first-child { margin-left: 0; }
 .hot { color: var(--wait); font-weight: 600; }
 .dot.dead { background: transparent; border: 1px solid var(--muted); box-sizing: border-box; }
-.panes.zoom .pane-row { grid-template-columns: minmax(0, 1fr); }
+.panes.zoom .pane-cols { grid-template-columns: minmax(0, 1fr); }
 .pane-row.hide { display: none; }
 .pane-slot.hide { display: none; }
 .panes.zoom .pane-slot { border-left: 0; }
@@ -1971,7 +1973,7 @@ body.dragging .pane-body { pointer-events: none; }
 
 /* ── 칸을 카드로(꾸미기 설정에서 켠다): 칸을 카드로 띄운다. 창 바탕은 왼쪽 목록과 같은 면으로 두고, 칸은 그 위에 둥근 모서리로 얹는다. 초점은 윗줄 대신 테두리로 알린다 ── */
 html.cards .panes { padding: 8px 8px 8px 0; gap: 8px; background: var(--surface); }
-html.cards .pane-row { gap: 8px; }
+html.cards .pane-cols { gap: 8px; }
 html.cards .pane-row + .pane-row { border-top: 0; }
 html.cards .pane-slot, html.cards .pane-slot:first-child { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg); transition: border-color 0.12s, box-shadow 0.12s; }
 html.cards .pane { border-top: 0; }

@@ -578,18 +578,12 @@ export const numIn = (groups: { keys: string[] }[], key: string | null) => {
   return 0;
 };
 
-/**
- * 칸이 좁아 새 칸을 못 낼 때 바꿔 끼울 칸: 빈 칸 → 초점도 고정도 아닌 칸 가운데 가장 오래 안 본 것(같으면 오른쪽) → 없으면 지금 칸.
- * focusedAt: 세션 키 → 마지막으로 초점을 둔 때. busy: 일하는 중인 세션인가. 그 칸은 바꿔 끼우지 않는다. 바꿀 칸이 하나도 없으면 -1
- */
-export function swapPane(panes: (string | null)[], focus: number, pinned: string[], focusedAt: Record<string, number>, busy: (key: string) => boolean = () => false): number {
-  const now = panes[focus];
-  let at = now && busy(now) ? -1 : focus;
-  let best = Infinity;
-  panes.forEach((k, i) => {
-    if (i === focus || (k && (pinned.includes(k) || busy(k)))) return;
-    const t = k ? (focusedAt[k] ?? 0) : -1;
-    if (t <= best) [at, best] = [i, t];
-  });
-  return at;
-}
+/** 칸을 고르게 나눠 이보다 좁아지면 더 줄이지 않고 행을 좌우로 밀어 본다. 칸이 모자라도 보던 칸을 바꿔 끼우지 않는다 */
+const FIT_PANE_PX = 360;
+/** 칸 너비 비율대로 열을 나눈다. 다 합쳐 칸마다 FIT_PANE_PX가 안 나오면 그 비율 그대로 행이 넘친다 */
+export const paneCols = (sizes: number[]) => {
+  const total = sizes.reduce((a, b) => a + b, 0) || 1;
+  // 칸이 하나면 창이 아무리 좁아도 밀어 볼 옆 칸이 없다
+  const floor = sizes.length > 1 ? FIT_PANE_PX * sizes.length : 0;
+  return sizes.map((w) => `minmax(${Math.round((floor * w) / total)}px, ${w}fr)`).join(" ");
+};

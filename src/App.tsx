@@ -43,7 +43,7 @@ import { TicketWork, firstKey, onlyKey, JiraConn, setKnownKeys, Ticket, TicketFu
 import { prNo, isLab, newsOf, openPr, prOf, PrStatus, PrTarget, prUrl, repoName, ReviewAsk } from "./pr";
 import * as terms from "./terms";
 import { rank } from "./route";
-import { canRest, isDormant, commonModel, swapPane, openGroups, unfolded, rankBy, numIn, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, foldedRepos, toggleFold, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Sent, sentDone, Session, TermState, Thread, waiting, withPrompt } from "./model";
+import { paneCols, canRest, isDormant, commonModel, openGroups, unfolded, rankBy, numIn, modelName, Brief, Change, Job, Progress, MAX_PARALLEL, turnStart, setMapDirs, foldedRepos, toggleFold, setPrefs, markAuto, isAuto, autoList, STATE_LABEL, replied, ago, Item, modelFor, SkillInfo, SkillUse, aboutOf, buildFolders, buildItems, aliveElsewhere, config, elsewhere, enrich, markSlept, setAlive, handoffCommand, forkCommand, Ledger, Merge, mergeCandidates, mergeKey, newCommand, Open, repoOf, resumeCommand, Sent, sentDone, Session, TermState, Thread, waiting, withPrompt } from "./model";
 import { selftest } from "./selftest";
 import { getLang, tr } from "./i18n";
 import { Block, codeBlocks } from "./codeblocks";
@@ -60,10 +60,6 @@ const TICKET_GROUPS = [
   { id: "reported", title: tr("내가 보고한 것"), hint: tr("내가 만든 안 끝난 티켓"), jql: "reporter = currentUser() AND statusCategory != Done ORDER BY updated DESC" },
 ];
 const MIN_PANE_PX = 120;
-/** 새 칸을 냈을 때 칸 하나가 고르게 나눠 이보다 좁아지면 내지 않고 바꿔 끼운다. 새로 열 때만 본다: 이미 있는 칸은 창이 줄어 좁아져도 그대로 둔다 */
-const FIT_PANE_PX = 360;
-/** 칸이 다 일하는 중이라 바꿔 끼울 것이 없으면 이만큼 좁아질 때까지는 옆에 낸다 */
-const BUSY_PANE_PX = 240;
 /** 이보다 빨리 끝난 터미널은 닫지 않고 남겨서 왜 끝났는지 보이게 한다 */
 const QUICK_EXIT_MS = 5000;
 /** 답을 보낸 칸은 이만큼 손을 뗀 뒤에야 다음 기다리는 세션으로 바꾼다 */
@@ -753,6 +749,8 @@ export default function App() {
     setPanes(next);
     if (was) setFocus(next.indexOf(was));
   }, [panes, open]);
+  // 초점 칸이 행 밖으로 밀려나 있으면 보이게 민다
+  useEffect(() => void document.querySelector(".pane-slot:has(> .pane.focused)")?.scrollIntoView({ inline: "nearest", block: "nearest" }), [focus, panes]);
   // 칸 배치가 바뀌면(레포 넘어가기, 칸 수·너비, 펴기, 상자 닫기, 목록 접기) 배치가 끝난 뒤 보이는 터미널을 칸 크기에 다시 맞춘다
   useEffect(() => {
     const id = requestAnimationFrame(() => requestAnimationFrame(() => void terms.refitShown()));
@@ -921,13 +919,8 @@ export default function App() {
     let next = (repoPanes.current[repo] ?? []).filter((k) => mine.includes(k));
     if (!next.length) next = firstKeys(repo);
     // 고른 세션을 맨 앞에 끼우지 않는다. 칸은 연 순서로 서서, 그 레포에서 보던 1·2번은 넘어온 뒤에도 1·2번이다.
-    // 새로 보낸 세션은 끝 번호로 옆에 선다. 칸이 넘치면(넓으면 셋, 아니면 둘) 고른 것 말고 가장 뒤의 것을 뺀다
-    if (key && !next.includes(key)) {
-      next = [...next, key];
-      const room = (panesEl.current?.clientWidth ?? 0) / 3 >= config.splitPx ? 3 : 2;
-      const drop = next.length > room ? [...next].reverse().find((k) => k !== key && !working(k)) : undefined;
-      next = next.filter((k) => k !== drop);
-    }
+    // 새로 보낸 세션은 끝 번호로 옆에 선다. 칸이 넘쳐도 보던 것을 빼지 않는다
+    if (key && !next.includes(key)) next = [...next, key];
     const rank = (k: string) => open.findIndex((o) => o.key === k);
     next.sort((a, b) => (rank(a) < 0 ? Infinity : rank(a)) - (rank(b) < 0 ? Infinity : rank(b)));
     if (!next.length) return;
@@ -2090,24 +2083,8 @@ export default function App() {
   /** ⌘D: 지금 칸 오른쪽에 칸을 하나 더 만든다. key를 주면 그 터미널을 새 칸에 올린다.
    *  last: 방금 열어 아직 open 목록에 안 잡힌(그래서 맨 끝 번호를 받을) 세션이다. 지금 칸 옆이 아니라 맨 끝 칸에 선다 */
   const split = (key: string | null = null, last = false) => {
-    const { panes, widths, focus, open, pinned } = live.current;
+    const { panes, widths, focus, open } = live.current;
     if (panes.length >= MAX_PANES) return say(tr`칸은 ${MAX_PANES}개까지다.`);
-    // 새 칸을 내면 칸 하나가 최소 폭보다 좁아진다: 나누지 않고 가장 오래 안 본 칸을 바꿔 끼운다. 빠진 세션은 열린 채 목록에 남는다
-    const width = panesEl.current?.clientWidth ?? 0;
-    if (width && width / (panes.length + 1) < FIT_PANE_PX) {
-      if (!key) return say(tr`칸이 좁아 더 나눌 수 없다.`);
-      let to = swapPane(panes, focus, pinned, focusedAt.current, working);
-      // 모두 일하는 중이면 좁더라도 옆에 낸다. 그래도 너무 좁으면 그때만 가장 오래 안 본 칸을 바꾼다
-      if (to < 0 && width / (panes.length + 1) < BUSY_PANE_PX) to = swapPane(panes, focus, pinned, focusedAt.current);
-      if (to >= 0) {
-        const out = panes[to];
-        previous.current[to] = out;
-        setPanes(panes.map((k, i) => (i === to ? key : k)));
-        setFocus(to);
-        if (out) say(tr`칸이 좁아 ${to + 1}번 칸을 바꿨다. "${nameOf(out)}"은 목록에 남아 있다.`);
-        return;
-      }
-    }
     // 세션 번호(열린 순서) 자리에 끼운다. 3번은 1·2번 칸 뒤, 4번 칸 앞에 선다
     const rank = (k: string | null) => open.findIndex((o) => o.key === k);
     const at = key && rank(key) >= 0 ? panes.reduce((a, p, i) => (p && rank(p) >= 0 && rank(p) < rank(key) ? i + 1 : a), 0) : last ? panes.length : focus + 1;
@@ -2140,7 +2117,7 @@ export default function App() {
     e.preventDefault();
     const start = live.current.widths;
     const total = start.reduce((a, b) => a + b, 0);
-    const perPx = total / (panesEl.current?.clientWidth || 1);
+    const perPx = total / ((e.currentTarget as HTMLElement).closest(".pane-cols")?.scrollWidth || 1);
     const pair = start[at - 1] + start[at];
     const least = Math.min(MIN_PANE_PX * perPx, pair / 2);
     const move = (m: MouseEvent) => {
@@ -3158,8 +3135,8 @@ export default function App() {
   };
   const pick = (p: Pick) => {
     setOverlay(null);
-    if (p.kind === "open") show(p.key);
-    else if (p.kind === "session") openSession(p.session);
+    if (p.kind === "open") show(p.key, false, true);
+    else if (p.kind === "session") openSession(p.session, true);
     else if (p.kind === "link") {
       const pr = prOf(p.url);
       if (pr) openPr(pr);
@@ -4673,8 +4650,9 @@ export default function App() {
           const own = rowWidths.current[repo];
           const wide = here ? widths : own?.length === keys.length ? own : keys.map(() => 1);
           return (
-          <div key={r} className={"pane-row" + (zoom && !here ? " hide" : "")} style={zoom ? undefined : { gridTemplateColumns: fill(wide).map((w) => `minmax(0, ${w}fr)`).join(" ") }}>
+          <div key={r} className={"pane-row" + (zoom && !here ? " hide" : "")}>
           {r > 0 && !zoom && <div className="row-grip" onMouseDown={(e) => dragRow(list, r, e)} onDoubleClick={() => setStack({ ...stack, tall: {} })} />}
+          <div className="pane-cols" style={zoom ? undefined : { gridTemplateColumns: paneCols(fill(wide)) }}>
           {keys.map((pk, i) => {
           const on = here && focus === i;
           const o = open.find((x) => x.key === pk);
@@ -4777,6 +4755,7 @@ export default function App() {
             </div>
           );
           })}
+          </div>
           </div>
           );
         }); })()}
